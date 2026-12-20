@@ -4,6 +4,7 @@ import { makeId } from '../../domain/actions';
 import type { SheetOperation } from '../../domain/types';
 import {
   BJJ_RE,
+  workoutDayName,
   SECTION_META,
   STRENGTH_RE,
   WORKOUT_DAYS,
@@ -196,7 +197,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
             const count = buildWorkoutPlan(sheet.quests, d, sheet.workoutPlan).length;
             return (
               <button key={d} type="button" className={`cs-wo-pick-btn ${d === initialDay ? 'is-next' : ''}`} onClick={() => begin(d)}>
-                <span className="cs-wo-pick-name">{d === 'pull' ? 'Pull' : 'Push'}</span>
+                <span className="cs-wo-pick-name">{workoutDayName(sheet.workoutPlan, d)}</span>
                 {d === initialDay && <span className="cs-wo-pick-badge">Up next</span>}
                 <span className="cs-wo-pick-meta">
                   {count} exercises · {last ? `last ${last.slice(5)}` : 'not done yet'}
@@ -313,7 +314,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
               onClick={() => switchDay(d)}
               aria-pressed={session.day === d}
             >
-              {d === 'pull' ? 'Pull' : 'Push'}
+              {workoutDayName(sheet.workoutPlan, d)}
             </button>
           ))}
         </div>
@@ -366,7 +367,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
         {SECTIONS.map((section) => {
           const rows = entries.filter((e) => e.section === section);
           const meta = SECTION_META[section];
-          const label = section === 'main' ? `${session.day === 'pull' ? 'Pull' : 'Push'} ${meta.label.toLowerCase()}` : meta.label;
+          const label = section === 'main' ? `${workoutDayName(sheet.workoutPlan, session.day)} ${meta.label.toLowerCase()}` : meta.label;
           if (editing) {
             const id = routineFor(section, session.day);
             const list = routines[id];

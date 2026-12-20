@@ -20,7 +20,7 @@
     "deploy:web": "CF_PAGES_PROJECT=character-sheet RELEASE_BUILD='npm run build:web' RELEASE_SMOKE_FILTER='loads Character Sheet' node scripts/release-web.ts",
     "build:android": "npm run build:web && npx cap sync android",
     "smoke": "node scripts/smoke.ts",
-    "export:public": "node scripts/export-public.ts",
+    "export:public": "vitest run personal/samos-plugin/demo-fingerprint.test.ts && node scripts/export-public.ts",
     "check": "tsc --noEmit && vitest run && node scripts/samos-checks.ts && node scripts/smoke.ts"
   },
   "dependencies": {

@@ -66,6 +66,13 @@ export interface WorkoutPlan {
   /** Weekly targets the nudge works to (2 lifts, 3 BJJ to start). */
   liftsPerWeek?: number;
   bjjPerWeek?: number;
+  /** What each training day is called on this sheet; defaults to Pull and Push. */
+  dayNames?: Partial<Record<WorkoutDay, string>>;
+}
+
+/** A training day's name on this sheet. */
+export function workoutDayName(plan: WorkoutPlan | undefined, day: WorkoutDay): string {
+  return plan?.dayNames?.[day] ?? (day === 'pull' ? 'Pull' : 'Push');
 }
 
 export interface PlanExercise {
@@ -367,7 +374,7 @@ export function trainingNudge(
   }
   const liftsLeft = Math.max(0, liftsTarget - liftsDone);
   const nextDay = nextWorkoutDay(log);
-  const dayLabel = nextDay === 'pull' ? 'Pull' : 'Push';
+  const dayLabel = workoutDayName(plan, nextDay);
 
   let liftToday = false;
   let message: string;

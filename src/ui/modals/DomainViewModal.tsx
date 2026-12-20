@@ -100,7 +100,7 @@ const DOMAIN_META: Record<
     emblem: PAINTED_ART.library,
   },
   stats: {
-    title: 'Stats · Progress, Usage, Patterns & Balance',
+    title: 'Stats · Progress, Words, Patterns & Balance',
     subtitle: 'Multi-window averages, cross-harness writing output, correlations & sheet balance',
     color: 'var(--cs-quest-gold)',
     emblem: SECTION_EMBLEMS.stats,

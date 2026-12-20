@@ -19,6 +19,22 @@ async function openInventory(page: import('@playwright/test').Page, isMobile: bo
 }
 
 test.describe('Visitor journeys', () => {
+  test('header labels on the example are never cut off', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'load' });
+    await page.getByRole('button', { name: "Explore Steve's sheet" }).click();
+    const header = page.locator('.cs-hud-header, .csm-header').locator('visible=true').first();
+    await expect(header).toBeVisible();
+    const clipped = await header.evaluate((root) =>
+      [...root.querySelectorAll<HTMLElement>('*')]
+        .filter((el) => {
+          const cs = getComputedStyle(el);
+          return cs.textOverflow === 'ellipsis' && el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1;
+        })
+        .map((el) => el.textContent?.trim() ?? ''),
+    );
+    expect(clipped).toEqual([]);
+  });
+
   test('Reset Steve brings the example back after edits', async ({ page }) => {
     await page.goto('/', { waitUntil: 'load' });
     await page.getByRole('button', { name: "Explore Steve's sheet" }).click();

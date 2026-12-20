@@ -11,7 +11,7 @@ export const LIFE_LANES = [
   'People',
   'Home',
   'Work / edu',
-  'BJJ',
+  'Sport',
   'Hobbies',
   'Travel / Hols',
   'Getting help',
@@ -25,7 +25,7 @@ const LANE_CATEGORY: Record<LifeLane, TimelineCategory> = {
   People: 'foundation',
   Home: 'foundation',
   'Work / edu': 'work',
-  BJJ: 'pursuits',
+  Sport: 'pursuits',
   Hobbies: 'pursuits',
   'Travel / Hols': 'pursuits',
   'Getting help': 'air',
@@ -40,10 +40,14 @@ const CATEGORY_LANE: Record<TimelineCategory, LifeLane> = {
   pursuits: 'Hobbies',
 };
 
+/** Lanes older sheets used, shown under their core lane. The stored value is left as it was. */
+const LANE_ALIASES: Record<string, LifeLane> = { BJJ: 'Sport' };
+const asLane = (v: unknown): LifeLane | undefined =>
+  LIFE_LANES.includes(v as LifeLane) ? (v as LifeLane) : typeof v === 'string' ? LANE_ALIASES[v] : undefined;
 export const isLifeLane = (v: unknown): v is LifeLane => LIFE_LANES.includes(v as LifeLane);
 export const laneCategory = (lane: LifeLane): TimelineCategory => LANE_CATEGORY[lane];
 export const laneOf = (item: { lane?: string; category: TimelineCategory }): LifeLane =>
-  isLifeLane(item.lane) ? item.lane : CATEGORY_LANE[item.category];
+  asLane(item.lane) ?? CATEGORY_LANE[item.category];
 
 /** Importance at or above this marks a key event or flagged period. */
 export const KEY_IMPORTANCE = 4;
@@ -79,7 +83,7 @@ export function importLifeData(raw: unknown): LifeImport {
     const p = (item ?? {}) as Record<string, unknown>;
     const name = text(p.n, 120);
     if (!name || !isIsoDate(p.a)) continue;
-    const lane: LifeLane = isLifeLane(p.l) ? p.l : 'Frameworks';
+    const lane: LifeLane = asLane(p.l) ?? 'Frameworks';
     periods.push({
       id: stableId('lp', name, p.a.slice(0, 10)),
       name,
@@ -96,7 +100,7 @@ export function importLifeData(raw: unknown): LifeImport {
     const e = (item ?? {}) as Record<string, unknown>;
     const title = text(e.n, 120);
     if (!title || !isIsoDate(e.t)) continue;
-    const lane: LifeLane = isLifeLane(e.l) ? e.l : 'Frameworks';
+    const lane: LifeLane = asLane(e.l) ?? 'Frameworks';
     events.push({
       id: stableId('le', title, e.t.slice(0, 10)),
       date: e.t.slice(0, 10),

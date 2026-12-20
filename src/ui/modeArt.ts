@@ -12,6 +12,7 @@ export const MODE_ART: Record<string, { icon: string; scene: string; colour: str
   Friends: { icon: '/assets/modes/friends.webp', scene: 'hamlet', colour: '#e07a5c' },
   Handpan: { icon: '/assets/modes/handpan.webp', scene: 'moon-lake', colour: '#4cb8c8' },
   Painting: { icon: PAINTED_ART.uiAppearance, scene: 'hamlet', colour: '#c878c0' },
+  Create: { icon: PAINTED_ART.uiAppearance, scene: 'hamlet', colour: '#c878c0' },
   Driving: { icon: '/assets/modes/driving.webp', scene: 'valley', colour: '#8a9bb0' },
   Admin: { icon: PAINTED_ART.uiData, scene: 'valley', colour: '#b79559' },
   Rest: { icon: '/assets/modes/rest.webp', scene: 'night-camp', colour: '#3aa6a0' },

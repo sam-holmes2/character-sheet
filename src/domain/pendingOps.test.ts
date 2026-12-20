@@ -260,18 +260,18 @@ describe('CS-99 quest owner (which harness picks it up)', () => {
   it('keeps a known owner, drops a quest with a misspelt one, and carries it onto the sheet', () => {
     const [batch] = sanitizeReplaysForTitles([{ id: 'rp_2026-12-19-owner', label: 'o', ops: [
       { type: 'importQuests', batch: 'owners', quests: [
-        { id: 'q_agy', kind: 'side', title: 'Paint Lance', owner: 'antigravity' },
+        { id: 'q_agy', kind: 'side', title: 'Paint the fence', owner: 'antigravity' },
         { id: 'q_typo', kind: 'side', title: 'Typo owner', owner: 'gemini' },
         { id: 'q_sam', kind: 'side', title: 'Call Mum' },
       ] },
       { type: 'updateQuest', questId: 'q_sam', patch: { owner: 'codex' } },
-      { type: 'updateQuest', questId: 'q_agy', patch: { owner: 'nobody', title: 'Paint Lance well' } },
+      { type: 'updateQuest', questId: 'q_agy', patch: { owner: 'nobody', title: 'Paint the fence well' } },
     ] }]);
     const [imp, good, bad] = batch.ops;
     if (imp.type !== 'importQuests') throw new Error('expected importQuests');
     expect(imp.quests.map((q) => [q.id, q.owner])).toEqual([['q_agy', 'antigravity'], ['q_sam', undefined]]);
     expect(good).toEqual({ type: 'updateQuest', questId: 'q_sam', patch: { owner: 'codex' } });
-    expect(bad).toEqual({ type: 'updateQuest', questId: 'q_agy', patch: { title: 'Paint Lance well' } });
+    expect(bad).toEqual({ type: 'updateQuest', questId: 'q_agy', patch: { title: 'Paint the fence well' } });
     const sheet = applyForOwner(createStarterSheet('2026-12-19'), batch.ops, '2026-12-19').sheet;
     const owners = Object.fromEntries(sheet.quests.filter((q) => q.importBatch === 'owners').map((q) => [q.id, q.owner]));
     expect(owners).toEqual({ q_agy: 'antigravity', q_sam: 'codex' });

@@ -14,19 +14,19 @@ describe('Story life timeline', () => {
   it('imports v1 life data with lanes, key flags and stable ids', () => {
     const raw = {
       periods: [
-        { n: 'Purple Phase', l: 'BJJ', a: '2019-01-01', b: '2021-06-01', d: 'grind', f: 1 },
+        { n: 'Club Season', l: 'Sport', a: '2019-01-01', b: '2021-06-01', d: 'grind', f: 1 },
         { n: 'Now', l: 'Chapters', a: '2025-01-01', b: '', d: '', f: 0 },
-        { n: 'Bad', l: 'BJJ', a: 'not a date' },
+        { n: 'Bad', l: 'Sport', a: 'not a date' },
       ],
-      events: [{ n: 'Spring Open', l: 'BJJ', t: '2022-05-01', d: 'gold', hot: 1 }, { n: 'Odd', l: 'Mystery', t: '2020-01-01' }],
+      events: [{ n: 'Spring Open', l: 'Sport', t: '2022-05-01', d: 'gold', hot: 1 }, { n: 'Odd', l: 'Mystery', t: '2020-01-01' }],
     };
     const a = importLifeData(raw);
     const b = importLifeData(raw);
     expect(a.periods.map((p) => p.id)).toEqual(b.periods.map((p) => p.id));
     expect(a.periods).toHaveLength(2);
-    expect(a.periods[0]).toMatchObject({ lane: 'BJJ', category: 'pursuits', importance: KEY_IMPORTANCE, endDate: '2021-06-01' });
+    expect(a.periods[0]).toMatchObject({ lane: 'Sport', category: 'pursuits', importance: KEY_IMPORTANCE, endDate: '2021-06-01' });
     expect(a.periods[1]!.endDate).toBeUndefined();
-    expect(a.events[0]).toMatchObject({ lane: 'BJJ', importance: KEY_IMPORTANCE });
+    expect(a.events[0]).toMatchObject({ lane: 'Sport', importance: KEY_IMPORTANCE });
     expect(laneOf(a.events[1]!)).toBe('Frameworks');
   });
 

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   LocalDevWordCountAdapter,
   buildRecentDateRange,
@@ -30,7 +30,6 @@ import { useCapabilities } from '../capabilities';
 import { TimeSplitTab } from './TimeSplitTab';
 import { TrainingTab } from './TrainingTab';
 import { HabitHeatmapTab } from './HabitHeatmapTab';
-import { DEFAULT_WORKDAY_END, outOfHoursMinutes } from '../../domain/modeInference';
 import {
   ELEMENT_ART,
   ELEMENT_COLORS,
@@ -154,7 +153,7 @@ export function StatsView() {
             ['habits', 'Regular quests'],
             ['progress', 'Progress'],
             ['training', 'Movement'],
-            ['usage', 'Usage'],
+            ['usage', 'Words'],
             ['patterns', 'Patterns'],
             ['balance', 'Balance'],
           ] as const
@@ -446,33 +445,6 @@ function StatsProgressTab({
   );
 }
 
-/** CS nudge: how much Work happened out of hours (weekends, after the work day ends). */
-const OutOfHoursWork = memo(function OutOfHoursWork() {
-  const { sheet } = useSheetStore();
-  const end = sheet.headerConfig.workdayEnd ?? DEFAULT_WORKDAY_END;
-  const log = sheet.modeLog ?? [];
-  const [minuteBucket] = useState(() => Math.floor(Date.now() / 60_000));
-  const { week, month } = useMemo(() => {
-    const now = minuteBucket * 60_000;
-    return {
-      week: outOfHoursMinutes(log, 'Work', now - 7 * 86_400_000, now, end),
-      month: outOfHoursMinutes(log, 'Work', now - 30 * 86_400_000, now, end),
-    };
-  }, [log, end, minuteBucket]);
-  const fmt = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
-  return (
-    <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
-      <strong>Work out of hours</strong>
-      <p style={{ margin: '0.3rem 0 0' }}>
-        Last 7 days: <b>{fmt(week)}</b> · Last 30 days: <b>{fmt(month)}</b>
-      </p>
-      <p className="cs-muted" style={{ margin: '0.2rem 0 0' }}>
-        Weekends and weekdays after {end}. Only counts Work while you're at the Mac. Change the time in Settings.
-      </p>
-    </div>
-  );
-});
-
 function StatsUsageTab() {
   const { sheet, todayIso } = useSheetStore();
   const caps = useCapabilities();
@@ -581,7 +553,6 @@ function StatsUsageTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
       {caps.aiUsage && <AiUsagePanel />}
-      <OutOfHoursWork />
       <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
         <div className="cs-fullscreen-toolbar" style={{ marginBottom: '0.55rem' }}>
           <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>

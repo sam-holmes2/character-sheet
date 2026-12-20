@@ -47,8 +47,8 @@ describe('Steve demo sheet', () => {
     expect(mainExercises.map((h) => h.key).sort()).toEqual([
       'pull:backpack-rows',
       'pull:chin-ups',
-      'push:pike-press',
-      'push:push-ups',
+      'push:lunges',
+      'push:squats',
     ]);
   });
 

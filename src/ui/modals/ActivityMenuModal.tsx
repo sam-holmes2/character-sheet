@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import { isTimeInWindow } from '../../domain/activityMenu';
-import { MODES, MODE_META, MOVE_SUBS, XP_MODES, typicalDay, type MoveSub } from '../../domain/modeInference';
+import { MODES, MODE_META, MOVE_SUBS, XP_MODES, shownModes, shownMoveSubs, typicalDay, type MoveSub } from '../../domain/modeInference';
 import { MODE_ART } from '../modeArt';
 import { useSheetStore } from '../../state/useSheetStore';
 import { useCurrentMode } from '../useCurrentMode';
@@ -103,7 +103,7 @@ export function ActivityMenuModal({ open, initialWindowId, onClose }: ActivityMe
 
         {moveOpen && (
           <div className="cs-activity-ideas cs-activity-move" role="group" aria-label="What kind of movement?">
-            {MOVE_SUBS.map((x) => (
+            {shownMoveSubs(sheet.modeLog).map((x) => (
               <button key={x} type="button" className="cs-am-rec-btn" onClick={() => pick('Move', x)}>
                 {x}
               </button>
@@ -115,7 +115,7 @@ export function ActivityMenuModal({ open, initialWindowId, onClose }: ActivityMe
         )}
 
         <div className="cs-mode-tiles">
-          {MODES.map((m) => (
+          {shownModes(sheet.modeLog).map((m) => (
             <button
               key={m}
               type="button"

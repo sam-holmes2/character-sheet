@@ -117,15 +117,15 @@ function buildSteveModeLog(): ModeEntry[] {
     { mode: 'Rest', startedAt: '2026-09-18T12:30:00.000Z', source: 'auto' },
     { mode: 'Work', startedAt: '2026-09-18T13:15:00.000Z', source: 'auto' },
     { mode: 'Work', startedAt: '2026-09-18T16:00:00.000Z', source: 'auto' },
-    { mode: 'Tinkering', startedAt: '2026-09-18T17:15:00.000Z', source: 'auto' },
+    { mode: 'Create', startedAt: '2026-09-18T17:15:00.000Z', source: 'auto' },
     { mode: 'Friends', startedAt: '2026-09-18T18:30:00.000Z', source: 'manual' },
     { mode: 'Rest', startedAt: '2026-09-18T21:15:00.000Z', source: 'auto' },
     { mode: 'Sleep', startedAt: '2026-09-18T22:45:00.000Z', source: 'auto' },
     { mode: 'Rest', startedAt: '2026-09-19T07:10:00.000Z', source: 'auto' },
     { mode: 'Move', startedAt: '2026-09-19T07:45:00.000Z', source: 'auto' },
-    { mode: 'Write', startedAt: '2026-09-19T08:30:00.000Z', source: 'auto' },
-    { mode: 'Tinkering', startedAt: '2026-09-19T09:45:00.000Z', source: 'auto' },
-    { mode: 'Painting', startedAt: '2026-09-19T10:45:00.000Z', source: 'manual' },
+    { mode: 'Create', startedAt: '2026-09-19T08:30:00.000Z', source: 'auto' },
+    { mode: 'Create', startedAt: '2026-09-19T09:45:00.000Z', source: 'auto' },
+    { mode: 'Create', startedAt: '2026-09-19T10:45:00.000Z', source: 'manual' },
     { mode: 'Rest', startedAt: '2026-09-19T11:45:00.000Z', source: 'auto', gap: true },
   ];
 }
@@ -155,8 +155,8 @@ function buildSteveWorkoutLog(): WorkoutSession[] {
   const push = (
     id: string,
     date: string,
-    pushReps: string,
-    pikeReps: string,
+    squatReps: string,
+    lungeReps: string,
     note?: string,
   ): WorkoutSession => ({
     id,
@@ -166,8 +166,8 @@ function buildSteveWorkoutLog(): WorkoutSession[] {
     finishedAt: `${date}T18:27:00.000Z`,
     entries: [
       { key: 'warmup:arm-circles', name: 'Arm circles', section: 'warmup', done: true },
-      { key: 'push:push-ups', name: 'Push-ups', section: 'main', done: true, reps: pushReps },
-      { key: 'push:pike-press', name: 'Pike press', section: 'main', done: true, reps: pikeReps },
+      { key: 'push:squats', name: 'Squats', section: 'main', done: true, reps: squatReps },
+      { key: 'push:lunges', name: 'Lunges', section: 'main', done: true, reps: lungeReps },
       { key: 'cooldown:doorway-stretch', name: 'Doorway stretch', section: 'cooldown', done: true },
     ],
     ...(note ? { note } : {}),
@@ -190,9 +190,15 @@ export function upgradeSteveSheet(sheet: SheetV2, anchor: string): SheetV2 {
     ...sheet,
     checkInHistory: decoupleDerivedMeasures(sheet.checkInHistory),
     // Enemy names and descriptions are common-core content (src/domain/bestiary.ts), shared like skills.
-    enemies: sheet.enemies.map(withCoreText),
+    enemies: sheet.enemies.map(withCoreText).map((e) => ({ ...e, pinned: e.creatureKey === 'beholder' ? true : undefined })),
     // Weapons (values) and Armor (needs) likewise come from the core armoury (src/domain/armoury.ts).
-    inventory: sheet.inventory.map(withCoreItemText),
+    inventory: sheet.inventory.map(withCoreItemText).map((i) =>
+      // A short weapon leads the header slot so its name is never cut off.
+      i.name === 'Curiosity' ? { ...i, priority: 1 } : i.name === 'Independence' ? { ...i, priority: 4 } : i,
+    ),
+    // Steve plays as a Barbarian and faces the Beholder first.
+    skills: sheet.skills.map((sk) => ({ ...sk, pinned: sk.id === 'steve-skill-barbarian' ? true : undefined })),
+    headerConfig: { ...sheet.headerConfig, avatarSkillId: 'steve-skill-barbarian' },
   };
   const achievements = sheet.achievements.map((a) => ({
     ...a,

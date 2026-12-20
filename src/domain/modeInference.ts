@@ -6,17 +6,21 @@
  * names are classified here and then discarded; they are never stored or synced.
  */
 
-export const MODES = ['Tinkering', 'Work', 'Write', 'Move', 'Family', 'Friends', 'Handpan', 'Painting', 'Gaming', 'Driving', 'Admin', 'Rest', 'Sleep'] as const;
+/** Modes every sheet offers. Anything else in MODES is kept for sheets that already logged it, and is
+ * only offered on a sheet whose own history uses it (see shownModes), so no one's personal modes show by default. */
+export const CORE_MODES = ['Work', 'Create', 'Move', 'Family', 'Friends', 'Gaming', 'Driving', 'Admin', 'Rest', 'Sleep'] as const;
+export const MODES = [...CORE_MODES, 'Tinkering', 'Write', 'Handpan', 'Painting'] as const;
 export type ModeId = (typeof MODES)[number];
 
 export const MODE_META: Record<ModeId, { glyph: string; hint: string }> = {
   Tinkering: { glyph: '⚒', hint: 'Building personal projects and tools' },
   Work: { glyph: '☸', hint: 'Day job or focused work' },
   Write: { glyph: '📖', hint: 'Writing, planning or revision' },
-  Move: { glyph: '🏋', hint: 'Strength, martial arts, yoga, mobility or any workout' },
+  Move: { glyph: '🏋', hint: 'Strength, cardio, sport, mobility or any workout' },
+  Create: { glyph: '✎', hint: 'Making things: art, music, writing, crafts or projects' },
   Gaming: { glyph: '🖱', hint: 'PC or console games' },
-  Family: { glyph: '🏡', hint: 'Time with partner and family' },
-  Friends: { glyph: '🎲', hint: 'Friends, tabletop games and other social time' },
+  Family: { glyph: '🏡', hint: 'Time with family or a partner' },
+  Friends: { glyph: '🎲', hint: 'Friends and other social time' },
   Handpan: { glyph: '🥁', hint: 'Playing music' },
   Painting: { glyph: '🎨', hint: 'Painting, sketching or craft' },
   Driving: { glyph: '🚗', hint: 'Driving and errands' },
@@ -26,8 +30,21 @@ export const MODE_META: Record<ModeId, { glyph: string; hint: string }> = {
 };
 
 /** Sub-modes under Move. The pie shows Move; its legend and tile drill in. */
-export const MOVE_SUBS = ['BJJ', 'Push', 'Pull', 'Dog walk'] as const;
+export const CORE_MOVE_SUBS = ['Strength', 'Cardio', 'Mobility', 'Walk', 'Sport'] as const;
+export const MOVE_SUBS = [...CORE_MOVE_SUBS, 'BJJ', 'Push', 'Pull', 'Dog walk'] as const;
 export type MoveSub = (typeof MOVE_SUBS)[number];
+
+/** Core modes, plus any other mode this sheet has already logged. */
+export function shownModes(log: readonly { mode: ModeId }[] | undefined): ModeId[] {
+  const used = new Set((log ?? []).map((e) => e.mode));
+  return MODES.filter((m) => (CORE_MODES as readonly ModeId[]).includes(m) || used.has(m));
+}
+
+/** Core kinds of movement, plus any other this sheet has already logged. */
+export function shownMoveSubs(log: readonly { sub?: MoveSub }[] | undefined): MoveSub[] {
+  const used = new Set((log ?? []).map((e) => e.sub));
+  return MOVE_SUBS.filter((x) => (CORE_MOVE_SUBS as readonly MoveSub[]).includes(x) || used.has(x));
+}
 
 export interface ModeEntry {
   mode: ModeId;

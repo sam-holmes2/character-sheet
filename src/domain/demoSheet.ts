@@ -37,12 +37,13 @@ const STEVE_WORKOUTS: WorkoutPlan = {
       { key: 'pull:backpack-rows', name: 'Backpack rows', weight: '10kg' },
     ],
     push: [
-      { key: 'push:push-ups', name: 'Push-ups' },
-      { key: 'push:pike-press', name: 'Pike press' },
+      { key: 'push:squats', name: 'Squats' },
+      { key: 'push:lunges', name: 'Lunges' },
     ],
     cooldown: [{ key: 'cooldown:doorway-stretch', name: 'Doorway stretch' }],
   },
   liftsPerWeek: 2,
+  dayNames: { pull: 'Upper body', push: 'Legs' },
 };
 
 /** The fictional Steve example, moved so his latest day is today. Shown until a device joins a real sheet. */

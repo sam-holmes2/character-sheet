@@ -130,7 +130,7 @@ export function StatsStrip({ onOpenDomain }: StatsStripProps = {}) {
   return (
     <section className="cs-panel" aria-label="Stats">
       <h2 className="cs-panel-title">
-        <Tooltip content="Open full-screen Stats, Progress, Usage, Patterns & Balance">
+        <Tooltip content="Open full-screen Stats, Progress, Words, Patterns & Balance">
           <button
             type="button"
             className="cs-heading-link is-gold"

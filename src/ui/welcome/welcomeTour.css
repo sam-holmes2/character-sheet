@@ -95,6 +95,16 @@
   color: var(--cs-ink-muted);
 }
 
+.cs-welcome-inline {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cs-brass);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .cs-welcome-links a {
   color: var(--cs-brass);
 }

@@ -97,7 +97,7 @@ function findTarget(selectors: readonly string[]): HTMLElement | null {
 type Phase = { kind: 'closed' } | { kind: 'welcome' } | { kind: 'tour'; step: number } | { kind: 'finish' };
 
 export function WelcomeTour({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const { loading, sheet, startOwnSheet } = useSheetStore();
+  const { loading, sheet, startOwnSheet, resetToStarter } = useSheetStore();
   const isDemo = sheet.name === 'Steve';
   const [phase, setPhase] = useState<Phase>({ kind: 'closed' });
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -218,8 +218,10 @@ export function WelcomeTour({ onOpenSettings }: { onOpenSettings: () => void }) 
             </p>
             {isDemo ? (
               <p className="cs-muted">
-                You are looking at Steve's example sheet. Changes you make stay on this device, and Settings can reset
-                him.
+                You are looking at Steve's example sheet. Changes you make stay on this device.{' '}
+                <button type="button" className="cs-welcome-inline" onClick={() => { resetToStarter(); close(); }}>
+                  Reset Steve
+                </button>
               </p>
             ) : null}
             <div className="cs-welcome-choices">

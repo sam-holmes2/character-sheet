@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, savedSheetJson, test } from './fixtures';
 
 test.use({ welcomeSeen: false });
 
@@ -23,6 +23,7 @@ test.describe('First visit', () => {
     await page.getByRole('dialog', { name: 'Make it yours' }).getByRole('button', { name: 'Start my own sheet' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('Adventurer', { exact: false }).first()).toBeVisible();
+    await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
 
     await page.reload({ waitUntil: 'load' });
     await expect(page.getByText('Adventurer', { exact: false }).first()).toBeVisible();

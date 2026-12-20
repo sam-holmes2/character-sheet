@@ -117,3 +117,25 @@ async function ctxInstallCapacitorMock(context: Parameters<Parameters<typeof tes
     };
   });
 }
+
+/**
+ * The sheet as saved in this browser (IndexedDB), as JSON text. Saves are asynchronous, so a
+ * test that reloads should first poll this for its change; otherwise a busy runner can reload
+ * before the write lands.
+ */
+export async function savedSheetJson(page: import('@playwright/test').Page): Promise<string> {
+  return page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const open = indexedDB.open('character_sheet_v2');
+        open.onerror = () => resolve('');
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains('kv')) return resolve('');
+          const get = db.transaction('kv', 'readonly').objectStore('kv').get('sheet');
+          get.onsuccess = () => resolve(JSON.stringify(get.result ?? null));
+          get.onerror = () => resolve('');
+        };
+      }),
+  );
+}

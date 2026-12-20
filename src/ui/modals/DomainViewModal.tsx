@@ -29,6 +29,8 @@ import { CountersMapView } from './CountersMapView';
 import { InventoryView } from './InventoryView';
 import { StatsView } from './StatsView';
 import { StoryView } from './StoryView';
+import { ROLE_GLOSS } from '../../domain/roles';
+import type { RoleId } from '../../domain/types';
 
 export type DomainViewKind =
   | 'skills'
@@ -465,12 +467,18 @@ function SkillsDomainBody({ onSelectSkill }: { onSelectSkill: (id: string) => vo
               key={r}
               type="button"
               className={`cs-btn ${roleFilter === r ? 'cs-btn-active' : ''}`}
+              title={r === 'ALL' ? undefined : ROLE_GLOSS[r as RoleId]}
               onClick={() => setRoleFilter(r)}
             >
               {r === 'ALL' ? `All (${sorted.length})` : r}
             </button>
           ))}
         </div>
+        <p className="cs-muted" style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
+          {roleFilter === 'ALL'
+            ? 'Roles: Lead sets direction, DPS gets things done, Tank holds steady, Support looks after people.'
+            : ROLE_GLOSS[roleFilter as RoleId]}
+        </p>
       </div>
 
       <div className="cs-class-grid">

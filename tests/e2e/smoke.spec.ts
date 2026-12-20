@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { expect, test } from './fixtures';
+import { expect, test, savedSheetJson } from './fixtures';
 
 test.describe('Core smoke', () => {
   test('loads Character Sheet and settles without errors', async ({ page, isMobile }, testInfo) => {
@@ -63,6 +63,7 @@ test.describe('Core smoke', () => {
       await noteInput.fill(note);
       await page.getByRole('button', { name: /Save Check-in/ }).click();
       await expect(page.locator('.csm-toast')).toContainText('Checked in');
+      await expect.poll(() => savedSheetJson(page)).toContain(note);
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('.csm-bar button[data-tab="checkin"]').click();
@@ -75,6 +76,7 @@ test.describe('Core smoke', () => {
     await page.getByLabel('Inbox bullet 1').fill(entryText);
     await page.getByRole('button', { name: 'Save to Log' }).click();
     await expect(page.locator('.cs-inbox-list')).toContainText(entryText);
+    await expect.poll(() => savedSheetJson(page)).toContain(entryText);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('.cs-inbox-list')).toContainText(entryText);

@@ -226,11 +226,14 @@ export function SheetProvider({
     let active = true;
     void (async () => {
       try {
-        const [saved, pending] = await Promise.all([
+        const [stored, pending] = await Promise.all([
           storageRef.current.loadSheet(),
           storageRef.current.getPendingEditsCount(),
         ]);
         if (!active) return;
+        // A visitor who chose their own sheet never gets Steve back, even if the blank sheet's save
+        // had not finished before they reloaded.
+        const saved = stored && ownSheetChosen() && stored.name === 'Steve' ? null : stored;
         const steveBoot = isSteveDemoBoot();
         const canOverrideWithLocalDev = import.meta.env.DEV && (!saved || isDemoSheet(saved));
         const shouldLoadSteve = steveBoot && (!saved || isUntouchedBlankSheet(saved));

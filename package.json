@@ -17,7 +17,7 @@
     "verify": "node scripts/verify.ts",
     "check:egress": "node scripts/check-egress-dist.ts dist",
     "build:web": "npm run build && npm run check:egress",
-    "deploy:web": "VITE_DEFAULT_SHEET=steve npm run build:web && npx wrangler@4 pages deploy dist --project-name character-sheet --branch main",
+    "deploy:web": "CF_PAGES_PROJECT=character-sheet RELEASE_BUILD='npm run build:web' RELEASE_SMOKE_FILTER='loads Character Sheet' node scripts/release-web.ts",
     "build:android": "npm run build:web && npx cap sync android",
     "smoke": "node scripts/smoke.ts",
     "export:public": "node scripts/export-public.ts",

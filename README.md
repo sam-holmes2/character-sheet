@@ -6,6 +6,18 @@ A local-first, RPG-inspired personal workbench for quests, skill mastery, daily 
 - **Code license:** [MIT](LICENSE)
 - **Visual assets license:** [CC BY 4.0](ASSETS-LICENSE.md)
 
+## Use it
+
+Character Sheet is free. It turns goals into quests, the things you are getting better at into skills that level up, and the patterns that trip you up into enemies. Start with one useful entry; everything else can stay empty.
+
+1. **Look around.** Open the [live demo](https://character-sheet.samuelsmanuals.com/). Steve and his records are fictional. The welcome card offers a short tour, and any changes you make stay in your browser.
+2. **Start your own sheet.** Choose **Start my own sheet** on the welcome card, or **Settings → Start a new blank sheet** later. Add a Main Quest or one Side Quest, then do a Check-in.
+3. **Put it on your phone.** It works as an installable web app, with no app store needed. On Android in Chrome, open the demo address and choose **⋮ → Install app**. On iPhone in Safari, choose **Share → Add to Home Screen**.
+4. **Keep a backup.** Your sheet lives only in this browser on this device. Clearing site data, or switching browser or phone, leaves it behind. Use **Settings → Export SheetV2 JSON** now and then, keep the file somewhere private, and restore it with **Import** if you need to.
+5. **AI is optional.** The built-in triage works offline. To use a model, add your own Gemini or Anthropic key, or point it at a local Ollama or OpenAI-compatible endpoint in Settings. Nothing is sent anywhere until you do.
+
+Undo covers recent edits. It is not a backup.
+
 ## Features
 
 - **Daily Workbench:** Main quest, prioritised side quests and recurring habits, skill class cards with mastery belts, enemy debuffs, and values/needs inventory.

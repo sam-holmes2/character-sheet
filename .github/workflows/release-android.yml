@@ -70,7 +70,23 @@ jobs:
       # The gate runs inside build:android: only allowlisted file types and no local paths.
       - run: npm run build:android
 
+      - name: Is a signing key configured here?
+        id: keys
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "present=$([ -n "$ANDROID_KEYSTORE_BASE64" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      # Forks and clones have no signing key: they still prove the app builds, as an unsigned debug APK.
+      - name: Build unsigned APK (no signing key in this repo)
+        if: steps.keys.outputs.present != 'true'
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "${GITHUB_WORKSPACE}/character-sheet-unsigned.apk"
+
       - name: Build signed APK
+        if: steps.keys.outputs.present == 'true'
         working-directory: android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -88,6 +104,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "${GITHUB_WORKSPACE}/character-sheet-v${VERSION_NAME}.apk"
 
       - name: Show the signing fingerprint (the Android OAuth client needs its SHA-1)
+        if: steps.keys.outputs.present == 'true'
         run: |
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs character-sheet-*.apk | grep -i "SHA-1"
 

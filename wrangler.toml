@@ -1,0 +1,6 @@
+# Cloudflare Pages (CS-20). Direct upload from this Mac only, via `npm run deploy:web`,
+# so the egress gate (scripts/check-egress-dist.ts) always runs against local data first.
+# Do not connect Git-based Pages builds: they would bypass the local-data canary check.
+name = "character-sheet"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"

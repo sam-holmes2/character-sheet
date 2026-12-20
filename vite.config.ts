@@ -1,0 +1,149 @@
+/// <reference types="vitest/config" />
+import { defineConfig, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+import { DEFAULT_CAPABILITIES } from './src/domain/capabilities';
+import { devRequestAllowed } from './src/dev/requestGuard';
+
+interface DevReq {
+  method?: string;
+  url?: string;
+  socket?: { remoteAddress?: string };
+  headers: Record<string, string | undefined>;
+}
+
+interface DevRes {
+  statusCode: number;
+  setHeader(name: string, value: string): void;
+  end(body?: string): void;
+}
+
+function devGuardPlugin(): Plugin {
+  return {
+    name: 'cs-dev-request-guard',
+    configureServer(server) {
+      // Registered first: blocks foreign Host/Origin and non-JSON writes on every `/__*` route.
+      server.middlewares.use((rawReq, rawRes, next) => {
+        const req = rawReq as unknown as DevReq;
+        if (!(req.url ?? '').startsWith('/__')) {
+          next();
+          return;
+        }
+        const allowed = devRequestAllowed({
+          method: req.method,
+          remote: req.socket?.remoteAddress,
+          host: req.headers.host,
+          origin: req.headers.origin,
+          contentType: req.headers['content-type'],
+        });
+        if (allowed) {
+          next();
+          return;
+        }
+        const res = rawRes as unknown as DevRes;
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(JSON.stringify({ ok: false, error: 'forbidden' }));
+      });
+    },
+  };
+}
+
+function defaultCapabilitiesPlugin(): Plugin {
+  return {
+    name: 'cs-default-capabilities',
+    configureServer(server) {
+      server.middlewares.use('/__capabilities', (rawReq, rawRes, next) => {
+        const req = rawReq as unknown as DevReq;
+        const res = rawRes as unknown as DevRes;
+        if (req.method !== 'GET') {
+          next();
+          return;
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(JSON.stringify(DEFAULT_CAPABILITIES));
+      });
+    },
+  };
+}
+
+async function loadOptionalPlugin(): Promise<Plugin> {
+  const fs = (await import(/* @vite-ignore */ 'node:' + 'fs')) as {
+    existsSync(p: string): boolean;
+    readFileSync(p: string, enc: string): string;
+  };
+  const path = (await import(/* @vite-ignore */ 'node:' + 'path')) as { resolve(...parts: string[]): string };
+  const url = (await import(/* @vite-ignore */ 'node:' + 'url')) as {
+    fileURLToPath(u: string): string;
+    pathToFileURL(p: string): { href: string };
+  };
+  const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+  const dir = path.resolve(url.fileURLToPath(import.meta.url), '..');
+  const candidate = env.CS_PLUGIN
+    ? path.resolve(dir, env.CS_PLUGIN)
+    : path.resolve(dir, 'personal/samos-plugin/plugin.ts');
+
+  if (!fs.existsSync(candidate)) {
+    return defaultCapabilitiesPlugin();
+  }
+  const modSymbol = Symbol.for('cs.tsEsbuildLoader');
+  const g = globalThis as Record<symbol, boolean>;
+  if (!g[modSymbol]) {
+    g[modSymbol] = true;
+    const nodeMod = (await import(/* @vite-ignore */ 'node:' + 'module')) as {
+      registerHooks?: (hooks: {
+        resolve(specifier: string, context: unknown, next: (s: string, c: unknown) => unknown): unknown;
+        load(specifier: string, context: unknown, next: (s: string, c: unknown) => unknown): unknown;
+      }) => void;
+    };
+    const esbuild = (await import(/* @vite-ignore */ 'esbuild')) as {
+      transformSync(code: string, opts: { loader: 'ts'; format: 'esm'; sourcefile: string }): { code: string };
+    };
+    nodeMod.registerHooks?.({
+      resolve(specifier, context, next) {
+        try {
+          return next(specifier, context);
+        } catch (err) {
+          if (specifier.startsWith('.') && !/\.[cm]?[jt]sx?$/.test(specifier)) {
+            return next(`${specifier}.ts`, context);
+          }
+          throw err;
+        }
+      },
+      load(specifier, context, next) {
+        if (specifier.startsWith('file://') && specifier.endsWith('.ts') && !specifier.includes('/node_modules/')) {
+          const filePath = url.fileURLToPath(specifier);
+          const out = esbuild.transformSync(fs.readFileSync(filePath, 'utf8'), {
+            loader: 'ts',
+            format: 'esm',
+            sourcefile: filePath,
+          });
+          return { format: 'module', shortCircuit: true, source: out.code };
+        }
+        return next(specifier, context);
+      },
+    });
+  }
+  const mod = (await import(/* @vite-ignore */ url.pathToFileURL(candidate).href)) as {
+    localDevSheetPlugin?: () => Plugin;
+    default?: () => Plugin;
+  };
+  const factory = mod.localDevSheetPlugin ?? mod.default;
+  return factory ? factory() : defaultCapabilitiesPlugin();
+}
+
+export default defineConfig(async () => ({
+  plugins: [react(), devGuardPlugin(), await loadOptionalPlugin()],
+  // Playwright specs run through `npm run verify`, never through Vitest.
+  test: { exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**', 'personal/public-export/**'] },
+  server: {
+    host: '127.0.0.1',
+    // Keep open pages stable during local edits; refresh manually to pick up changes.
+    hmr: false,
+  },
+  preview: {
+    host: '127.0.0.1',
+  },
+}));

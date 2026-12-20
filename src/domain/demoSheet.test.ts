@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { ALLY_ART } from '../assets/allyArt';
+import { createDemoSheet, shiftDates } from './demoSheet';
+import { modeSegments } from './modeInference';
+import { laterItems, splitDoNowUpcoming } from './questSchedule';
+import { exerciseHistories, trainingTotals } from './trainingStats';
+import { isStrengthQuest } from './workout';
+
+describe('Steve demo sheet', () => {
+  it('is the fictional Steve, with his last Check-in on the day it is opened', () => {
+    const sheet = createDemoSheet('2026-12-16');
+    expect(sheet.name).toBe('Steve');
+    expect(sheet.lastCheckInAt?.slice(0, 10)).toBe('2026-12-16');
+    expect(sheet.story.lifePeriods.length).toBeGreaterThan(10);
+    expect(sheet.checkInHistory.length).toBeGreaterThan(100);
+  });
+
+  it('features Asked for the Evenings Back, cleanly splits Now/Later/Workout, and avoids duplicate combat-log/stub allies', () => {
+    const sheet = createDemoSheet('2026-12-20');
+    expect(sheet.achievements.find((a) => a.featured)?.id).toBe('protected-free-evenings');
+
+    const split = splitDoNowUpcoming(sheet.quests, '2026-12-20T11:30');
+    expect(split.doNow.some((i) => i.quest.kind === 'main')).toBe(false);
+    expect(split.doNow.some((i) => isStrengthQuest(i.quest))).toBe(true);
+    const later = laterItems(split.upcoming);
+    expect(later.some((i) => i.quest.kind === 'regular')).toBe(true);
+    expect(later.some((i) => i.quest.kind === 'side' && Boolean(i.quest.dueDate))).toBe(true);
+
+    const maya = sheet.allies.find((a) => a.id === 'steve-gratitude-maya');
+    expect(maya?.artKey).toBe('WomanYoungSquare');
+    const scenes = sheet.allies.filter((a) => a.kind === 'scene');
+    expect(new Set(scenes.map((a) => a.artKey)).size).toBe(scenes.length);
+    for (const a of sheet.allies) {
+      expect(a.description.trim().length).toBeGreaterThan(0);
+      expect(ALLY_ART[a.artKey]).toBeDefined();
+    }
+
+    expect(sheet.story.journal.some((j) => j.kind === 'combat-log')).toBe(false);
+
+    const from = new Date(2026, 11, 20).getTime();
+    const to = new Date(2026, 11, 20, 11, 30).getTime();
+    expect(modeSegments(sheet.modeLog ?? [], from, to).length).toBeGreaterThan(2);
+
+    const totals = trainingTotals(sheet.workoutLog, '2026-12-20');
+    expect(totals.sessions).toBeGreaterThanOrEqual(6);
+    const mainExercises = exerciseHistories(sheet.workoutLog).filter((h) => h.section === 'main');
+    expect(mainExercises.map((h) => h.key).sort()).toEqual([
+      'pull:backpack-rows',
+      'pull:chin-ups',
+      'push:pike-press',
+      'push:push-ups',
+    ]);
+  });
+
+  it('moves dates in values and keys, and leaves ids and text alone', () => {
+    const moved = shiftDates(
+      { at: '2026-09-19T12:00:00.000Z', day: '2026-09-19', id: 'lp-2026-09-19-x', note: 'on 2026-09-19 we', log: { '2026-09-18': 1 } },
+      3,
+    );
+    expect(moved).toEqual({
+      at: '2026-09-22T12:00:00.000Z',
+      day: '2026-09-22',
+      id: 'lp-2026-09-19-x',
+      note: 'on 2026-09-19 we',
+      log: { '2026-09-21': 1 },
+    });
+  });
+});
+
+describe('Steve demo check-ins look like a person', () => {
+  const pearson = (a: number[], b: number[]) => {
+    const n = a.length;
+    const ma = a.reduce((x, y) => x + y, 0) / n;
+    const mb = b.reduce((x, y) => x + y, 0) / n;
+    let num = 0, da = 0, db = 0;
+    for (let i = 0; i < n; i++) {
+      num += (a[i] - ma) * (b[i] - mb);
+      da += (a[i] - ma) ** 2;
+      db += (b[i] - mb) ** 2;
+    }
+    return num / Math.sqrt(da * db);
+  };
+
+  it('has no pair of measures that move in lockstep (Stats would show r = 1.00)', () => {
+    const h = createDemoSheet('2026-12-20').checkInHistory;
+    const keys = Object.keys(h[0].measures) as (keyof (typeof h)[0]['measures'])[];
+    for (const a of keys) {
+      for (const b of keys) {
+        if (a >= b) continue;
+        const r = pearson(h.map((e) => e.measures[a] ?? 0), h.map((e) => e.measures[b] ?? 0));
+        expect(Math.abs(r), `${a} vs ${b}`).toBeLessThan(0.95);
+      }
+    }
+  });
+});

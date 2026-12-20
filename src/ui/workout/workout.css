@@ -1,0 +1,569 @@
+/* CS-51 workout view and training nudge. Kept in its own file so header/theme work elsewhere does not collide. */
+
+.cs-quest-start {
+  font-family: var(--cs-font-display);
+  font-size: 0.95rem;
+  padding: 0.3rem 0.8rem;
+  border: none;
+  border-radius: 4px;
+  background: var(--cs-quest-gold);
+  color: #1b140f;
+  cursor: pointer;
+}
+.cs-quest-start:hover {
+  filter: brightness(1.1);
+}
+
+/* Full-screen session */
+.cs-wo {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--cs-bg-deep);
+  color: var(--cs-ink);
+  font-family: var(--cs-font-body);
+}
+.cs-wo button {
+  font-family: inherit;
+  cursor: pointer;
+}
+.cs-wo-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 1.25rem;
+  background: var(--cs-bg);
+}
+.cs-wo-days {
+  display: flex;
+  gap: 0.25rem;
+}
+.cs-wo-day {
+  font-family: var(--cs-font-display) !important;
+  font-size: 1.4rem;
+  padding: 0.3rem 1rem;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-ink-dim);
+}
+.cs-wo-day.is-on {
+  background: var(--cs-surface-3);
+  color: var(--cs-quest-gold);
+}
+.cs-wo-clock,
+.cs-wo-count {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--cs-ink-muted);
+}
+.cs-wo-count {
+  color: var(--cs-ink);
+}
+.cs-wo-rest {
+  display: flex;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+.cs-wo-rest-btn {
+  font-size: 1.1rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-ink-muted);
+}
+.cs-wo-rest-live {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.2rem 1rem;
+  border: none;
+  border-radius: 4px;
+  background: var(--cs-el-water);
+  color: #0d1520;
+}
+.cs-wo-finish {
+  font-family: var(--cs-font-display) !important;
+  font-size: 1.2rem;
+  padding: 0.5rem 1.2rem;
+  border: none;
+  border-radius: 4px;
+  background: var(--cs-complete-emerald);
+  color: #0c1a10;
+}
+.cs-wo-finish.is-bottom {
+  display: block;
+  width: 100%;
+  margin: 1.5rem 0 3rem;
+  font-size: 1.6rem;
+  padding: 1rem;
+}
+.cs-wo-close {
+  font-size: 1.6rem;
+  border: none;
+  background: transparent;
+  color: var(--cs-ink-muted);
+  padding: 0.2rem 0.5rem;
+}
+.cs-wo-progress {
+  height: 6px;
+  background: var(--cs-surface);
+}
+.cs-wo-progress span {
+  display: block;
+  height: 100%;
+  background: var(--cs-complete-emerald);
+  transition: width 0.3s ease;
+}
+.cs-wo-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+  max-width: 1100px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.cs-wo-review {
+  font-size: 1.15rem;
+  color: var(--cs-ink-muted);
+  border-left: 3px solid var(--cs-xp-today);
+  padding-left: 0.75rem;
+}
+.cs-wo-empty {
+  font-size: 1.2rem;
+  color: var(--cs-ink-muted);
+}
+.cs-wo-h {
+  font-family: var(--cs-font-display);
+  font-size: 2rem;
+  margin: 1.5rem 0 0.5rem;
+  color: var(--cs-brass);
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.cs-wo-section.is-main .cs-wo-h {
+  color: var(--cs-quest-gold);
+}
+.cs-wo-h span {
+  font-family: var(--cs-font-body);
+  font-size: 1.05rem;
+  color: var(--cs-ink-dim);
+}
+.cs-wo-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.1rem;
+  padding: 0.9rem 0.75rem;
+  border-bottom: 1px solid rgba(212, 169, 72, 0.12);
+  border-radius: 4px;
+}
+.cs-wo-row.is-next {
+  background: rgba(240, 200, 64, 0.08);
+  box-shadow: inset 4px 0 0 var(--cs-quest-gold);
+}
+.cs-wo-row.is-done {
+  opacity: 0.5;
+}
+.cs-wo-tick {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border: 3px solid var(--cs-ink-muted);
+  border-radius: 8px;
+  background: transparent;
+  color: #0c1a10;
+  font-size: 3rem;
+  line-height: 1;
+}
+.cs-wo-row.is-done .cs-wo-tick {
+  background: var(--cs-complete-emerald);
+  border-color: var(--cs-complete-emerald);
+}
+.cs-wo-main {
+  flex: 1;
+  min-width: 0;
+}
+.cs-wo-name {
+  border: none;
+  background: transparent;
+  color: var(--cs-ink);
+  font-size: 2rem;
+  line-height: 1.15;
+  padding: 0;
+  text-align: left;
+}
+.cs-wo-row.is-done .cs-wo-name {
+  text-decoration: line-through;
+}
+.cs-wo-weight {
+  margin-left: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--cs-quest-gold);
+  white-space: nowrap;
+}
+.cs-wo-cue {
+  font-size: 1.15rem;
+  color: var(--cs-ink-muted);
+  margin-top: 0.2rem;
+}
+.cs-wo-target {
+  font-size: 1.1rem;
+  color: var(--cs-xp-today);
+  margin-top: 0.2rem;
+}
+.cs-wo-last,
+.cs-wo-note-preview {
+  font-size: 1rem;
+  color: var(--cs-ink-dim);
+  margin-top: 0.2rem;
+}
+.cs-wo-edit {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: var(--cs-ink-dim);
+  font-size: 1.6rem;
+  padding: 0.5rem;
+}
+.cs-wo-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+.cs-wo-fields label,
+.cs-wo-session-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.95rem;
+  color: var(--cs-ink-dim);
+}
+.cs-wo-fields .is-wide {
+  grid-column: 1 / -1;
+}
+.cs-wo input,
+.cs-wo textarea {
+  font: inherit;
+  font-size: 1.2rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 4px;
+  background: var(--cs-surface);
+  color: var(--cs-ink);
+}
+.cs-wo-session-note {
+  margin-top: 2rem;
+  font-size: 1.1rem;
+}
+
+.cs-wo-discard {
+  display: block;
+  margin: -2rem auto 3rem;
+  border: none;
+  background: transparent;
+  color: var(--cs-ink-dim);
+  font-size: 1rem;
+  text-decoration: underline;
+}
+
+/* Inline routine editing */
+.cs-wo-editbtn {
+  font-size: 1.1rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-ink);
+}
+.cs-wo-editbtn.is-on {
+  background: var(--cs-surface-3);
+  color: var(--cs-quest-gold);
+}
+.cs-wo-editrow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 3fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid rgba(212, 169, 72, 0.12);
+}
+.cs-wo-edit-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+.cs-wo-edit-actions button {
+  font-size: 1.2rem;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-ink-muted);
+}
+.cs-wo-edit-actions button:disabled {
+  opacity: 0.3;
+}
+.cs-wo-add {
+  margin-top: 0.5rem;
+  font-size: 1.1rem;
+  padding: 0.5rem 1rem;
+  border: 1px dashed var(--cs-border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-brass);
+}
+
+@media (max-width: 640px) {
+  .cs-wo-editrow {
+    grid-template-columns: minmax(0, 1fr) 6rem;
+  }
+  .cs-wo-edit-cue {
+    grid-column: 1 / -1;
+  }
+  .cs-wo-edit-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .cs-wo-top {
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+  }
+  .cs-wo-rest {
+    order: 10;
+    width: 100%;
+    margin-left: 0;
+  }
+  .cs-wo-rest-btn {
+    flex: 1;
+  }
+  .cs-wo-rest-live {
+    flex: 1;
+  }
+  .cs-wo-day {
+    font-size: 1.1rem;
+    padding: 0.3rem 0.5rem;
+  }
+  .cs-wo-clock,
+  .cs-wo-count {
+    font-size: 1.1rem;
+  }
+  .cs-wo-body {
+    padding: 0.5rem 0.75rem;
+  }
+  .cs-wo-h {
+    font-size: 1.5rem;
+  }
+  .cs-wo-h span {
+    display: none;
+  }
+  .cs-wo-finish:not(.is-bottom) {
+    margin-left: auto;
+    font-size: 1rem;
+    padding: 0.4rem 0.7rem;
+  }
+  .cs-wo-close {
+    padding: 0.2rem 0.2rem;
+  }
+  .cs-wo-edit {
+    display: none;
+  }
+  .cs-wo-tick {
+    width: 56px;
+    height: 56px;
+    font-size: 2.3rem;
+  }
+  .cs-wo-name {
+    font-size: 1.45rem;
+  }
+  .cs-wo-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* CS-68: picker, inline reps, brain dump on finish */
+.cs-wo-pick-title {
+  font-family: var(--cs-font-display);
+  font-size: 1.5rem;
+  margin: 0;
+  flex: 1;
+  color: var(--cs-quest-gold);
+}
+.cs-wo-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  padding: 1.5rem;
+  max-width: 48rem;
+  width: 100%;
+  margin: 0 auto;
+}
+.cs-wo-pick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 1.6rem 1.4rem;
+  min-height: 9rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 8px;
+  background: var(--cs-surface);
+  color: var(--cs-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.cs-wo-pick-btn.is-next {
+  border-color: var(--cs-quest-gold);
+  box-shadow: 0 0 0 1px var(--cs-quest-gold) inset;
+}
+.cs-wo-pick-name {
+  font-family: var(--cs-font-display);
+  font-size: 2.2rem;
+}
+.cs-wo-pick-badge {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cs-quest-gold);
+}
+.cs-wo-pick-meta {
+  color: var(--cs-ink-muted);
+  font-size: 0.95rem;
+}
+.cs-wo-inline-reps {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+  color: var(--cs-ink-dim);
+}
+.cs-wo-inline-reps input {
+  width: 6.5rem;
+  font-size: 1.15rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 4px;
+  background: var(--cs-bg);
+  color: var(--cs-ink);
+}
+.cs-wo-finish-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1.5rem;
+  max-width: 44rem;
+  margin: 0 auto;
+  background: var(--cs-bg-deep);
+}
+.cs-wo-finish-panel h2 {
+  font-family: var(--cs-font-display);
+  font-size: 1.8rem;
+  margin: 0;
+  color: var(--cs-quest-gold);
+}
+.cs-wo-finish-sum {
+  margin: 0;
+  color: var(--cs-ink-muted);
+}
+.cs-wo-bests {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  list-style: none;
+  border-left: 3px solid var(--cs-quest-gold);
+  background: var(--cs-surface);
+  font-size: 1.1rem;
+}
+.cs-wo-dump {
+  flex: 1;
+  min-height: 10rem;
+  font-size: 1.1rem;
+  padding: 0.7rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 6px;
+  background: var(--cs-bg);
+  color: var(--cs-ink);
+  resize: vertical;
+}
+.cs-wo-finish-actions {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+}
+
+/* CS-90: movement progress snippet under the picker */
+.cs-wo-snippet {
+  max-width: 48rem;
+  width: calc(100% - 3rem);
+  margin: 0 auto 1.5rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 8px;
+  background: var(--cs-surface);
+  display: grid;
+  gap: 0.8rem;
+}
+.cs-wo-snippet-week {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.cs-wo-snippet-label {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cs-ink-muted);
+}
+.cs-wo-snippet-count {
+  flex: 1;
+  color: var(--cs-ink);
+}
+.cs-wo-snippet-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 1.4rem;
+}
+.cs-wo-snippet-bar {
+  width: 6px;
+  border-radius: 2px;
+  background: var(--cs-quest-gold);
+  opacity: 0.8;
+}
+.cs-wo-snippet-lifts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.cs-wo-snippet-lifts li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+}
+.cs-wo-snippet-name {
+  flex: 1;
+  color: var(--cs-ink-dim);
+}
+.cs-wo-snippet-val {
+  font-variant-numeric: tabular-nums;
+}
+.cs-wo-snippet-gain {
+  font-size: 0.85rem;
+  color: var(--cs-quest-gold);
+}
+.cs-wo-snippet-empty {
+  margin: 0;
+  color: var(--cs-ink-muted);
+  font-size: 0.9rem;
+}

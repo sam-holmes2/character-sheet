@@ -1,0 +1,15 @@
+.cs-quest-links { display: inline-flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; align-items: center; }
+.cs-quest-links:not(.is-compact) { display: flex; margin-top: 0.15rem; }
+.cs-quest-link {
+  color: var(--cs-quest-gold);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 22ch;
+}
+.cs-quest-links:not(.is-compact) .cs-quest-link { max-width: none; font-size: 0.85rem; }
+.cs-quest-link:hover, .cs-quest-link:focus-visible { color: var(--cs-ink); outline: none; }
+.cs-quest-link-more { font-size: 0.72rem; opacity: 0.7; }

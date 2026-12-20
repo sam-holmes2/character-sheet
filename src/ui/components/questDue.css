@@ -1,0 +1,22 @@
+/* Due-date chip: a short date label over an invisible native date input. */
+.cs-due-input { position: relative; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; flex: none; }
+.cs-due-input.is-chip .cs-due-text {
+  padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; white-space: nowrap;
+  border: 1px solid rgba(212, 169, 72, 0.35); background: rgba(12, 8, 5, 0.55); color: #e9dcc0;
+}
+.cs-due-input.is-chip.is-empty .cs-due-text { color: rgba(233, 220, 192, 0.55); border-style: dashed; }
+.cs-due-input.is-overdue .cs-due-text { color: #ffb347; border-color: rgba(255, 179, 71, 0.6); }
+.cs-due-input:hover .cs-due-text, .cs-due-input:focus-within .cs-due-text { border-color: var(--cs-quest-gold); color: #fbe7b0; }
+.cs-due-input input[type='date'] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.cs-due-input.is-field { flex-direction: column; align-items: flex-start; gap: 0.2rem; }
+.cs-due-input.is-field .cs-due-text { padding: 0.3rem 0.55rem; border-radius: 6px; border: 1px solid rgba(212, 169, 72, 0.35); background: rgba(12, 8, 5, 0.45); font-size: 0.86rem; }
+.cs-due-input.is-field input[type='date'] { top: auto; height: 2rem; }
+
+/* Quests pop-out: one list grouped by priority. */
+.cs-quest-group { margin-top: 0.9rem; }
+.cs-quest-group-head {
+  margin: 0 0 0.35rem; font-family: var(--cs-font-display); font-size: 1rem; letter-spacing: 0.08em;
+  color: var(--cs-quest-gold); border-bottom: 1px solid rgba(212, 169, 72, 0.25); padding-bottom: 0.2rem;
+}
+.cs-quest-group-head span { color: var(--cs-ink-muted); font-size: 0.85rem; margin-left: 0.3rem; }
+.cs-quest-group-head.is-done { color: #8ee8ac; }

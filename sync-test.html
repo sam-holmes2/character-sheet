@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>CS Drive sync test</title>
+    <style>
+      body { font: 18px/1.5 Georgia, serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; background: #1d1712; color: #eadfca; }
+      input { width: 100%; box-sizing: border-box; font: 16px monospace; padding: 0.6rem; }
+      button { font: inherit; margin-top: 1rem; padding: 0.6rem 1.2rem; cursor: pointer; }
+      li.ok { color: #7fd08a; } li.bad { color: #f08a7a; }
+    </style>
+  </head>
+  <body>
+    <h1>CS Drive sync test</h1>
+    <p>Uses a made-up sheet in a separate Drive folder called “Character Sheet sync test”. Your own sheet is never opened.</p>
+    <label>Google OAuth web client ID <input id="client" autocomplete="off" /></label>
+    <button id="run">Sign in and run the test</button>
+    <ol id="log"></ol>
+    <p id="result" role="status"></p>
+    <script type="module" src="/src/dev/syncTest.ts"></script>
+  </body>
+</html>

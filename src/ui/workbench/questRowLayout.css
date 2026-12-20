@@ -1,0 +1,62 @@
+/* Quest rows: fixed columns so ticks, dates and buttons line up on every row,
+   and priority shown as a coloured left edge instead of dots.
+   Colours follow Todoist's order: P1 red, P2 orange, P3 blue, P4-5 grey. */
+
+.cs-quest-prio-1 { --cs-prio-colour: #e0533f; }
+.cs-quest-prio-2 { --cs-prio-colour: #f0973a; }
+.cs-quest-prio-3 { --cs-prio-colour: #5b9bd5; }
+.cs-quest-prio-4,
+.cs-quest-prio-5 { --cs-prio-colour: rgba(170, 160, 140, 0.45); }
+
+.cs-quest-list .cs-quest-row[class*='cs-quest-prio-'],
+.cs-later-list .cs-later-item[class*='cs-quest-prio-'] {
+  border-left: 4px solid var(--cs-prio-colour);
+}
+
+.cs-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Now rows: the date/bell/+1d stack has one width, so the stack and the tick buttons sit in the same place. */
+.cs-quest-list .cs-quest-row .cs-quest-side .cs-quest-actions {
+  width: 6.6rem;
+  align-items: center;
+}
+
+.cs-quest-actions .cs-due-input,
+.cs-later-item .cs-due-input {
+  justify-content: center;
+}
+
+/* Later rows: day label, date chip and tick each get a fixed column. */
+.cs-later-list .cs-later-row .cs-later-when {
+  min-width: 3.3rem;
+}
+
+.cs-later-list .cs-later-item .cs-due-input {
+  width: 6.2rem;
+}
+
+/* One box per Later quest, holding its title, date chip and tick, like Now rows. */
+.cs-later-list .cs-later-item {
+  padding-right: 6px;
+  border: 1px solid var(--cs-border);
+  border-radius: 6px;
+  background: var(--cs-surface);
+}
+
+.cs-later-list .cs-later-item:hover {
+  border-top-color: var(--cs-quest-gold);
+  border-right-color: var(--cs-quest-gold);
+  border-bottom-color: var(--cs-quest-gold);
+}
+
+.cs-later-list .cs-later-item .cs-later-row {
+  border: 0;
+  background: transparent;
+}

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env*
+*.local*
+personal/
+local-data/
+*sheet*.json
+AISB/
+.DS_Store
+coverage/
+.vite/
+test-results/
+*.log
+*.tsbuildinfo
+playwright-report/
+__pycache__/

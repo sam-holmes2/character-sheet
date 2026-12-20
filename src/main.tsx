@@ -1,0 +1,84 @@
+import '@fontsource/cinzel/400.css';
+import '@fontsource/cinzel/600.css';
+import '@fontsource/cinzel/700.css';
+import '@fontsource/crimson-pro/400.css';
+import '@fontsource/crimson-pro/400-italic.css';
+import '@fontsource/crimson-pro/500.css';
+import '@fontsource/crimson-pro/600.css';
+import '@fontsource/crimson-pro/700.css';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+import { isNativeApp } from './platform';
+import { SingleTabGate } from './ui/SingleTabGate';
+import './ui/theme.css';
+
+// The Android app ships its files inside the APK, so it needs no offline cache.
+if (import.meta.env.PROD && !isNativeApp() && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void (async () => {
+      try {
+        // Wait for initial React-rendered visible images to finish loading before warming CacheStorage.
+        await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+        const visiblePending = Array.from(document.images)
+          .filter((img) => !img.complete && (img.loading !== 'lazy' || img.getBoundingClientRect().top < window.innerHeight))
+          .map(
+            (img) =>
+              new Promise<void>((resolve) => {
+                img.addEventListener('load', () => resolve(), { once: true });
+                img.addEventListener('error', () => resolve(), { once: true });
+              }),
+          );
+        if (visiblePending.length > 0) {
+          await Promise.race([
+            Promise.all(visiblePending),
+            new Promise<void>((resolve) => setTimeout(resolve, 1000)),
+          ]);
+        }
+
+        if ('caches' in window) {
+          const cache = await caches.open('cs-v2-assets-v1');
+          const urls = new Set<string>();
+          for (const img of Array.from(document.images)) {
+            for (const raw of [img.getAttribute('data-art-src'), img.currentSrc || img.src]) {
+              if (!raw) continue;
+              try {
+                const url = new URL(raw, window.location.origin);
+                if (url.origin === window.location.origin && url.pathname.startsWith('/assets/')) {
+                  urls.add(url.pathname + url.search);
+                }
+              } catch {
+                // Ignore malformed image URLs.
+              }
+            }
+          }
+          await Promise.all(
+            [...urls].map(async (assetUrl) => {
+              if (await cache.match(assetUrl)) return;
+              const res = await fetch(assetUrl);
+              if (res.ok) await cache.put(assetUrl, res);
+            }),
+          );
+        }
+      } catch {
+        // Progressive cache warm-up; ignore failures.
+      }
+      await navigator.serviceWorker.register('/sw.js');
+    })().catch(() => {
+      // Offline cache registration is progressive; ignore if unavailable.
+    });
+  });
+}
+
+const rootElement = document.getElementById('root');
+if (!rootElement) {
+  throw new Error('Root element #root not found');
+}
+
+createRoot(rootElement).render(
+  <StrictMode>
+    <SingleTabGate>
+      <App />
+    </SingleTabGate>
+  </StrictMode>,
+);

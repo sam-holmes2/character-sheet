@@ -1,0 +1,49 @@
+{
+  "name": "character-sheet",
+  "version": "2.0.0",
+  "description": "Local-first gamified life tracker, quest workbench, and check-in sheet.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sam-holmes2/character-sheet.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "verify": "node scripts/verify.ts",
+    "check:egress": "node scripts/check-egress-dist.ts dist",
+    "build:web": "npm run build && npm run check:egress",
+    "deploy:web": "VITE_DEFAULT_SHEET=steve npm run build:web && npx wrangler@4 pages deploy dist --project-name character-sheet --branch main",
+    "build:android": "npm run build:web && npx cap sync android",
+    "smoke": "node scripts/smoke.ts",
+    "export:public": "node scripts/export-public.ts",
+    "check": "tsc --noEmit && vitest run && node scripts/samos-checks.ts && node scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/haptics": "^7.0.5",
+    "@capacitor/local-notifications": "^7.0.7",
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/crimson-pro": "^5.3.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@capacitor/cli": "^7.6.11",
+    "@playwright/test": "^1.66.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "playwright-core": "^1.65.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^3.0.0"
+  }
+}

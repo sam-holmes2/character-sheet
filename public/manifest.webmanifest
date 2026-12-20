@@ -1,0 +1,28 @@
+{
+  "name": "Character Sheet",
+  "short_name": "Character Sheet",
+  "description": "Personal RPG character sheet for daily quests, momentum, and growth.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a1410",
+  "theme_color": "#261d17",
+  "icons": [
+    {
+      "src": "/assets/painted/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/painted/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/painted/logo.webp",
+      "sizes": "512x512",
+      "type": "image/webp"
+    }
+  ]
+}

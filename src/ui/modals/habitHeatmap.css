@@ -1,0 +1,358 @@
+/* CS-72 / CS-73 Stats > Regular quests heatmap */
+.cs-habits {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.cs-habits-panel {
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.cs-habits-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.cs-habits-toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.cs-habits-btn-group {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+.cs-habits-heatmap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+}
+.cs-habits-axis-row,
+.cs-habits-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 580px;
+}
+.cs-habits-axis-row {
+  font-size: 0.72rem;
+  padding-bottom: 0.15rem;
+  border-bottom: 1px solid rgba(212, 169, 72, 0.14);
+}
+.cs-habits-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.cs-habits-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.cs-habits-group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.28rem 0.35rem;
+  background: rgba(212, 169, 72, 0.06);
+  border: 1px solid rgba(212, 169, 72, 0.16);
+  border-radius: 4px;
+  color: var(--cs-quest-gold);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.cs-habits-group-head:hover {
+  background: rgba(212, 169, 72, 0.12);
+  border-color: rgba(212, 169, 72, 0.32);
+}
+.cs-habits-group-chevron {
+  font-size: 0.78rem;
+  width: 0.8rem;
+  text-align: center;
+  flex-shrink: 0;
+}
+.cs-habits-group-title {
+  font-family: var(--cs-font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cs-habits-group-meta {
+  margin-left: auto;
+  font-size: 0.72rem;
+}
+.cs-habits-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+.cs-habits-row {
+  padding: 0.14rem 0;
+  border-radius: 3px;
+  contain: layout style;
+}
+.cs-habits-row:hover {
+  background: rgba(212, 169, 72, 0.05);
+}
+.cs-habits-row.is-hidden,
+.cs-habits-cal-card.is-hidden {
+  opacity: 0.52;
+}
+.cs-habits-label-col {
+  width: 196px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  min-width: 0;
+}
+.cs-habits-prio {
+  font-family: var(--cs-font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.05rem 0.28rem;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--cs-ink-dim);
+  flex-shrink: 0;
+}
+.cs-habits-prio-1 {
+  color: var(--cs-quest-gold);
+  border-color: rgba(212, 169, 72, 0.52);
+  background: rgba(212, 169, 72, 0.12);
+}
+.cs-habits-prio-2 {
+  color: #7cb6d9;
+  border-color: rgba(124, 182, 217, 0.45);
+  background: rgba(124, 182, 217, 0.1);
+}
+.cs-habits-title {
+  flex: 1 1 0;
+  font-size: 0.84rem;
+  color: var(--cs-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-habits-hide-btn {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--cs-ink-dim);
+  font-size: 0.72rem;
+  line-height: 1;
+  padding: 0.14rem 0.3rem;
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.cs-habits-row:hover .cs-habits-hide-btn,
+.cs-habits-cal-card:hover .cs-habits-hide-btn,
+.cs-habits-row.is-hidden .cs-habits-hide-btn,
+.cs-habits-cal-card.is-hidden .cs-habits-hide-btn,
+.cs-habits-hide-btn:focus-visible {
+  opacity: 1;
+}
+.cs-habits-hide-btn:hover {
+  color: var(--cs-quest-gold);
+  border-color: rgba(212, 169, 72, 0.4);
+  background: rgba(212, 169, 72, 0.1);
+}
+.cs-habits-strip {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 1.5px;
+}
+.cs-habits-axis-strip {
+  height: 16px;
+}
+.cs-habits-axis-slot {
+  flex: 1 1 0;
+  min-width: 2px;
+  position: relative;
+  height: 100%;
+}
+.cs-habits-axis-lbl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 0.68rem;
+  color: var(--cs-ink-dim);
+  white-space: nowrap;
+}
+.cs-habits-cell {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 14px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  box-sizing: border-box;
+  cursor: default;
+}
+.cs-habits-cell.is-weekend {
+  opacity: 0.9;
+}
+.cs-habits-cell.is-today {
+  box-shadow: 0 0 0 1px rgba(212, 169, 72, 0.72);
+}
+.cs-habits-cell:hover {
+  outline: 1px solid rgba(242, 229, 202, 0.85);
+  outline-offset: -1px;
+}
+[data-tier='empty'] { background: rgba(255, 255, 255, 0.025); border-color: rgba(255, 255, 255, 0.07); }
+[data-tier='scheduled'] { background: rgba(255, 255, 255, 0.045); border-color: rgba(212, 169, 72, 0.18); }
+[data-tier='pending'] { background: rgba(212, 169, 72, 0.16); border-color: rgba(212, 169, 72, 0.65); }
+[data-tier='missed'] { background: rgba(196, 74, 74, 0.44); border-color: rgba(218, 92, 92, 0.72); }
+[data-tier='late'] { background: rgba(224, 158, 54, 0.78); border-color: rgba(240, 184, 84, 0.88); }
+[data-tier='full'] { background: rgba(94, 198, 126, 0.94); border-color: rgba(128, 224, 156, 0.9); }
+[data-tier='high'] { background: rgba(94, 198, 126, 0.77); border-color: rgba(128, 224, 156, 0.77); }
+[data-tier='mid'] { background: rgba(94, 198, 126, 0.6); border-color: rgba(128, 224, 156, 0.64); }
+[data-tier='low'] { background: rgba(94, 198, 126, 0.43); border-color: rgba(128, 224, 156, 0.51); }
+.cs-habits-stat-col {
+  width: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--cs-ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+.cs-habits-streak {
+  color: var(--cs-quest-gold);
+  font-size: 0.72rem;
+}
+.cs-habits-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 0.65rem;
+}
+.cs-habits-cal-card {
+  background: rgba(12, 9, 6, 0.42);
+  border: 1px solid rgba(212, 169, 72, 0.14);
+  border-radius: 4px;
+  padding: 0.55rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+.cs-habits-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.cs-habits-cal-head .cs-habits-label-col {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.cs-habits-cal-meta {
+  font-size: 0.74rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cs-habits-cal-body {
+  display: flex;
+  align-items: stretch;
+  gap: 0.3rem;
+  overflow-x: auto;
+}
+.cs-habits-cal-weekdays {
+  display: grid;
+  grid-template-rows: repeat(7, 10px);
+  gap: 2px;
+  font-size: 0.62rem;
+  line-height: 10px;
+  color: var(--cs-ink-dim);
+  padding-right: 0.15rem;
+  flex-shrink: 0;
+}
+.cs-habits-cal-weeks {
+  display: flex;
+  gap: 2px;
+}
+.cs-habits-cal-week {
+  display: grid;
+  grid-template-rows: repeat(7, 10px);
+  gap: 2px;
+}
+.cs-habits-cal-cell,
+.cs-habits-cal-pad {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+.cs-habits-cal-cell {
+  border: 1px solid transparent;
+  cursor: default;
+}
+.cs-habits-cal-cell.is-today {
+  box-shadow: 0 0 0 1px rgba(212, 169, 72, 0.75);
+}
+.cs-habits-cal-cell:hover {
+  outline: 1px solid rgba(242, 229, 202, 0.85);
+  outline-offset: -1px;
+}
+.cs-habits-all-hidden {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+}
+.cs-habits-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(212, 169, 72, 0.12);
+  font-size: 0.74rem;
+}
+.cs-habits-readout {
+  min-height: 1.1em;
+}
+.cs-habits-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  color: var(--cs-ink-dim);
+}
+.cs-habits-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+}
+.cs-habits-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  display: inline-block;
+}
+.cs-habits-empty {
+  padding: 1rem;
+}

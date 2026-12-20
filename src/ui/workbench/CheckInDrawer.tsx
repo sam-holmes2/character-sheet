@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { PAINTED_ART } from '../../assets/artManifest';
 import { useSheetStore } from '../../state/useSheetStore';
 import { useEscapeClose } from '../components/useEscapeClose';
@@ -11,8 +12,14 @@ interface CheckInDrawerProps {
 
 export function CheckInDrawer({ open, onClose, onSaveAndChat }: CheckInDrawerProps) {
   const { sheet, applyOperations } = useSheetStore();
+  const flushRef = useRef<(() => void) | null>(null);
+  // CS-5: Escape, X and outside-click keep a typed note (one Undo step).
+  const closeKeepingNote = () => {
+    flushRef.current?.();
+    onClose();
+  };
 
-  useEscapeClose(open, onClose);
+  useEscapeClose(open, closeKeepingNote);
 
   if (!open) return null;
 
@@ -24,7 +31,7 @@ export function CheckInDrawer({ open, onClose, onSaveAndChat }: CheckInDrawerPro
       role="dialog"
       aria-modal="true"
       aria-label="Check-in"
-      onClick={onClose}
+      onClick={closeKeepingNote}
     >
       <div className="cs-modal cs-modal-checkin" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
@@ -69,13 +76,13 @@ export function CheckInDrawer({ open, onClose, onSaveAndChat }: CheckInDrawerPro
               </select>
             </label>
 
-            <button type="button" className="cs-btn" onClick={onClose}>
+            <button type="button" className="cs-btn" onClick={closeKeepingNote}>
               Close
             </button>
           </div>
         </div>
 
-        <CheckInSliders onSaved={onClose} onSaveAndChat={onSaveAndChat} />
+        <CheckInSliders onSaved={onClose} onSaveAndChat={onSaveAndChat} flushRef={flushRef} />
       </div>
     </div>
   );

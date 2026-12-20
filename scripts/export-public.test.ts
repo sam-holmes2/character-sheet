@@ -56,6 +56,8 @@ describe('CS-130 public export gate', () => {
         privateConfigPath: fx.privateConfigPath,
         skipTrufflehog: true,
         skipBuildCheck: true,
+        // CI runners have no git identity; the test pins a noreply author.
+        author: { name: 'Test Author', email: '1+test-author@users.noreply.github.com' },
       });
 
       expect(existsSync(join(res.repoDir, 'src', 'app.ts'))).toBe(true);

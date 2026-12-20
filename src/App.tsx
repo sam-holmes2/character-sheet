@@ -24,6 +24,7 @@ import { FloatingDock } from './ui/workbench/FloatingDock';
 import { HudHeader } from './ui/workbench/HudHeader';
 import { NoticeRail } from './ui/workbench/NoticeRail';
 import { useIsPhone } from './ui/mobile/useIsPhone';
+import { WelcomeTour } from './ui/welcome/WelcomeTour';
 
 const MobileShell = lazy(() => import('./ui/mobile/MobileShell').then((m) => ({ default: m.MobileShell })));
 
@@ -316,6 +317,7 @@ function CharacterSheetShell() {
         initialWindowId={activityWindowId}
         onClose={handleCloseActivityMenu}
       />
+      <WelcomeTour onOpenSettings={() => setDataModalOpen(true)} />
     </main>
   );
 }

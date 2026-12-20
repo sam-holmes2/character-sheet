@@ -8,6 +8,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { importV1ToV2 } from '../src/domain/importV1';
 import { decoupleDerivedMeasures } from './steveMeasures';
+import { withCoreText } from '../src/domain/bestiary';
+import { withCoreItemText } from '../src/domain/armoury';
 import { importLifeData } from '../src/domain/lifeTimeline';
 import type { ModeEntry } from '../src/domain/modeInference';
 import type { Quest, SheetV2 } from '../src/domain/types';
@@ -184,7 +186,14 @@ function buildSteveWorkoutLog(): WorkoutSession[] {
 }
 
 export function upgradeSteveSheet(sheet: SheetV2, anchor: string): SheetV2 {
-  sheet = { ...sheet, checkInHistory: decoupleDerivedMeasures(sheet.checkInHistory) };
+  sheet = {
+    ...sheet,
+    checkInHistory: decoupleDerivedMeasures(sheet.checkInHistory),
+    // Enemy names and descriptions are common-core content (src/domain/bestiary.ts), shared like skills.
+    enemies: sheet.enemies.map(withCoreText),
+    // Weapons (values) and Armor (needs) likewise come from the core armoury (src/domain/armoury.ts).
+    inventory: sheet.inventory.map(withCoreItemText),
+  };
   const achievements = sheet.achievements.map((a) => ({
     ...a,
     featured: a.id === 'protected-free-evenings' ? true : undefined,

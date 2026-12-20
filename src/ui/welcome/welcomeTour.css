@@ -1,0 +1,117 @@
+/* First-visit welcome and spotlight tour (CS-152). Sits above every panel and drawer. */
+.cs-welcome-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+}
+
+.cs-welcome-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 4, 2, 0.72);
+}
+
+/* The spotlight is a hole: one huge shadow darkens everything outside the target. */
+.cs-welcome-spot {
+  position: fixed;
+  border: 2px solid var(--cs-brass);
+  border-radius: 6px;
+  box-shadow: 0 0 0 200vmax rgba(6, 4, 2, 0.72);
+  pointer-events: none;
+  transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+}
+
+.cs-welcome-card {
+  position: fixed;
+  width: min(400px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 1.1rem 1.2rem 1rem;
+  background: var(--cs-surface);
+  color: var(--cs-ink);
+  border: 1px solid var(--cs-border-strong);
+  border-radius: 6px;
+  box-shadow: 0 18px 48px var(--cs-shadow);
+  font-family: var(--cs-font-body);
+  font-size: 1.02rem;
+  line-height: 1.45;
+}
+
+.cs-welcome-card.is-centred {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(460px, calc(100vw - 24px));
+}
+
+.cs-welcome-card p {
+  margin: 0 0 0.7rem;
+}
+
+.cs-welcome-kicker {
+  font-family: var(--cs-font-display);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cs-brass);
+}
+
+.cs-welcome-heading {
+  margin: 0 0 0.6rem;
+  font-family: var(--cs-font-display);
+  font-size: 1.35rem;
+  color: var(--cs-quest-gold);
+}
+
+.cs-welcome-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.9rem 0 0.8rem;
+}
+
+.cs-welcome-choices .cs-btn {
+  min-height: 44px;
+  justify-content: center;
+}
+
+.cs-welcome-nav {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.9rem;
+}
+
+.cs-welcome-nav .cs-btn {
+  min-height: 44px;
+}
+
+.cs-welcome-skip {
+  margin-right: auto;
+}
+
+.cs-welcome-links {
+  font-size: 0.9rem;
+  color: var(--cs-ink-muted);
+}
+
+.cs-welcome-links a {
+  color: var(--cs-brass);
+}
+
+/* Phones: the card docks to the bottom so the spotlit area stays visible above it. */
+@media (max-width: 640px) {
+  .cs-welcome-card:not(.is-centred) {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    max-height: 55vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-welcome-spot {
+    transition: none;
+  }
+}

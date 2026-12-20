@@ -1,0 +1,29 @@
+/* Ops card steps (CS-150): numbered, one command each with its own Copy, then what the user should see. */
+.cs-card-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; counter-reset: none; }
+.cs-card-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; }
+.cs-card-step-num {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  border: 1px solid var(--cs-quest-gold); color: var(--cs-quest-gold);
+  font-family: var(--cs-font-display); font-size: .9rem; line-height: 1;
+}
+.cs-card-step-body { min-width: 0; display: grid; gap: 6px; }
+.cs-card-step-title { margin: 4px 0 0; color: var(--cs-ink); font-weight: 600; line-height: 1.35; }
+.cs-card-step-command {
+  display: flex; align-items: stretch; border: 1px solid var(--cs-border-strong); border-radius: 8px;
+  background: var(--cs-bg-deep); overflow: hidden;
+}
+.cs-card-step-command code {
+  flex: 1; min-width: 0; padding: 8px 10px; color: var(--cs-ink);
+  font: .82rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all;
+}
+.cs-card-step-command button {
+  flex: 0 0 auto; min-width: 72px; padding: 0 14px; border: 0; border-left: 1px solid var(--cs-border-strong);
+  background: rgba(240, 200, 64, .12); color: var(--cs-quest-gold); font-family: var(--cs-font-display);
+  font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
+}
+.cs-card-step-command button:hover { background: rgba(240, 200, 64, .24); }
+.cs-card-step-command button:focus-visible { outline: 2px solid var(--cs-quest-gold); outline-offset: -2px; }
+.cs-card-step-expect { margin: 0; color: var(--cs-ink-muted); font-size: .88rem; line-height: 1.4; }
+.cs-card-step-expect-label {
+  color: var(--cs-ink-dim); font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; margin-right: 4px;
+}

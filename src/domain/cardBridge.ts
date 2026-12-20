@@ -11,6 +11,13 @@ export interface CardOption {
   effect?: string;
 }
 
+/** One thing the user does on an Ops card: numbered, at most one command, and what they see when it worked. */
+export interface CardStep {
+  title: string;
+  command?: string;
+  expect: string;
+}
+
 export interface CardImage {
   src: string;
   label?: string;
@@ -60,8 +67,10 @@ export interface CsCard {
   /** Shown in Showing all; hidden only while the global Sensitive toggle is on. */
   sensitive: boolean;
   chatPrompt?: string;
-  /** A shell command for Ops cards, shown as a copyable block. */
+  /** Legacy single command (cards filed before steps); new cards use `steps`. */
   command?: string;
+  /** Numbered steps for Ops cards, each with its own Copy button and expected result. */
+  steps?: CardStep[];
   /** Optional visual comparison images served from /assets/. */
   images?: CardImage[];
   /** Set only on snoozed cards: when it rejoins the open queue on its own. */

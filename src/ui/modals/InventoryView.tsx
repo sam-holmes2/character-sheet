@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { InventoryItem, InventoryKind } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
+import { coreItemFor, coreItemsOfKind } from '../../domain/armoury';
 
 const Q_W = 620;
 const Q_H = 360;
@@ -735,11 +736,30 @@ export function InventoryView() {
                     ? 'e.g. Deep Sleep & Lights Low'
                     : 'e.g. Unhurried Craft'
                 }
+                list={`cs-core-${editor.kind}`}
                 value={editor.name}
-                onChange={(e) =>
-                  setEditor((prev) => (prev ? { ...prev, name: e.target.value } : prev))
-                }
+                onChange={(e) => {
+                  const name = e.target.value;
+                  const core = coreItemFor(editor.kind, name);
+                  setEditor((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          name,
+                          // Picking a common-core item fills its description unless one was typed.
+                          description: core && !prev.description.trim() ? core.description : prev.description,
+                        }
+                      : prev,
+                  );
+                }}
               />
+              <datalist id={`cs-core-${editor.kind}`}>
+                {coreItemsOfKind(editor.kind)
+                  .filter((c) => !sheet.inventory.some((i) => i.kind === c.kind && i.name.toLowerCase() === c.name.toLowerCase()))
+                  .map((c) => (
+                    <option key={c.name} value={c.name} />
+                  ))}
+              </datalist>
             </label>
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>

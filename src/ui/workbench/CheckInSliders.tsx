@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent } from 'react';
 import { MEASURE_META, type MeasureId, type MeasureMeta } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
 import { ELEMENT_ART, ELEMENT_COLORS, ROLE_ART } from '../format';
@@ -6,6 +6,8 @@ import { ELEMENT_ART, ELEMENT_COLORS, ROLE_ART } from '../format';
 interface CheckInSlidersProps {
   onSaved?: () => void;
   onSaveAndChat?: (summaryText: string) => void;
+  /** CS-5: the drawer calls this on Escape, X or outside-click so a typed note is never lost. */
+  flushRef?: MutableRefObject<(() => void) | null>;
 }
 
 const CHECKIN_MEASURES = MEASURE_META.filter((m) => m.group === 'vitals');
@@ -16,23 +18,33 @@ function clientXToPercent(clientX: number, rect: DOMRect): number {
   return Math.max(0, Math.min(100, Math.round(pct)));
 }
 
-export function CheckInSliders({ onSaved, onSaveAndChat }: CheckInSlidersProps) {
+export function CheckInSliders({ onSaved, onSaveAndChat, flushRef }: CheckInSlidersProps) {
   const { sheet, todayIso, recordCheckIn } = useSheetStore();
+  const [dateIso, setDateIso] = useState(todayIso);
   const [draft, setDraft] = useState<Record<MeasureId, number>>(sheet.checkIn);
   const [note, setNote] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const draggingRef = useRef<{ id: MeasureId; pointerId: number; lastVal: number } | null>(null);
 
+  const reading = sheet.checkInHistory.find((r) => r.date === dateIso);
+  const savedNote = reading?.note ?? '';
+
   useEffect(() => {
-    setDraft(sheet.checkIn);
-    const todayReading = sheet.checkInHistory.find((r) => r.date === todayIso);
-    setNote(todayReading?.note ?? '');
+    const dayReading = sheet.checkInHistory.find((r) => r.date === dateIso);
+    setDraft(dateIso === todayIso ? sheet.checkIn : { ...sheet.checkIn, ...dayReading?.measures });
+    setNote(dayReading?.note ?? '');
     setNowMs(Date.now());
-  }, [sheet.checkIn, sheet.checkInHistory, todayIso]);
+  }, [sheet.checkIn, sheet.checkInHistory, todayIso, dateIso]);
 
   const checkedInToday = sheet.xpLog.some(
-    (entry) => entry.sourceType === 'checkin' && entry.date === todayIso,
+    (entry) => entry.sourceType === 'checkin' && entry.date === dateIso,
   );
+
+  const flushNote = () => {
+    const trimmed = note.trim();
+    if (trimmed !== savedNote) recordCheckIn({}, trimmed || undefined, dateIso);
+  };
+  if (flushRef) flushRef.current = flushNote;
 
   const cadenceMs = (sheet.headerConfig.checkInCadenceHours ?? 4) * 3_600_000;
 
@@ -46,7 +58,7 @@ export function CheckInSliders({ onSaved, onSaveAndChat }: CheckInSlidersProps) 
 
   const commitSingleMeasure = (id: MeasureId, val: number) => {
     setNowMs(Date.now());
-    recordCheckIn({ [id]: val }, note.trim() || undefined, todayIso);
+    recordCheckIn({ [id]: val }, note.trim() || undefined, dateIso);
   };
 
   const buildVitalsPatch = (): Partial<Record<MeasureId, number>> => {
@@ -59,16 +71,15 @@ export function CheckInSliders({ onSaved, onSaveAndChat }: CheckInSlidersProps) 
 
   const handleSaveNoteAndClose = () => {
     const trimmed = note.trim();
-    const todayNote = sheet.checkInHistory.find((r) => r.date === todayIso)?.note ?? '';
-    if (trimmed !== todayNote || !checkedInToday) {
-      recordCheckIn(trimmed !== todayNote ? {} : buildVitalsPatch(), trimmed || undefined, todayIso);
+    if (trimmed !== savedNote || (!checkedInToday && dateIso === todayIso)) {
+      recordCheckIn(trimmed !== savedNote ? {} : buildVitalsPatch(), trimmed || undefined, dateIso);
     }
     onSaved?.();
   };
 
   const handleSaveAndChat = () => {
     const trimmedNote = note.trim();
-    recordCheckIn(buildVitalsPatch(), trimmedNote || undefined, todayIso);
+    recordCheckIn(buildVitalsPatch(), trimmedNote || undefined, dateIso);
     const scores = CHECKIN_MEASURES.map((m) => `${m.label} ${draft[m.id]}`).join(', ');
     const summary = trimmedNote
       ? `Check-in saved (${scores}). Note: ${trimmedNote}`
@@ -198,14 +209,31 @@ export function CheckInSliders({ onSaved, onSaveAndChat }: CheckInSlidersProps) 
         {CHECKIN_MEASURES.map(renderSlider)}
       </div>
 
-      <input
-        className="cs-input"
-        type="text"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder="Optional note for today's check-in..."
-        aria-label="Check-in note"
-      />
+      <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
+        <input
+          className="cs-input"
+          type="text"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder={dateIso === todayIso ? "Optional note for today's check-in..." : 'Optional note for this day...'}
+          aria-label="Check-in note"
+          style={{ flex: '1 1 auto' }}
+        />
+        <input
+          className="cs-input"
+          type="date"
+          value={dateIso}
+          max={todayIso}
+          onChange={(e) => {
+            const next = e.target.value;
+            if (!next || next > todayIso) return;
+            flushNote();
+            setDateIso(next);
+          }}
+          aria-label="Check-in date"
+          style={{ flex: '0 0 auto', width: 'auto' }}
+        />
+      </div>
 
       <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <span className="cs-muted csm-hint" style={{ fontSize: '0.78rem', flex: '1 1 200px' }}>

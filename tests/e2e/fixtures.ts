@@ -12,6 +12,8 @@ export { expect, expectHealthyLayout, expectA11yClean, expectSecurityHeaders, ty
 
 export interface CsOptions {
   phoneContext: boolean;
+  /** Most specs start past the first-visit welcome; welcome.spec turns this off. */
+  welcomeSeen: boolean;
 }
 
 export interface CsFixtures {
@@ -22,6 +24,7 @@ export interface CsFixtures {
 
 export const test = harnessTest.extend<CsOptions & CsFixtures>({
   phoneContext: [false, { option: true }],
+  welcomeSeen: [true, { option: true }],
   fakeDrive: async ({}, use) => {
     await use(new FakeDriveHttp());
   },
@@ -29,8 +32,11 @@ export const test = harnessTest.extend<CsOptions & CsFixtures>({
     await use([]);
   },
   _csEnv: [
-    async ({ page, context, fakeDrive, phoneContext, phoneSignIns, _verifyGates }, use) => {
+    async ({ page, context, fakeDrive, phoneContext, phoneSignIns, welcomeSeen, _verifyGates }, use) => {
       void _verifyGates;
+      if (welcomeSeen) {
+        await context.addInitScript(() => localStorage.setItem('cs-welcome-seen-v1', '1'));
+      }
       // Route Google endpoints to FakeDriveHttp (LIFO over harness default-deny).
       await context.route('https://accounts.google.com/gsi/client', (r) =>
         r.fulfill({

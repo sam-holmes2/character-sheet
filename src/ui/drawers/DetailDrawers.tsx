@@ -1,5 +1,5 @@
 import { MasteryBar } from '../MasteryBar';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
 import {
   BELT_TIERS,
   addDaysIso,
@@ -37,8 +37,27 @@ interface DetailDrawerProps {
   onClose: () => void;
 }
 
+type FlushRef = MutableRefObject<(() => void) | null>;
+
+/** CS-5: only the fields the form changed, so closing without edits writes nothing. */
+function changedOnly<T extends Record<string, unknown>>(next: T, before: T): Partial<T> {
+  const out: Partial<T> = {};
+  for (const key of Object.keys(next) as (keyof T)[]) {
+    if (JSON.stringify(next[key]) !== JSON.stringify(before[key])) out[key] = next[key];
+  }
+  return out;
+}
+
 export function DetailDrawer({ selection, onClose }: DetailDrawerProps) {
-  useEscapeClose(Boolean(selection), onClose);
+  const flushRef: FlushRef = useRef(null);
+  // CS-5: Escape, X and outside-click save typed edits (one Undo step) before closing.
+  const close = () => {
+    const flush = flushRef.current;
+    flushRef.current = null;
+    flush?.();
+    onClose();
+  };
+  useEscapeClose(Boolean(selection), close);
 
   if (!selection) return null;
 
@@ -48,13 +67,13 @@ export function DetailDrawer({ selection, onClose }: DetailDrawerProps) {
       role="dialog"
       aria-modal="true"
       aria-label={`${selection.kind} details`}
-      onClick={onClose}
+      onClick={close}
     >
       <div className="cs-modal cs-modal-wide" onClick={(e) => e.stopPropagation()}>
-        {selection.kind === 'skill' && <SkillDetail skillId={selection.id} onClose={onClose} />}
-        {selection.kind === 'enemy' && <EnemyDetail enemyId={selection.id} onClose={onClose} />}
-        {selection.kind === 'quest' && <QuestDetail questId={selection.id} onClose={onClose} />}
-        {selection.kind === 'main' && <MainQuestDetail onClose={onClose} />}
+        {selection.kind === 'skill' && <SkillDetail skillId={selection.id} onClose={close} />}
+        {selection.kind === 'enemy' && <EnemyDetail enemyId={selection.id} onClose={close} />}
+        {selection.kind === 'quest' && <QuestDetail questId={selection.id} onClose={close} flushRef={flushRef} />}
+        {selection.kind === 'main' && <MainQuestDetail onClose={close} flushRef={flushRef} />}
       </div>
     </div>
   );
@@ -270,7 +289,7 @@ function EnemyDetail({ enemyId, onClose }: { enemyId: string; onClose: () => voi
   );
 }
 
-function QuestDetail({ questId, onClose }: { questId: string; onClose: () => void }) {
+function QuestDetail({ questId, onClose, flushRef }: { questId: string; onClose: () => void; flushRef: FlushRef }) {
   const {
     sheet,
     todayIso,
@@ -325,30 +344,42 @@ function QuestDetail({ questId, onClose }: { questId: string; onClose: () => voi
     );
   };
 
+  const formPatch = (v: {
+    title: string; kind: QuestKind; priority: 1 | 2 | 3 | 4 | 5; xpReward: number; dueTime: string;
+    notifyReminder: boolean; gcalKeyword: string; nextStep: string; doneWhen: string;
+    whyItMatters: string; why: string; steps: QuestStep[]; daysOfWeek: number[];
+  }) => ({
+    title: v.title.trim() || quest.title,
+    kind: v.kind,
+    priority: v.priority,
+    xpReward: Math.max(0, v.xpReward),
+    dueTime: v.dueTime || undefined,
+    notifyReminder: v.dueTime ? v.notifyReminder : false,
+    gcalKeyword: v.gcalKeyword.trim() || undefined,
+    nextStep: v.nextStep.trim() || undefined,
+    doneWhen: v.doneWhen.trim() || undefined,
+    whyItMatters: v.whyItMatters.trim() || undefined,
+    why: v.why.trim() || undefined,
+    steps: v.steps.length > 0 ? v.steps : undefined,
+    daysOfWeek: v.daysOfWeek.length > 0 ? v.daysOfWeek : undefined,
+  });
+
+  flushRef.current = () => {
+    const patch = changedOnly(
+      formPatch({ title, kind, priority, xpReward, dueTime, notifyReminder, gcalKeyword, nextStep, doneWhen, whyItMatters, why, steps, daysOfWeek }),
+      formPatch({
+        title: quest.title, kind: quest.kind, priority: quest.priority, xpReward: quest.xpReward,
+        dueTime: quest.dueTime ?? '', notifyReminder: remindsFor(quest), gcalKeyword: quest.gcalKeyword ?? '',
+        nextStep: quest.nextStep ?? '', doneWhen: quest.doneWhen ?? '', whyItMatters: quest.whyItMatters ?? '',
+        why: quest.why ?? '', steps: quest.steps ?? [], daysOfWeek: quest.daysOfWeek ?? [],
+      }),
+    );
+    if (Object.keys(patch).length > 0) applyOperations([{ type: 'updateQuest', questId: quest.id, patch }]);
+  };
+
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    applyOperations([
-      {
-        type: 'updateQuest',
-        questId: quest.id,
-        patch: {
-          title: title.trim(),
-          kind,
-          priority,
-          xpReward: Math.max(0, xpReward),
-          dueTime: dueTime || undefined,
-          notifyReminder: dueTime ? notifyReminder : false,
-          gcalKeyword: gcalKeyword.trim() || undefined,
-          nextStep: nextStep.trim() || undefined,
-          doneWhen: doneWhen.trim() || undefined,
-          whyItMatters: whyItMatters.trim() || undefined,
-          why: why.trim() || undefined,
-          steps: steps.length > 0 ? steps : undefined,
-          daysOfWeek: daysOfWeek.length > 0 ? daysOfWeek : undefined,
-        },
-      },
-    ]);
     onClose();
   };
 
@@ -632,7 +663,7 @@ function QuestDetail({ questId, onClose }: { questId: string; onClose: () => voi
   );
 }
 
-function MainQuestDetail({ onClose }: { onClose: () => void }) {
+function MainQuestDetail({ onClose, flushRef }: { onClose: () => void; flushRef: FlushRef }) {
   const { sheet, applyOperations } = useSheetStore();
   const mq = sheet.mainQuest;
   const [title, setTitle] = useState(mq.title);
@@ -649,21 +680,25 @@ function MainQuestDetail({ onClose }: { onClose: () => void }) {
     setWhyItMatters(mq.whyItMatters ?? '');
   }, [mq]);
 
+  const formPatch = (v: { title: string; progress: number; nextStep: string; doneWhen: string; whyItMatters: string }) => ({
+    title: v.title.trim() || mq.title,
+    progress: Math.max(0, Math.min(100, Math.round(v.progress))),
+    nextStep: v.nextStep.trim() || undefined,
+    doneWhen: v.doneWhen.trim() || undefined,
+    whyItMatters: v.whyItMatters.trim() || undefined,
+  });
+
+  flushRef.current = () => {
+    const patch = changedOnly(
+      formPatch({ title, progress, nextStep, doneWhen, whyItMatters }),
+      formPatch({ title: mq.title, progress: mq.progress, nextStep: mq.nextStep ?? '', doneWhen: mq.doneWhen ?? '', whyItMatters: mq.whyItMatters ?? '' }),
+    );
+    if (Object.keys(patch).length > 0) applyOperations([{ type: 'updateMainQuest', patch }]);
+  };
+
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    applyOperations([
-      {
-        type: 'updateMainQuest',
-        patch: {
-          title: title.trim(),
-          progress: Math.max(0, Math.min(100, Math.round(progress))),
-          nextStep: nextStep.trim() || undefined,
-          doneWhen: doneWhen.trim() || undefined,
-          whyItMatters: whyItMatters.trim() || undefined,
-        },
-      },
-    ]);
     onClose();
   };
 

@@ -23,6 +23,7 @@ import type { BackdropTheme } from '../../domain/types';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
 import { useEscapeClose } from '../components/useEscapeClose';
 import { useCapabilities } from '../capabilities';
+import { OPEN_WELCOME_EVENT } from '../welcome/WelcomeTour';
 
 /** CS-12: replacing the whole sheet starts a fresh shared copy for every synced device. */
 function confirmReplace(action: string): boolean {
@@ -62,6 +63,7 @@ export function DataModal({
     importJson,
     reloadLocalDevSheet,
     resetToStarter,
+    startOwnSheet,
     applyOperations,
     driveStatus,
     driveError,
@@ -720,6 +722,27 @@ export function DataModal({
             }}
           >
             Load the Steve example
+          </button>
+          <button
+            type="button"
+            className="cs-btn"
+            onClick={() => {
+              if (!confirmReplace('Start a new blank sheet')) return;
+              startOwnSheet();
+              onClose();
+            }}
+          >
+            Start a new blank sheet
+          </button>
+          <button
+            type="button"
+            className="cs-btn"
+            onClick={() => {
+              onClose();
+              window.dispatchEvent(new Event(OPEN_WELCOME_EVENT));
+            }}
+          >
+            Show the welcome again
           </button>
         </div>
 

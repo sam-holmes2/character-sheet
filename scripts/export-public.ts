@@ -148,6 +148,8 @@ export interface ExportOptions {
   skipBuildCheck?: boolean;
   /** Optional extra patterns injected for negative testing. */
   extraForbiddenTerms?: string[];
+  /** Commit author; defaults to the source repo's git user, which must be a GitHub noreply address. */
+  author?: { name: string; email: string };
 }
 
 export interface ExportResult {
@@ -452,7 +454,9 @@ export function exportPublic(options: ExportOptions = {}): ExportResult {
   // Create fresh single-commit orphan repository.
   execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir, stdio: 'pipe' });
   const gitConfig = (k: string) => execFileSync('git', ['config', '--get', k], { cwd: rootDir, encoding: 'utf8' }).trim();
-  const author = publicAuthor(gitConfig('user.name'), gitConfig('user.email'));
+  const author = options.author
+    ? publicAuthor(options.author.name, options.author.email)
+    : publicAuthor(gitConfig('user.name'), gitConfig('user.email'));
   execFileSync('git', ['config', 'user.name', author.name], { cwd: repoDir, stdio: 'pipe' });
   execFileSync('git', ['config', 'user.email', author.email], { cwd: repoDir, stdio: 'pipe' });
   execFileSync('git', ['add', '-A'], { cwd: repoDir, stdio: 'pipe' });

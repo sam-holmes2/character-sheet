@@ -61,12 +61,32 @@ export class NoSharedSheetError extends Error {
 
 const isDemoSheet = (s: Pick<SheetV2, 'name'>): boolean => s.name === 'Steve' || s.name === 'Rowan' || s.name === 'Adventurer';
 
+/** Set once a visitor chooses "Start my own sheet", so a demo build stops booting Steve. */
+export const OWN_SHEET_KEY = 'cs-own-sheet';
+
+function ownSheetChosen(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(OWN_SHEET_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setOwnSheetChosen(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(OWN_SHEET_KEY, '1');
+    else localStorage.removeItem(OWN_SHEET_KEY);
+  } catch {
+    /* storage unavailable: the choice lasts for this visit only */
+  }
+}
+
 /** True when Vite env or `?demo=steve` requests zero-drift Steve demo boot. */
 export function isSteveDemoBoot(
   defaultSheet: string | undefined = import.meta.env.VITE_DEFAULT_SHEET,
   search: string = typeof window === 'undefined' ? '' : window.location.search,
 ): boolean {
-  if (defaultSheet === 'steve') return true;
+  if (defaultSheet === 'steve') return !ownSheetChosen();
   if (!search) return false;
   return new URLSearchParams(search).get('demo') === 'steve';
 }
@@ -119,6 +139,8 @@ export interface SheetStoreValue {
   notify: (message: string) => void;
   reloadLocalDevSheet: () => Promise<boolean>;
   resetToStarter: () => void;
+  /** Leaves the example and starts a blank sheet of the visitor's own, on this device. */
+  startOwnSheet: () => void;
   dismissNotice: () => void;
 }
 
@@ -385,8 +407,15 @@ export function SheetProvider({
 
   const resetToStarter = useCallback(() => {
     const starter = createDemoSheet(todayIso);
+    setOwnSheetChosen(false);
     replaceSheet(starter, true);
     setLastNotice('Loaded the Steve example');
+  }, [todayIso, replaceSheet]);
+
+  const startOwnSheet = useCallback(() => {
+    setOwnSheetChosen(true);
+    replaceSheet(createBlankSheet(todayIso), true);
+    setLastNotice('Your own sheet is ready. It is saved on this device.');
   }, [todayIso, replaceSheet]);
 
   const reloadLocalDevSheet = useCallback(async (): Promise<boolean> => {
@@ -654,6 +683,7 @@ export function SheetProvider({
       notify,
       reloadLocalDevSheet,
       resetToStarter,
+      startOwnSheet,
       dismissNotice: () => setLastNotice(null),
     }),
     [
@@ -675,6 +705,7 @@ export function SheetProvider({
       notify,
       reloadLocalDevSheet,
       resetToStarter,
+      startOwnSheet,
       recordAutoMode,
       syncModeXp,
     ],

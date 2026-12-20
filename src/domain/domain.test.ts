@@ -139,6 +139,17 @@ describe('domain actions & undo', () => {
     expect(second.sheet.checkIn.rest).toBe(60);
   });
 
+  it('CS-5: a back-dated check-in lands on its date without moving the current bars', () => {
+    const sheet = recordCheckIn(createStarterSheet(TODAY), { rest: 70 }, TODAY, undefined, '2026-12-12T09:00:00.000Z').sheet;
+    const past = recordCheckIn(sheet, { clarity: 22 }, '2025-06-04', 'Rough day', '2026-12-12T10:00:00.000Z');
+    const reading = past.sheet.checkInHistory.find((r) => r.date === '2025-06-04');
+    expect(reading?.measures).toEqual({ clarity: 22 });
+    expect(reading?.note).toBe('Rough day');
+    expect(past.sheet.checkIn).toEqual(sheet.checkIn);
+    expect(past.sheet.lastCheckInAt).toBe(sheet.lastCheckInAt);
+    expect(past.sheet.checkInHistory.map((r) => r.date)).toEqual([...past.sheet.checkInHistory.map((r) => r.date)].sort());
+  });
+
   it('enforces 1 occurrence = max 1 XP event when toggling quest completion', () => {
     const sheet = createStarterSheet(TODAY);
     const done1 = toggleQuestDoneToday(sheet, 'quest-sparring', TODAY);

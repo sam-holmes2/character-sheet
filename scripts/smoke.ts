@@ -1095,6 +1095,75 @@ await step('Skill cards keep the art clear, and Check-in names the four class ro
   await page.keyboard.press('Escape');
 });
 
+await step('CS-5: Escape keeps a typed Check-in note and Quest edit across reload; a back-dated Check-in lands on its date', async () => {
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const pastDay = new Date(MORNING);
+  pastDay.setDate(pastDay.getDate() - 3);
+  const past = iso(pastDay);
+  const openCheckIn = async () => {
+    await page.locator('button', { hasText: /check-in/i }).first().click();
+    await page.waitForSelector('[aria-label="Check-in note"]', { timeout: 5000 });
+  };
+  const closeWithEscape = async (sel: string) => {
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(sel, { state: 'detached', timeout: 5000 });
+  };
+  const openQuest = async () => {
+    await page.locator('button', { hasText: 'Smoke CS-5 quest' }).first().click({ timeout: 5000 });
+    await page.getByLabel('Next Step').waitFor({ timeout: 5000 });
+  };
+  // After a reload the sheet hydrates a moment later, so wait for the value rather than read it once.
+  const valueOf = async (sel: string, want: string) => {
+    await page.waitForFunction(([q, v]) => (document.querySelector(q) as HTMLInputElement | null)?.value === v, [sel, want] as const, { timeout: 5000 }).catch(() => {});
+    return page.inputValue(sel);
+  };
+  const reload = async () => {
+    await page.waitForTimeout(800);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.keyboard.press('Escape');
+  };
+
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() =>
+    (window as unknown as { __csApplyOperations: (ops: unknown[]) => void }).__csApplyOperations([
+      { type: 'addQuest', quest: { id: 'q-smoke-cs5', kind: 'side', title: 'Smoke CS-5 quest', priority: 1, xpReward: 0 } },
+    ]),
+  );
+  await openCheckIn();
+  await page.fill('[aria-label="Check-in note"]', 'Smoke CS-5 note');
+  await closeWithEscape('.cs-modal-checkin');
+  await openQuest();
+  await page.getByLabel('Next Step').fill('Smoke CS-5 next step');
+  await closeWithEscape('.cs-modal-wide');
+
+  await reload();
+  await openCheckIn();
+  const note = await valueOf('[aria-label="Check-in note"]', 'Smoke CS-5 note');
+  if (note !== 'Smoke CS-5 note') throw new Error(`Check-in note after Escape + reload was "${note}"`);
+  await closeWithEscape('.cs-modal-checkin');
+  await openQuest();
+  await page.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'Smoke CS-5 next step'), null, { timeout: 5000 }).catch(() => {});
+  const nextStep = await page.getByLabel('Next Step').inputValue();
+  if (nextStep !== 'Smoke CS-5 next step') throw new Error(`Quest edit after Escape + reload was "${nextStep}"`);
+  await closeWithEscape('.cs-modal-wide');
+
+  await openCheckIn();
+  await page.fill('[aria-label="Check-in date"]', past);
+  await page.locator('.cs-juicy-range-a11y').first().focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.fill('[aria-label="Check-in note"]', 'Smoke CS-5 past day');
+  await closeWithEscape('.cs-modal-checkin');
+  await reload();
+  await openCheckIn();
+  const todayNote = await valueOf('[aria-label="Check-in note"]', 'Smoke CS-5 note');
+  if (todayNote !== 'Smoke CS-5 note') throw new Error(`back-dating changed today's note to "${todayNote}"`);
+  await page.fill('[aria-label="Check-in date"]', past);
+  const pastNote = await valueOf('[aria-label="Check-in note"]', 'Smoke CS-5 past day');
+  if (pastNote !== 'Smoke CS-5 past day') throw new Error(`${past} note was "${pastNote}", expected the back-dated one`);
+  await closeWithEscape('.cs-modal-checkin');
+});
+
 await step('no page errors', async () => {
   if (pageErrors.length) throw new Error(pageErrors.slice(0, 3).join(' | '));
 });

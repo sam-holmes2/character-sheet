@@ -5,7 +5,7 @@ import { expect, test } from './fixtures';
 test.describe('Core smoke', () => {
   test('loads Character Sheet and settles without errors', async ({ page, isMobile }, testInfo) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveTitle('Character Sheet');
+    await expect(page).toHaveTitle(/^Character Sheet/);
     await expect(page.locator(isMobile ? '.csm-bar' : '.cs-hud-header')).toBeVisible();
 
     if (

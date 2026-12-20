@@ -5,6 +5,7 @@ import { GrowingTextarea } from '../components/GrowingTextarea';
 import { useEscapeClose } from '../components/useEscapeClose';
 import { useSensitiveHidden } from '../sensitiveMode';
 import { useCapabilities } from '../capabilities';
+import { CardSteps } from './CardSteps';
 import './cardList.css';
 
 const POLL_MS = 5 * 60_000;
@@ -410,7 +411,8 @@ export function CardSlot({ onDiscuss }: CardSlotProps) {
                 </div>
               );
             })() : null}
-            {card.command ? (
+            {card.steps?.length ? <CardSteps steps={card.steps} /> : null}
+            {card.command && !card.steps?.length ? (
               <div className="cs-card-command">
                 <code>{card.command}</code>
                 <button type="button" onClick={() => void copyCommand()} aria-label="Copy command">

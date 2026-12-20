@@ -144,16 +144,23 @@ export function recordCheckIn(
   atIso?: string,
 ): ActionResult {
   const nextMeasures: Record<MeasureId, number> = { ...sheet.checkIn };
+  const patchMeasures: Partial<Record<MeasureId, number>> = {};
   for (const [key, val] of Object.entries(patch) as [MeasureId, number | undefined][]) {
     if (typeof val === 'number' && !Number.isNaN(val)) {
       nextMeasures[key] = clamp(val, 0, 100);
+      patchMeasures[key] = nextMeasures[key];
     }
   }
 
+  // CS-5: a back-dated reading only fills that day's history; the current bars follow the latest reading.
+  const latestDate = sheet.checkInHistory.reduce((max, r) => (r.date > max ? r.date : max), '');
+  const backdated = dateIso < latestDate;
   const existingIdx = sheet.checkInHistory.findIndex((r) => r.date === dateIso);
   const reading: CheckInReading = {
     date: dateIso,
-    measures: { ...nextMeasures },
+    measures: backdated
+      ? { ...(existingIdx >= 0 ? sheet.checkInHistory[existingIdx].measures : {}), ...patchMeasures }
+      : { ...nextMeasures },
     ...(note !== undefined ? { note } : existingIdx >= 0 && sheet.checkInHistory[existingIdx].note ? { note: sheet.checkInHistory[existingIdx].note } : {}),
   };
 
@@ -179,13 +186,16 @@ export function recordCheckIn(
     }
   }
 
-  let nextSheet: SheetV2 = {
-    ...sheet,
-    lastCheckInAt: timestamp,
-    measureUpdatedAt: nextMeasureUpdatedAt,
-    checkIn: nextMeasures,
-    checkInHistory: nextHistory,
-  };
+  let nextSheet: SheetV2 =
+    backdated
+      ? { ...sheet, checkInHistory: nextHistory }
+      : {
+          ...sheet,
+          lastCheckInAt: timestamp,
+          measureUpdatedAt: nextMeasureUpdatedAt,
+          checkIn: nextMeasures,
+          checkInHistory: nextHistory,
+        };
 
   const alreadyAwarded = hasXpEvent(sheet.xpLog, 'checkin', dateIso, dateIso);
   const award = alreadyAwarded

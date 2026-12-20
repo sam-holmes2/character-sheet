@@ -68,7 +68,7 @@ test.describe('Accessibility and deep modes', () => {
     });
     await context.setOffline(true);
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveTitle('Character Sheet');
+    await expect(page).toHaveTitle(/^Character Sheet/);
     await expect(page.locator('.cs-hud-header')).toBeVisible();
   });
 });

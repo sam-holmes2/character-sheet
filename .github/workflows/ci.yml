@@ -23,6 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run check:boundary
+      - run: npm run build:steve && git diff --exit-code src/domain/demo/steve.json
       - run: npm run build:web
         env:
           VITE_DEFAULT_SHEET: steve

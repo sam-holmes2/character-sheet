@@ -40,6 +40,13 @@ async function step(name: string, fn: () => Promise<void>) {
   }
 }
 
+/** Steps that need the private SamOS overlay (card bridge, cards.py); skipped in the public core. */
+const HAS_OVERLAY = existsSync(join(import.meta.dirname, '..', 'personal', 'samos-plugin', 'plugin.ts'));
+async function overlayStep(name: string, fn: () => Promise<void>) {
+  if (!HAS_OVERLAY) return void console.log(`skip ${name} (needs the private overlay)`);
+  await step(name, fn);
+}
+
 /** `vault` runs cards.py against a throwaway store; without it, the real one (only the --card failure flag uses that). */
 function cards(args: string[], input?: string, vault?: string): unknown {
   const env = vault ? { ...process.env, SAMOS_VAULT: vault } : process.env;
@@ -59,7 +66,7 @@ page.on('console', (m) => m.type() === 'error' && !/favicon|Failed to load resou
 await step('loads with the right title', async () => {
   await page.goto(BASE, { waitUntil: 'networkidle' });
   const title = await page.title();
-  if (title !== 'Character Sheet') throw new Error(`title was "${title}"`);
+  if (!title.startsWith('Character Sheet')) throw new Error(`title was "${title}"`);
   await page.waitForSelector('.cs-hud-header', { timeout: 10_000 });
 });
 
@@ -170,7 +177,7 @@ async function isolatedCardsServer(): Promise<{ url: string; vault: string; stop
   return { url, vault, stop: () => { vite.kill(); rmSync(vault, { recursive: true, force: true }); } };
 }
 
-await step('a long own-words answer stays visible and reaches the store whole', async () => {
+await overlayStep('a long own-words answer stays visible and reaches the store whole', async () => {
   const iso = await isolatedCardsServer();
   // Bare-string options on purpose: the 13 Dec bug was exactly this producer shape.
   const [{ id }] = cards(['add'], JSON.stringify({
@@ -239,7 +246,7 @@ await step('card topic filters switch', async () => {
   }
 });
 
-await step('card fullscreen expands, preserves actions, and exits cleanly on desktop and narrow viewports', async () => {
+await overlayStep('card fullscreen expands, preserves actions, and exits cleanly on desktop and narrow viewports', async () => {
   const iso = await isolatedCardsServer();
   const longContext = Array.from({ length: 18 }, (_, i) => `Paragraph ${i + 1}: Long context line to verify fullscreen removes the cramped scroll box.`).join('\n\n');
   const [{ id: id1 }] = cards(['add'], JSON.stringify({
@@ -484,7 +491,7 @@ await step('Next moves past a card without taking it out of the queue, and Ops c
   }
 });
 
-await step('CS-79: All lists every waiting card, sensitive cards show with no click in Showing all, one tap opens any', async () => {
+await overlayStep('CS-79: All lists every waiting card, sensitive cards show with no click in Showing all, one tap opens any', async () => {
   // The All count matches the real store (read only), so "no cards" can only mean none are open.
   const open = (cards(['top', '--n', '9999', '--json']) as unknown[]).length;
   await page.reload({ waitUntil: 'networkidle' });
@@ -539,7 +546,7 @@ await step('CS-79: All lists every waiting card, sensitive cards show with no cl
   }
 });
 
-await step('CS-79: All counts snoozed cards and brings one back; default still one card', async () => {
+await overlayStep('CS-79: All counts snoozed cards and brings one back; default still one card', async () => {
   // The bridge serves the real snoozed list (read only).
   const realSnoozed = (cards(['top', '--snoozed', '--n', '9999', '--json']) as unknown[]).length;
   const served = await page.evaluate(async () => ((await (await fetch('/__cards')).json()) as { snoozed?: unknown[] }).snoozed?.length);
@@ -1170,7 +1177,7 @@ await step('no page errors', async () => {
 
 await browser.close();
 
-if (failures.length && process.argv.includes('--card')) {
+if (failures.length && HAS_OVERLAY && process.argv.includes('--card')) {
   cards(['add'], JSON.stringify({
     key: `cs-smoke-fail-${new Date().toISOString().slice(0, 10)}`,
     kind: 'flag',

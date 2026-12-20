@@ -21,7 +21,9 @@
     "build:android": "npm run build:web && npx cap sync android",
     "smoke": "node scripts/smoke.ts",
     "export:public": "vitest run personal/samos-plugin/demo-fingerprint.test.ts && node scripts/export-public.ts",
-    "check": "tsc --noEmit && vitest run && node scripts/samos-checks.ts && node scripts/smoke.ts"
+    "check": "tsc --noEmit && vitest run && node scripts/check-boundary.ts && node scripts/samos-checks.ts && node scripts/smoke.ts",
+    "check:boundary": "node scripts/check-boundary.ts",
+    "build:steve": "vite-node scripts/build-steve-demo.ts"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",

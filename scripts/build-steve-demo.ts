@@ -1,6 +1,8 @@
 /**
  * Rebuilds src/domain/demo/steve.json, the fictional Steve example shown before sign-in.
- * Source: the v1 showcase files archived in git, e.g.
+ * steve.json is Steve's source of truth: `npm run build:steve` re-applies the core upgrades below
+ * (core enemy and gear text, Steve's routines, pins) to it in place, needing nothing outside this repo.
+ * The original one-off import came from the v1 showcase files, e.g.
  *   git show d7e937e:steve-example-data.json > /tmp/steve-v1.json
  *   git show d7e937e:steve-life-periods-events.json > /tmp/steve-life.json
  *   npx tsx scripts/build-steve-demo.ts /tmp/steve-v1.json /tmp/steve-life.json
@@ -228,7 +230,12 @@ export function upgradeSteveSheet(sheet: SheetV2, anchor: string): SheetV2 {
 }
 
 const [v1Path, lifePath] = process.argv.slice(2);
-if (v1Path && lifePath) {
+if (!v1Path) {
+  const file = 'src/domain/demo/steve.json';
+  const { anchor, sheet } = JSON.parse(readFileSync(file, 'utf8')) as { anchor: string; sheet: SheetV2 };
+  writeFileSync(file, `${JSON.stringify({ anchor, sheet: upgradeSteveSheet(sheet, anchor) })}\n`);
+  console.log(`Steve rebuilt in place, anchored ${anchor}`);
+} else if (v1Path && lifePath) {
   const v1 = JSON.parse(readFileSync(v1Path, 'utf8')) as Record<string, unknown>;
   const anchor = String(v1._demoAnchorDate ?? '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(anchor)) throw new Error('Steve data has no _demoAnchorDate');

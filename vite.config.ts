@@ -103,6 +103,15 @@ async function loadOptionalPlugin(): Promise<Plugin> {
     };
     nodeMod.registerHooks?.({
       resolve(specifier, context, next) {
+        // The private overlay imports the core it runs under as `@cs-core/...`, never by a relative path.
+        if (specifier.startsWith('@cs-core/')) {
+          const target = url.pathToFileURL(path.resolve(dir, 'src', specifier.slice('@cs-core/'.length))).href;
+          try {
+            return next(target, context);
+          } catch {
+            return next(`${target}.ts`, context);
+          }
+        }
         try {
           return next(specifier, context);
         } catch (err) {
@@ -137,7 +146,7 @@ async function loadOptionalPlugin(): Promise<Plugin> {
 export default defineConfig(async () => ({
   plugins: [react(), devGuardPlugin(), await loadOptionalPlugin()],
   // Playwright specs run through `npm run verify`, never through Vitest.
-  test: { exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**', 'personal/public-export/**'] },
+  test: { alias: { '@cs-core/': decodeURIComponent(new URL('./src/', import.meta.url).pathname) }, exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**', 'personal/public-export/**'] },
   server: {
     host: '127.0.0.1',
     // Keep open pages stable during local edits; refresh manually to pick up changes.

@@ -20,8 +20,10 @@ test('device loss keeps a private copy available without claiming a local save',
 
 test('local quota failure plus offline Drive never claims a local save', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csm-sync:visible').first().click();
+  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csf-more button:has(img[src*="uiSettings"]):visible').first().click();
+  await page.locator('.cs-modal').getByRole('button', { name: 'Advanced' }).click();
   await page.getByPlaceholder(/Google OAuth/).fill('verify.apps.googleusercontent.com');
+  await page.locator('.cs-modal').getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Sign in and sync' }).click();
   const status = page.locator('.cs-modal [data-drive-status]');
   await expect(status).toHaveAttribute('data-drive-status', 'synced', { timeout: 20_000 });
@@ -36,6 +38,7 @@ test('local quota failure plus offline Drive never claims a local save', async (
     IDBObjectStore.prototype.put = () => { throw new DOMException('Full fixture', 'QuotaExceededError'); };
   });
   page.on('dialog', dialog => dialog.accept());
+  await page.locator('.cs-modal').getByRole('button', { name: 'Restore' }).click();
   await page.locator('.cs-modal input[type="file"]').setInputFiles({
     name: 'hero.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ ...sheet, name: 'Changed Hero' })),

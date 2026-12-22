@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBlankSheet } from '../domain/blankSheet';
 import { ByoGeminiAdapter } from './ai';
-import { askGemini, buildGeminiBody, checkGeminiKey, describeProblem, nextDailyReset, rankModels } from './gemini';
+import { askGemini, buildGeminiBody, checkGeminiKey, describeProblem, nextDailyReset, rankModels, thinkingFor } from './gemini';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -38,16 +38,79 @@ describe('Gemini requests', () => {
   });
 
   it('moves on when a model is retired, and does not ask for it again', async () => {
-    const g = google(['gemini-3.8-flash', 'gemini-3.5-flash-lite'], (m) => (m === 'gemini-3.8-flash' ? new Response('', { status: 404 }) : answer()));
+    const g = google(['gemini-3.6-flash', 'gemini-3.5-flash-lite'], (m) => (m === 'gemini-3.6-flash' ? new Response('', { status: 404 }) : answer()));
     await askGemini('key-b', 's', hi);
     await askGemini('key-b', 's', hi);
-    expect(g.asked).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
+    expect(g.asked).toEqual(['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
   });
 
   it('moves on when one model is used up, and blames the limit rather than the key when all are', async () => {
-    const g = google(['gemini-3.8-flash', 'gemini-3.5-flash-lite'], (m) => (m === 'gemini-3.8-flash' ? new Response('PerDay', { status: 429 }) : new Response('', { status: 404 })));
+    const g = google(['gemini-3.6-flash', 'gemini-3.5-flash-lite'], (m) => (m === 'gemini-3.6-flash' ? new Response('PerDay', { status: 429 }) : new Response('', { status: 404 })));
     await expect(askGemini('key-c', 's', hi)).rejects.toMatchObject({ problem: 'day' });
     expect(g.asked).toHaveLength(2);
+  });
+
+  it('leaves a used-up model alone until the next day, and a busy one for a short while', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-22T20:00:00Z') });
+    try {
+      let bad: Record<string, () => Response> = { 'gemini-3.6-flash': () => new Response('PerDay', { status: 429 }), 'gemini-3.5-flash-lite': () => new Response('', { status: 503 }) };
+      const g = google(['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'], (m) => bad[m]?.() ?? answer());
+      await askGemini('key-f', 's', hi);
+      await askGemini('key-f', 's', hi);
+      expect(g.asked).toEqual(['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.8-flash']);
+      bad = {};
+      g.asked.length = 0;
+      vi.setSystemTime(new Date('2026-12-22T20:03:00Z'));
+      await askGemini('key-f', 's', hi);
+      vi.setSystemTime(new Date('2026-12-23T08:01:00Z'));
+      await askGemini('key-f', 's', hi);
+      expect(g.asked).toEqual(['gemini-3.5-flash-lite', 'gemini-3.6-flash']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('moves on from a model that keeps the player waiting', async () => {
+    const g = google(['gemini-3.6-flash', 'gemini-3.5-flash-lite'], answer);
+    const quick = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (url.includes('3.6-flash:') ? Promise.reject(new DOMException('slow', 'TimeoutError')) : quick(url, init)));
+    await expect(askGemini('key-i', 's', hi)).resolves.toEqual({ reply: 'ok' });
+    expect(g.asked).toEqual(['gemini-3.5-flash-lite']);
+  });
+
+  it('gives up on a Google that never answers in about half a minute, and does not call it offline', async () => {
+    const waits: number[] = [];
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      waits.push(ms);
+      return AbortSignal.abort(new DOMException('slow', 'TimeoutError'));
+    });
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => (url.includes(':generateContent') ? Promise.reject(init.signal!.reason) : Promise.resolve(listing('gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.7-flash'))));
+    try {
+      await expect(askGemini('key-k', 's', hi)).rejects.toMatchObject({ problem: 'slow', message: expect.not.stringMatching(/reach|connection/) });
+    } finally {
+      timeout.mockRestore();
+    }
+    expect(waits.slice(1).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(36_000);
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(askGemini('key-l', 's', hi)).rejects.toMatchObject({ problem: 'offline' });
+  });
+
+  it('tries a Lite model first when asked to be quick', async () => {
+    const g = google(['gemini-3.6-flash', 'gemini-3.5-flash-lite'], answer);
+    await askGemini('key-j', 's', hi, undefined, true);
+    expect(g.asked).toEqual(['gemini-3.5-flash-lite']);
+  });
+
+  it('asks for quick answers, and drops that for a model that turns it down', async () => {
+    const g = google(['gemini-3.6-flash'], () => answer());
+    const withLevel = () => g.calls.filter((c) => c.includes('"thinkingLevel":"minimal"')).length;
+    await askGemini('key-g', 's', hi);
+    expect(withLevel()).toBe(1);
+    const picky = google(['gemini-3.6-flash'], () => (picky.calls[picky.calls.length - 1].includes('thinkingLevel') ? new Response('Thinking level is not supported', { status: 400 }) : answer()));
+    await expect(askGemini('key-h', 's', hi)).resolves.toEqual({ reply: 'ok' });
+    await askGemini('key-h', 's', hi);
+    expect(picky.asked).toHaveLength(3);
+    expect(['gemini-3.8-flash', 'gemini-9.0-flash'].map(thinkingFor)).toEqual(['low', undefined]);
   });
 
   it('keeps the key and says so when no model fits, with no bare error code', async () => {
@@ -58,7 +121,7 @@ describe('Gemini requests', () => {
 
   it('prefers our order, then newer plain Flash models Google adds later', () => {
     const list = ['gemini-9.0-flash', 'gemini-10.0-flash', 'gemini-9.0-flash-image', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] }));
-    expect(rankModels(list)).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-10.0-flash', 'gemini-9.0-flash']);
+    expect(rankModels(list)).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-10.0-flash', 'gemini-9.0-flash']);
   });
 
   it('serves the older sheet-command chat through the same choice', async () => {

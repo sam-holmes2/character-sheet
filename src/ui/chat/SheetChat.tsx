@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { AISettings } from '../../adapters/ai';
 import { describeSheetOperation } from '../../adapters/ai';
 import { loadChat, saveChat, type LoggedMessage } from '../../adapters/chatLog';
@@ -6,13 +6,15 @@ import { loadCompanion, saveCompanion } from '../../adapters/companionStore';
 import { askGemini } from '../../adapters/gemini';
 import { IndexedDbStorageAdapter } from '../../adapters/storage';
 import { EMBLEMS } from '../../assets/artManifest';
-import { buildSystemPrompt, describeOffer, HELLO, NEW_COMPANION, offerIsOnSheet, readSheetReply, recentMessages, REPLY_SCHEMA, STYLE_MAX, STYLE_PRESETS, type Companion } from '../../domain/companion';
+import { buildSystemPrompt, depthOf, describeOffer, HELLO, NEW_COMPANION, offerIsOnSheet, readSheetReply, recentMessages, REPLY_SCHEMA, STYLE_PRESETS, type Companion } from '../../domain/companion';
 import type { InboxEntry, SheetOperation, SheetV2 } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import { KeySetup } from '../welcome/KeySetup';
+import { AboutUs } from './AboutUs';
 import { SavedChats } from './SavedChats';
 import '../welcome/quickstart.css';
+import { stickToEnd } from './stickToEnd';
 import './sheetChat.css';
 
 const AI_CHAT_KEY = 'cs-ai-chat-v1';
@@ -63,6 +65,10 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
   const [lastAdded, setLastAdded] = useState<{ id: string; sheet: SheetV2 } | null>(null);
   const storage = useRef(new IndexedDbStorageAdapter());
   const log = useRef<HTMLDivElement>(null);
+  const logRef = useCallback((el: HTMLDivElement | null) => {
+    log.current = el;
+    return el ? stickToEnd(el) : undefined;
+  }, []);
   const companionRef = useRef(companion);
   companionRef.current = companion;
   const chatIdRef = useRef(chatId);
@@ -136,16 +142,17 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
     setBusy(true);
     setProblem('');
     try {
-      const raw = await askGemini(key, buildSystemPrompt(sheetRef.current, mine, todayIso), recentMessages(history), REPLY_SCHEMA);
+      const raw = await askGemini(key, buildSystemPrompt(sheetRef.current, mine, todayIso), recentMessages(history), REPLY_SCHEMA, depthOf(mine) === 'light');
       const r = readSheetReply(raw, sheetRef.current, todayIso);
       const reply = message('ai', r.reply, r.offers);
       store(id, reply);
       const said = history[history.length - 1];
       const now = companionRef.current;
-      if (r.style || r.remember.length || (r.interviewDone && now.interview === 'active')) {
+      if (r.style || r.depth || r.remember.length || (r.interviewDone && now.interview === 'active')) {
         keep({
           ...now,
           style: r.style || now.style,
+          depth: r.depth ?? now.depth,
           interview: r.interviewDone && now.chatId === id && now.interview === 'active' ? 'done' : now.interview,
           facts: [...now.facts, ...r.remember.filter((t) => !now.facts.some((f) => f.text === t)).map((text) => ({ id: newId(), text, at: said.at, chatId: id, said: said.text }))],
         });
@@ -170,7 +177,7 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
     setInput('');
     setOptions([]);
     const preset = messages.length === 1 && STYLE_PRESETS.find((p) => p.label === text);
-    if (preset) keep({ ...companionRef.current, style: preset.style });
+    if (preset) keep({ ...companionRef.current, style: preset.style, depth: undefined });
     void answer(next);
   };
 
@@ -224,7 +231,7 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
           </div>
         ) : (
           <>
-            <div className="cs-journal-log" ref={log} aria-live="polite">
+            <div className="cs-journal-log" ref={logRef} aria-live="polite">
               {messages.length === 0 ? <p className="cs-journal-empty">What’s on your mind?</p> : null}
               {messages.map((m) => {
                 const offers = m.offered ?? [];
@@ -248,7 +255,7 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
                   </div>
                 );
               })}
-              {busy ? <p className="cs-journal-typing">…</p> : null}
+              {busy ? <p className="cs-journal-typing" role="status">Writing<span aria-hidden="true">…</span></p> : null}
             </div>
             {problem ? <p role="alert" className="cs-card-error">{problem}</p> : null}
             {waiting ? <button type="button" className="cs-btn cs-btn-gold" onClick={() => void answer(messages)}>{problem ? 'Try again' : 'Carry on'}</button> : null}
@@ -260,43 +267,14 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
             ) : null}
             <form className="cs-journal-input" onSubmit={(e: FormEvent) => { e.preventDefault(); send(input); }}>
               <GrowingTextarea value={input} aria-label="Chat message" placeholder="Say anything" onChange={(e) => setInput(e.target.value)} onSubmitKey={() => send(input)} />
-              <button type="submit" className="cs-btn cs-btn-gold" disabled={!input.trim() || busy}>Send</button>
+              {/* Tapping Send keeps the keyboard open for the next message. */}
+              <button type="submit" className="cs-btn cs-btn-gold" disabled={!input.trim() || busy} onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}>Send</button>
             </form>
-            <p className="cs-sheet-chat-foot">Sent to Google. Saved on this device.</p>
+            <p className="cs-sheet-chat-foot">Sent to Google. Saved here.</p>
           </>
         )}
       </div>
     </div>
-  );
-}
-
-/** What shapes the chat, all of it the player's to read, change and remove. */
-function AboutUs({ companion, onChange }: { companion: Companion; onChange: (next: Companion) => void }) {
-  const [style, setStyle] = useState(companion.style);
-  return (
-    <section aria-label="About us">
-      <label className="cs-quickstart-field">
-        How I work with you
-        <GrowingTextarea value={style} maxLength={STYLE_MAX} placeholder="Plain, friendly and quiet" onChange={(e) => setStyle(e.target.value)} onBlur={() => { if (style.trim() !== companion.style) onChange({ ...companion, style: style.trim() }); }} />
-      </label>
-      <div className="cs-sheet-chat-options" role="group" aria-label="Quick picks">
-        {STYLE_PRESETS.map((p) => (
-          <button key={p.label} type="button" className={`cs-btn ${style === p.style ? 'cs-btn-gold' : ''}`} aria-pressed={style === p.style} onClick={() => { setStyle(p.style); onChange({ ...companion, style: p.style }); }}>{p.label}</button>
-        ))}
-        <button type="button" className="cs-btn" disabled={!style} onClick={() => { setStyle(''); onChange({ ...companion, style: '' }); }}>Reset</button>
-      </div>
-      <h3>What I know about you</h3>
-      <p>Things you told me that are not on your sheet. They go to Google with each message, so I remember them.</p>
-      {companion.facts.length === 0 ? <p>Nothing yet.</p> : null}
-      {companion.facts.map((f) => (
-        <div key={f.id} className="cs-sheet-chat-fact">
-          <GrowingTextarea value={f.text} aria-label="Something I know" onChange={(e) => onChange({ ...companion, facts: companion.facts.map((x) => (x.id === f.id ? { ...x, text: e.target.value } : x)) })} />
-          <small>{new Date(f.at).toLocaleDateString([], { dateStyle: 'medium' })}. You said: “{f.said.length > 160 ? `${f.said.slice(0, 160)}…` : f.said}”</small>
-          <button type="button" className="cs-btn" onClick={() => onChange({ ...companion, facts: companion.facts.filter((x) => x.id !== f.id) })}>Forget this</button>
-        </div>
-      ))}
-      <p>If you are struggling, I am not the right help. Talk to someone you trust or your local emergency number. In the UK and Ireland, Samaritans are free on 116 123, day or night.</p>
-      <p>Your chats and these notes are saved on this device, and Settings → Save a backup includes them. They are not in Google Drive sync yet.</p>
-    </section>
   );
 }

@@ -18,8 +18,7 @@ import {
   ELEMENT_COLORS,
   QUEST_KIND_META,
   WEEKDAY_SHORT,
-  enemyCardLine,
-  formatCreatureLabel,
+  enemyCardLine, enemyLabel,
   resolveEnemyArt,
   resolveSkillArt,
 } from '../format';
@@ -344,7 +343,7 @@ function EnemyDetail({ enemyId, onClose, flushRef }: { enemyId: string; onClose:
     <>
       <div className="cs-tier-header">
         <strong style={{ color: 'var(--cs-brass)', fontFamily: 'var(--cs-font-display)' }}>
-          {formatCreatureLabel(enemy.creatureKey) || 'Custom'}
+          {enemyLabel(enemy)}
           {enemyCardLine(enemy) === enemy.name.trim() ? ` · ${enemy.name}` : ''}
         </strong>
         <div className="cs-tier-actions">

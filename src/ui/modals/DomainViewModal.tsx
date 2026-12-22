@@ -30,6 +30,7 @@ import {
   rankToRoman,
   resolveEnemyArt,
   resolveSkillArt,
+  enemyLabel,
 } from '../format';
 import { AlliesView } from './AlliesView';
 import { CountersMapView } from './CountersMapView';
@@ -535,8 +536,8 @@ function SkillsDomainBody({ onSelectSkill }: { onSelectSkill: (id: string) => vo
             <ClassCard
               key={skill.id}
               art={resolveSkillArt(skill.classArtKey, belt.index)}
-              title={skill.classArtKey ? skill.className : 'Custom'}
-              subtitle={skill.name}
+              title={skill.classArtKey ? skill.className : skill.name || 'Custom'}
+              subtitle={skill.classArtKey ? skill.name : undefined}
               accent={belt.trim ?? belt.fill}
               rank={{ tier: belt.index + 1, within: pctInTier, label: `Rank ${belt.roman} of V` }}
               corner={ROLE_ICON[skill.role] ? <img src={ROLE_ICON[skill.role]} alt={skill.role} title={skill.role} /> : null}
@@ -811,7 +812,7 @@ function EnemiesDomainBody({ onSelectEnemy }: { onSelectEnemy: (id: string) => v
             <ClassCard
               key={enemy.id}
               art={resolveEnemyArt(enemy.creatureKey, enemy.rank)}
-              title={formatCreatureLabel(enemy.creatureKey) || 'Custom'}
+              title={enemyLabel(enemy)}
               subtitle={enemyCardLine(enemy)}
               accent={elColor}
               rank={{ tier: enemy.rank, label: `Rank ${rankToRoman(enemy.rank)} of V` }}

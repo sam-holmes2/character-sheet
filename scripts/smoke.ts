@@ -527,8 +527,10 @@ async function device(drive: FakeDriveHttp, phone?: { signIns: string[] }): Prom
 
 const desktopSync = async (p: Page) => {
   if (!(await p.$('.cs-modal [data-drive-status]'))) await p.click('.cs-dock-btn:has(img[src*="uiSettings"])');
+  await p.click('.cs-settings-row:has-text("Advanced")');
   const input = p.getByPlaceholder(/Google OAuth/);
   if (!(await input.inputValue())) await input.fill('smoke.apps.googleusercontent.com');
+  await p.click('.cs-settings > header button:has-text("Back")');
   await p.click('button:has-text("Sign in and sync"), button:has-text("Sync now")');
   await p.waitForSelector('.cs-modal [data-drive-status="synced"]', { timeout: 10_000 });
 };
@@ -896,8 +898,10 @@ await overlayStep('Card privacy and flags', async () => {
       proved(`${item} This is off reached the isolated private queue as ${body.id}`);
     };
     const phone = await open(390, 844, iso.url, false);
-    await flag(phone, 'skill', '.csm-skill');
-    await flag(phone, 'enemy', '.csm-enemy');
+    await phone.click('.csm-bar [data-tab="skills"]');
+    await flag(phone, 'skill', '.csm-card');
+    await phone.click('.csm-bar [data-tab="enemies"]');
+    await flag(phone, 'enemy', '.csm-card');
     await phone.close();
     const desk = await open(1440, 900, iso.url, false);
     await desk.locator('.cs-quest-title-btn').first().waitFor({ timeout: 15_000 });
@@ -1016,12 +1020,12 @@ await step('the phone app joins the shared sheet, ticks a quest and adds to the 
 
   const sheetIcon = await phone.locator('.csm-bar [data-tab="sheet"] img').getAttribute('src');
   if (sheetIcon !== '/assets/painted/logo.webp') throw new Error(`Unexpected Sheet icon: ${sheetIcon}`);
-  if (await phone.locator('.csm-checkin-bar').count() !== 4) throw new Error('Expected four readings on Sheet');
-  await phone.click('.csm-checkin');
+  if (await phone.locator('.csf-element').count() !== 4) throw new Error('Expected four readings on Sheet');
+  await phone.click('.csf-checkin');
   const readings = await phone.locator('.cs-reading-label').allTextContents();
   if (readings.join(',') !== 'Clarity,Energy,Mindset,Connection') throw new Error(`Unexpected readings: ${readings}`);
 
-  for (const tab of ['quests', 'checkin', 'skills', 'enemies', 'quests']) {
+  for (const tab of ['quests', 'skills', 'enemies', 'quests']) {
     await phone.click(`.csm-bar [data-tab="${tab}"]`);
     const over = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (over > 0) throw new Error(`${tab} is ${over}px too wide`);
@@ -1034,7 +1038,7 @@ await step('the phone app joins the shared sheet, ticks a quest and adds to the 
   await phone.waitForSelector('[data-quest="smoke-q"].is-done');
   await phone.click('.csm-fab');
   await phone.fill('.csm-quickadd textarea', 'Smoke thought from the phone');
-  await phone.click('.csm-quickadd button');
+  await phone.click('.csm-newquest-inbox');
 
   await phone.waitForSelector('.csm-toast >> text=Added to Inbox');
   await phone.waitForTimeout(200); // the local save is asynchronous

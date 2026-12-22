@@ -41,7 +41,7 @@ const fixtureSheet = {
 
 async function importFixture(page: Page) {
   await page.goto('/', { waitUntil: 'load', timeout: ACTION });
-  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csm-sync:visible').first().click();
+  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csf-more button:has(img[src*="uiSettings"]):visible').first().click();
   page.on('dialog', (dialog) => dialog.accept());
   await page.locator('.cs-modal input[type="file"]').setInputFiles({
     name: 'robin.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixtureSheet)),

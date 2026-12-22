@@ -1,9 +1,9 @@
 /* Folio home: one character-sheet page. Leather by default, parchment as a Settings choice. */
-/* Folio page textures: leather grain, or parchment with fibres. */
-.csf-page { --ink:#f6e8cf; --soft:#d3bc98; --line:#8d6a3b; --head:#dcb266; --tile:linear-gradient(180deg,#4a3323,#2d1e15); --bar:#9b6bff; --track:#1c120c;
-  --page:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27390%27%20height%3D%27844%27%3E%3Cfilter%20id%3D%27n%27%3E%3CfeTurbulence%20type%3D%27fractalNoise%27%20baseFrequency%3D%27.35%27%20numOctaves%3D%274%27%20seed%3D%277%27%2F%3E%3CfeColorMatrix%20values%3D%270%200%200%200%200.05%200%200%200%200%200.02%200%200%200%200%200.01%200%200%200%201.1%20-0.462%27%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%27100%25%27%20height%3D%27100%25%27%20filter%3D%27url%28%23n%29%27%2F%3E%3C%2Fsvg%3E"),radial-gradient(ellipse at 50% 35%,#54382500 30%,#1a100a 110%),#4b3120;
-  position: relative; min-height: calc(100dvh - 76px - env(safe-area-inset-bottom)); padding: 9px 9px 76px; color: var(--ink); background: var(--page); }
-.csf-page.is-parchment { --ink:#2b1a10; --soft:#5e4129; --line:#5b3b22; --head:#6e2a17; --tile:rgba(255,244,214,.38); --bar:#8a5cf0; --track:rgba(91,59,34,.28);
+/* Folio page textures: leather grain, or parchment with fibres. MobileShell sets data-folio-look so the inner screens share them. */
+.csf-page, html[data-folio-look] .cs-app.is-phone, html[data-folio-look] .cs-app.is-phone .cs-backdrop { --ink:#f6e8cf; --soft:#d3bc98; --line:#8d6a3b; --head:#dcb266; --tile:linear-gradient(180deg,#4a3323,#2d1e15); --bar:#9b6bff; --track:#1c120c;
+  --page:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27390%27%20height%3D%27844%27%3E%3Cfilter%20id%3D%27n%27%3E%3CfeTurbulence%20type%3D%27fractalNoise%27%20baseFrequency%3D%27.35%27%20numOctaves%3D%274%27%20seed%3D%277%27%2F%3E%3CfeColorMatrix%20values%3D%270%200%200%200%200.05%200%200%200%200%200.02%200%200%200%200%200.01%200%200%200%201.1%20-0.462%27%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%27100%25%27%20height%3D%27100%25%27%20filter%3D%27url%28%23n%29%27%2F%3E%3C%2Fsvg%3E"),radial-gradient(ellipse at 50% 35%,#54382500 30%,#1a100a 110%),#4b3120; }
+.csf-page { position: relative; min-height: calc(100dvh - 76px - env(safe-area-inset-bottom)); padding: 9px 9px 76px; color: var(--ink); background: var(--page); }
+.csf-page.is-parchment, html[data-folio-look='parchment'] .cs-app.is-phone { --ink:#2b1a10; --soft:#5e4129; --line:#5b3b22; --head:#6e2a17; --tile:rgba(255,244,214,.38); --bar:#8a5cf0; --track:rgba(91,59,34,.28);
   --page:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27390%27%20height%3D%27844%27%3E%3Cfilter%20id%3D%27n%27%3E%3CfeTurbulence%20type%3D%27fractalNoise%27%20baseFrequency%3D%27.012%20.018%27%20numOctaves%3D%274%27%20seed%3D%277%27%2F%3E%3CfeColorMatrix%20values%3D%270%200%200%200%200.42%200%200%200%200%200.25%200%200%200%200%200.1%200%200%200%201.5%20-0.63%27%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%27100%25%27%20height%3D%27100%25%27%20filter%3D%27url%28%23n%29%27%2F%3E%3C%2Fsvg%3E"),url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27390%27%20height%3D%27844%27%3E%3Cfilter%20id%3D%27n%27%3E%3CfeTurbulence%20type%3D%27fractalNoise%27%20baseFrequency%3D%27.6%27%20numOctaves%3D%274%27%20seed%3D%277%27%2F%3E%3CfeColorMatrix%20values%3D%270%200%200%200%200.35%200%200%200%200%200.2%200%200%200%200%200.08%200%200%200%200.5%20-0.21%27%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%27100%25%27%20height%3D%27100%25%27%20filter%3D%27url%28%23n%29%27%2F%3E%3C%2Fsvg%3E"),radial-gradient(ellipse at 50% 42%,#ecd6a6 35%,#d2ad73 78%,#a97a45); }
 .csf-sheet { display: grid; gap: 7px; padding: 11px; border: 2px solid var(--line); outline: 1px solid var(--line); outline-offset: -7px; max-width: 600px; margin: 0 auto; }
 .csf-sheet button { font: inherit; color: inherit; cursor: pointer; }
@@ -59,7 +59,13 @@
 .cs-app.is-phone .csm-status { position: fixed; left: 0.5rem; bottom: calc(4.6rem + env(safe-area-inset-bottom)); margin: 0; max-width: 60%; pointer-events: auto; }
 .cs-app.is-phone .csm-status::before { content: none; }
 .cs-app.is-phone .csm-sync { min-height: 0; padding: 2px 7px; font-size: 0.68rem; opacity: 0.85; border-radius: 999px; }
-.cs-app.is-phone:has(.csf-page) .csm-status { display: none; }
+/* The routine save status stays off the home page. The warning that nothing is being saved tops every phone screen, clear of the keyboard and Check-in. */
+.cs-app.is-phone:has(.csf-page) .csm-status:not(:has(.is-unsaved)) { display: none; }
+.cs-app.is-phone .csm-status:has(.is-unsaved) { position: fixed !important; inset: calc(0.4rem + env(safe-area-inset-top)) 0.5rem auto !important; z-index: 45; width: auto; max-width: 584px !important; margin: 0 auto !important; }
+.cs-app.is-phone .csm-status:has(.is-unsaved)::before { content: none; }
+.cs-app.is-phone .csm-sync.is-unsaved { width: 100%; min-height: 44px; border-radius: 6px; font-size: 0.95rem; opacity: 1; text-align: center; background: #5c1414; color: #fff; }
+.cs-app.is-phone:has(.is-unsaved) .csf-page { padding-top: 3.4rem; }
+.cs-app.is-phone:has(.is-unsaved):has(.csm-header) { padding-top: 3.4rem; }
 .csm-bar-chat { display: grid; place-items: center; width: 42px; height: 42px; color: var(--cs-quest-gold, #e8c27a); }
 .csm-bar-chat svg { width: 34px; height: 34px; }
 

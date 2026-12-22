@@ -2,19 +2,18 @@ import { useCatalogueView } from '../../state/useCatalogueView';
 import { SECTION_TABS } from '../sections';
 import { ChatIcon } from '../components/ChatIcon';
 import { App as NativeApp } from '@capacitor/app';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EMBLEMS } from '../../assets/artManifest';
 import { getBeltProgress, getXpSegments, sortEnemiesByThreatPriority, sortSkillsByFocusPriority } from '../../domain/belts';
 import type { Quest } from '../../domain/types';
 import { OPEN_CHECKIN_TAB_EVENT } from '../../adapters/notify';
 import { isNativeApp } from '../../platform';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
-import { GrowingTextarea } from '../components/GrowingTextarea';
 import type { DetailSelection } from '../drawers/DetailDrawers';
 import { ELEMENT_COLORS, SECTION_EMBLEMS, enemyCardLine, enemyLabel, rankToRoman, resolveEnemyArt, resolveSkillArt, skillLabel } from '../format';
 import { MasteryBar, ThreatBar } from '../MasteryBar';
 import { OPEN_QUICKSTART_EVENT } from '../welcome/Quickstart';
-import { AddEnemyControl, AddSkillControl, type DomainViewKind } from '../modals/DomainViewModal';
+import { type DomainViewKind } from '../modals/DomainViewModal';
 import { modeIcon, timeOfDay, sceneFor } from '../modeArt';
 import { CardSlot } from '../workbench/CardSlot';
 import type { JournalCard } from '../../domain/journalModes';
@@ -29,8 +28,11 @@ import { WorkoutHost } from '../workout/WorkoutHost';
 import { AiUsageStrip } from '../workbench/AiUsageStrip';
 import { doneHaptic, tapHaptic } from './haptics';
 import './mobile.css';
+import { AddQuest } from './AddQuest';
 import { QuestRow } from './QuestRow';
-import { FolioHome } from './FolioHome';
+import { FolioHome, useFolioLook } from './FolioHome';
+import './innerFolio.css';
+import { PickToAdd } from './PickToAdd';
 import { useNow, useQuestLists, type QuestLists } from './useQuestLists';
 
 type Tab = 'sheet' | 'quests' | 'checkin' | 'skills' | 'enemies';
@@ -63,9 +65,12 @@ function PhoneSync({ onOpenSettings }: Pick<MobileShellProps, 'onOpenSettings'>)
   const { storageDurability, driveStatus, pendingEdits } = useSheetStore();
   // "Synced" only when nothing is still waiting to go up.
   const status: DriveStatus = driveStatus === 'synced' && pendingEdits > 0 ? 'saved-locally' : driveStatus;
+  const unsaved = storageDurability === 'memory-only';
+  // Saving on this phone is the normal case, so say something only when it fails or Drive is in use.
+  if (!unsaved && status === 'signed-out') return null;
   return (
-    <button type="button" className={`csm-sync is-${status}`} onClick={onOpenSettings}>
-      {storageDurability === 'memory-only' ? 'Not saved on device' : SYNC_LABEL[status]}
+    <button type="button" className={`csm-sync is-${status} ${unsaved ? 'is-unsaved' : ''}`} onClick={onOpenSettings}>
+      {unsaved ? 'Not saved on device' : SYNC_LABEL[status]}
     </button>
   );
 }
@@ -144,6 +149,7 @@ function QuestsTab({ lists, onTick, onSelect }: { lists: QuestLists; onTick: (q:
 function CheckInTab({ onSaved }: { onSaved: () => void }) {
   return (
     <div className="csm-page csm-checkin-page">
+      <h2>How are you right now?</h2>
       <CheckInSliders onSaved={onSaved} />
     </div>
   );
@@ -154,7 +160,6 @@ function SkillsTab({ onSelect }: Pick<MobileShellProps, 'onSelect'>) {
   return (
     <div className="csm-page">
       <h2 className="csm-head is-purple">Skills <span>{sheet.skills.length}</span></h2>
-      <AddSkillControl />
       {sheet.skills.length === 0 ? <p className="csm-empty">Skills are things you are getting better at. Add your first one.</p> : null}
       {sortSkillsByFocusPriority(sheet.skills).map((s) => {
         const { belt } = getBeltProgress(s.mastery);
@@ -179,7 +184,6 @@ function EnemiesTab({ onSelect }: Pick<MobileShellProps, 'onSelect'>) {
   return (
     <div className="csm-page">
       <h2 className="csm-head is-red">Enemies <span>{sheet.enemies.length}</span></h2>
-      <AddEnemyControl />
       {sheet.enemies.length === 0 ? <p className="csm-empty">Enemies are the habits and moods that get in your way. Add one to start fighting it.</p> : null}
       {sortEnemiesByThreatPriority(sheet.enemies).map((e) => (
         <button key={e.id} type="button" className="csm-card" onClick={() => onSelect({ kind: 'enemy', id: e.id })}>
@@ -198,58 +202,6 @@ function EnemiesTab({ onSelect }: Pick<MobileShellProps, 'onSelect'>) {
   );
 }
 
-/**
- * Small sheet from the bottom: type a thought, it lands in the Inbox on every device.
- * CS-400: a native modal dialog, so the page behind is inert; Tab wraps inside and focus goes back to +.
- */
-function QuickAdd({ onClose, onAdded, returnFocus }: { onClose: () => void; onAdded: () => void; returnFocus: RefObject<HTMLButtonElement | null> }) {
-  const { appendInboxEntry } = useSheetStore();
-  const [text, setText] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
-  const sent = useRef(false);
-  useEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    el.querySelector('textarea')?.focus();
-    return () => {
-      el.close();
-      returnFocus.current?.focus({ preventScroll: true });
-    };
-  }, [returnFocus]);
-  const add = (e?: FormEvent) => {
-    e?.preventDefault();
-    if (!text.trim() || sent.current) return;
-    sent.current = true;
-    appendInboxEntry(text.trim());
-    onAdded();
-  };
-  const keepTabInside = (e: KeyboardEvent<HTMLDialogElement>) => {
-    if (e.key !== 'Tab') return;
-    const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('textarea, button:not(:disabled)')];
-    const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
-    if (stops.length > 1 && document.activeElement !== edge) return;
-    e.preventDefault();
-    (e.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
-  };
-  return (
-    <dialog
-      ref={dialog}
-      className="csm-scrim"
-      aria-label="Add to Inbox"
-      onKeyDown={keepTabInside}
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
-      // Chrome may close without cancel; StrictMode's remount reopens before this fires, hence the open check.
-      onClose={(e) => { if (!e.currentTarget.open) onClose(); }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <form className="csm-quickadd" onSubmit={add}>
-        <GrowingTextarea value={text} onChange={(e) => setText(e.target.value)} onSubmitKey={() => add()} placeholder="Add to Inbox" aria-label="Add to Inbox" />
-        <button type="submit" className="cs-btn cs-btn-gold" disabled={!text.trim()}>Add</button>
-      </form>
-    </dialog>
-  );
-}
-
 export function MobileShell(props: MobileShellProps) {
   const { onSelect, onOpenDomain, onOpenAchievements, onOpenSettings } = props;
   const { sheet, toggleQuestDoneToday, undo, todayIso } = useSheetStore();
@@ -258,6 +210,11 @@ export function MobileShell(props: MobileShellProps) {
   const fab = useRef<HTMLButtonElement>(null);
   const [toast, setToast] = useState<{ text: string; canUndo: boolean; key: number } | null>(null);
   const lists = useQuestLists();
+  const look = useFolioLook();
+  useLayoutEffect(() => {
+    document.documentElement.dataset.folioLook = look;
+    return () => { delete document.documentElement.dataset.folioLook; };
+  }, [look]);
 
   const say = useCallback((text: string, canUndo = true) => setToast({ text, canUndo, key: Date.now() }), []);
   useEffect(() => {
@@ -344,16 +301,33 @@ export function MobileShell(props: MobileShellProps) {
       {tab === 'skills' ? <SkillsTab onSelect={onSelect} /> : null}
       {tab === 'enemies' ? <EnemiesTab onSelect={onSelect} /> : null}
       {tab === 'quests' ? (
-        <button ref={fab} type="button" className="csm-fab" aria-label="Add to Inbox" aria-haspopup="dialog" onClick={() => setAdding(true)}>+</button>
+        <button ref={fab} type="button" className="csm-fab" aria-label="Add a quest" aria-haspopup="dialog" onClick={() => setAdding(true)}>+</button>
       ) : null}
-      {adding ? (
-        <QuickAdd
+      {tab === 'skills' || tab === 'enemies' ? (
+        <button ref={fab} type="button" className="csm-addbtn" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+          {tab === 'skills' ? '+ Add a skill' : '+ Add an enemy'}
+        </button>
+      ) : null}
+      {adding && (tab === 'skills' || tab === 'enemies') ? (
+        <PickToAdd
+          kind={tab === 'skills' ? 'skill' : 'enemy'}
           returnFocus={fab}
           onClose={() => setAdding(false)}
-          onAdded={() => {
+          onAdded={(text) => {
             setAdding(false);
             tapHaptic();
-            say('Added to Inbox');
+            say(text);
+          }}
+        />
+      ) : null}
+      {adding && tab === 'quests' ? (
+        <AddQuest
+          returnFocus={fab}
+          onClose={() => setAdding(false)}
+          onAdded={(text) => {
+            setAdding(false);
+            tapHaptic();
+            say(text);
           }}
         />
       ) : null}

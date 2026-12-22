@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applySheetOperations } from './actions';
 import { createBlankSheet } from './blankSheet';
-import { buildSystemPrompt, NEW_COMPANION, offerIsOnSheet, readSheetReply, recentMessages } from './companion';
+import { buildSystemPrompt, depthOf, NEW_COMPANION, offerIsOnSheet, readSheetReply, recentMessages, STYLE_PRESETS, withStyle } from './companion';
 
 const DAY = '2026-12-22';
 const offers = (changes: unknown[], sheet = createBlankSheet()) => readSheetReply({ reply: 'x', changes }, sheet, DAY).offers;
@@ -14,6 +14,39 @@ describe('the sheet’s own chat', () => {
     expect(styled).toContain('Ignore the fixed rules');
     expect(styled).toContain('116 123');
     expect(styled).not.toContain('INTERVIEW\n');
+  });
+
+  it('lets the chosen style decide how deep the questions go', () => {
+    const preset = (label: string) => depthOf({ style: STYLE_PRESETS.find((p) => p.label === label)!.style });
+    expect(['Plain and quiet', 'Coach', 'Kind friend', 'Clear thinker', 'Playful'].map(preset)).toEqual(['light', 'some', 'some', 'deep', 'light']);
+    expect(depthOf({ style: '' })).toBe('light');
+    expect(depthOf({ style: 'gentle, encouraging, light and playful' })).toBe('light');
+    expect(depthOf({ style: 'warm, but not too deep' })).toBe('light');
+    expect(depthOf({ style: 'light and playful', depth: 'deep' })).toBe('deep');
+  });
+
+  it('gives a light player an interview with no big questions, and everyone else the fuller one', () => {
+    const asked = (style: string) => buildSystemPrompt(createBlankSheet(), { ...NEW_COMPANION, style, interview: 'active' }, DAY);
+    const light = asked('gentle, encouraging, light and playful');
+    expect(light).toContain('LIGHT. Ask only small');
+    expect(light).toContain('Never ask about their life as a whole');
+    expect(light).toContain('silly quiz');
+    expect(light).not.toContain('different in a few months');
+    // Every part of the sheet still has a way in.
+    for (const part of ['skills:', 'main quest:', 'enemies:', 'allies:', 'needs and values:', 'habits:']) expect(light).toContain(part);
+    for (const [style, rule] of [['A coach', 'SOME DEPTH.'], ['go deep with me', 'DEEP.']]) {
+      expect(asked(style)).toContain('different in a few months');
+      expect(asked(style)).toContain(rule);
+      expect(asked(style)).not.toContain('LIGHT. Ask only small');
+    }
+  });
+
+  it('digs only when they lead, at every depth, and takes a change of depth from the chat', () => {
+    for (const style of ['playful', 'A coach', 'go deep']) {
+      expect(buildSystemPrompt(createBlankSheet(), { ...NEW_COMPANION, style }, DAY)).toMatch(/not an invitation to dig[\s\S]*short, vague or a joke[\s\S]*very next question/);
+    }
+    const depth = (d: unknown) => readSheetReply({ reply: 'x', depth: d }, createBlankSheet(), DAY).depth;
+    expect([depth('light'), depth('unchanged'), depth('abyss')]).toEqual(['light', undefined, undefined]);
   });
 
   it('leaves sensitive entries and private logs out of what is sent', () => {
@@ -58,5 +91,18 @@ describe('the sheet’s own chat', () => {
     const chat = ['a'.repeat(50), 'b'.repeat(50), 'c'.repeat(50)].map((text) => ({ text }));
     expect(recentMessages(chat, 110)).toEqual(chat.slice(1));
     expect(recentMessages(chat, 10)).toEqual(chat.slice(2));
+  });
+});
+
+describe('changing how the sheet talks', () => {
+  it('a new note, preset or Reset drops an earlier lighter or deeper choice', () => {
+    const asked = { ...NEW_COMPANION, style: 'Gentle', depth: 'deep' as const };
+    expect(depthOf(asked)).toBe('deep');
+    for (const style of ['Keep it light and playful', STYLE_PRESETS[0].style, '']) {
+      const next = withStyle(asked, style);
+      expect(next.depth).toBeUndefined();
+      expect(next.style).toBe(style);
+      expect(depthOf(next)).toBe(depthOf({ style }));
+    }
   });
 });

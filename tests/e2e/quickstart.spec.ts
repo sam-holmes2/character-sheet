@@ -27,6 +27,7 @@ test('phone quickstart names and fills a blank sheet', async ({ page, isMobile }
   const openQuick = async () => {
     await page.locator('.csm-bar button[data-tab="sheet"]').click();
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByRole('button', { name: 'Start again' }).click();
     await page.getByRole('button', { name: 'Open the quickstart' }).click();
   };
   await openQuick();
@@ -42,16 +43,17 @@ test('phone quickstart names and fills a blank sheet', async ({ page, isMobile }
   await quick.getByLabel('Paste your finished sheet').fill(REPLY);
   await quick.getByRole('button', { name: 'Fill in my sheet' }).click();
   await expect(quick).toHaveCount(0);
-  await expect(page.locator('.csm-skill')).toHaveCount(1);
-  await expect(page.locator('.csm-enemy')).toHaveCount(1);
+  // The folio tiles show the first skill and enemy instead of their empty prompts.
+  await expect(page.locator('.csf-page')).not.toContainText('Add your first skill');
+  await expect(page.locator('.csf-page')).not.toContainText('Name your first enemy');
   await expect.poll(() => savedSheetJson(page)).toContain('"name":"Bramble"');
   await page.reload({ waitUntil: 'load' });
-  await expect(page.locator('.csm-skill')).toHaveCount(1);
+  await expect(page.locator('.csf-page')).not.toContainText('Add your first skill');
 
   // Reopen from Settings on another tab: the filled sheet stays until a replacement is confirmed.
   await openQuick();
   await expect(quick).toBeVisible();
-  await expect(page.locator('.csm-skill')).toHaveCount(1);
+  await expect(page.locator('.csf-page')).not.toContainText('Add your first skill');
   page.once('dialog', (d) => void d.dismiss());
   await quick.getByLabel('Or import a sheet file').setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from('{"name":"Fern"}') });
   await expect(quick).toBeVisible();
@@ -111,7 +113,7 @@ test('phone keeps every chat message after Clear and a restart, until deleted', 
 });
 
 test.describe('own Gemini key', () => {
-  const MODELS = { models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] })) };
+  const MODELS = { models: ['gemini-3.6-flash', 'gemini-3.5-flash-lite'].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] })) };
   // The faked bad key (400), retired model (404) and used-up allowance (429) are logged by the browser itself.
   test.use({ ignoreConsoleErrors: [/Failed to load resource.*status of (?:400|404|429)/] });
 
@@ -120,6 +122,7 @@ test.describe('own Gemini key', () => {
     page.setDefaultTimeout(5_000);
     const sent: { store?: boolean; contents: unknown }[] = [];
     let limited = false;
+    let depth = 'unchanged';
     await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
       const req = route.request();
       if (req.method() === 'GET') {
@@ -129,7 +132,7 @@ test.describe('own Gemini key', () => {
       sent.push(req.postDataJSON());
       if (limited) return route.fulfill({ status: 429, json: { error: { details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } } });
       return route.fulfill({ json: { candidates: [{ content: { parts: [{ text: JSON.stringify({
-        reply: 'Bard sounds right. Shall I add it?', options: ['Yes'], style: '', interviewDone: false,
+        reply: 'Bard sounds right. Shall I add it?', options: ['Yes'], style: '', depth, interviewDone: false,
         changes: [{ kind: 'skill', class: 'Bard', name: 'Telling stories', pin: true }], remember: ['Loves sea swimming'],
       }) }] } }] } });
     });
@@ -140,7 +143,7 @@ test.describe('own Gemini key', () => {
     await start.getByRole('button', { name: 'Let my sheet interview me' }).click();
 
     const chat = page.getByRole('dialog', { name: 'Chat' });
-    await expect(chat.getByRole('button', { name: 'Set up a free key' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(chat.getByRole('button', { name: 'Free key' })).toHaveAttribute('aria-pressed', 'true');
     await expect(chat).toContainText('go to Google');
     await expectHealthyLayout(page);
     await chat.getByLabel('Paste your key').fill('wrong');
@@ -164,6 +167,10 @@ test.describe('own Gemini key', () => {
     await chat.getByLabel('Chat message').fill('I also like maps');
     await chat.getByRole('button', { name: 'Send' }).click();
     await expect(chat.getByRole('alert')).toContainText('for today');
+    const asked = sent.length;
+    await chat.getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => sent.length).toBeGreaterThan(asked);
+    await expect(chat.locator('.cs-journal-msg.is-user')).toHaveCount(2);
     await page.reload({ waitUntil: 'load' });
     limited = false;
     await page.getByRole('button', { name: /^(Open )?Chat$/ }).first().click();
@@ -173,13 +180,23 @@ test.describe('own Gemini key', () => {
     await expect(chat.locator('.cs-journal-msg.is-ai')).toHaveCount(3);
     expect(sent.every((b) => b.store === false)).toBe(true);
     expect(JSON.stringify(sent[sent.length - 1])).toContain('A coach');
+    expect(JSON.stringify(sent[sent.length - 1])).toContain('SOME DEPTH.');
+    depth = 'light';
+    for (const [words, answers] of [['Keep it lighter please', 4], ['Tea', 5]] as const) {
+      await chat.getByLabel('Chat message').fill(words);
+      await chat.getByRole('button', { name: 'Send' }).click();
+      await expect(chat.locator('.cs-journal-msg.is-ai')).toHaveCount(answers);
+    }
+    // Asked for once, it holds from the next question on, and the big interview questions are gone.
+    expect(JSON.stringify(sent[sent.length - 1])).toContain('LIGHT. Ask only small');
+    expect(JSON.stringify(sent[sent.length - 1])).not.toContain('different in a few months');
     expect(JSON.stringify(sent)).not.toContain('made-up-key');
 
     await chat.getByRole('button', { name: 'About us' }).click();
-    await expect(chat.getByLabel('How I work with you')).toHaveValue(/A coach/);
+    await expect(chat.getByLabel('In your words')).toHaveValue(/A coach/);
     await expect(chat.getByLabel('Something I know')).toHaveValue('Loves sea swimming');
     await expectHealthyLayout(page);
-    await chat.getByRole('button', { name: 'Forget this' }).click();
+    await chat.getByRole('button', { name: 'Forget', exact: true }).click();
     await expect(chat.getByLabel('Something I know')).toHaveCount(0);
   });
 
@@ -189,7 +206,7 @@ test.describe('own Gemini key', () => {
     await page.route('https://generativelanguage.googleapis.com/**', (route) => {
       const url = route.request().url();
       if (route.request().method() === 'GET') return route.fulfill({ json: MODELS });
-      if (url.includes('gemini-3.8-flash:')) return route.fulfill({ status: 404, json: {} });
+      if (url.includes('gemini-3.5-flash-lite:')) return route.fulfill({ status: 404, json: {} });
       return route.fulfill({ json: { candidates: [{ content: { parts: [{ text: '{"reply":"Good to meet you."}' }] } }] } });
     });
     await page.goto('/', { waitUntil: 'load' });

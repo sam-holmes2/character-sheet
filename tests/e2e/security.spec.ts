@@ -12,10 +12,10 @@ test.describe('Security invariants', () => {
 
     if (isMobile) {
       await expect(page.locator('.csm-bar')).toBeVisible();
-      await page.locator('.csm-bar button[data-tab="checkin"]').click();
+      await page.locator('.csf-checkin').click();
       await page.getByLabel('Check-in note').fill(canary);
       await page.getByRole('button', { name: /Save Check-in/ }).click();
-      await page.locator('.csm-bar button[data-tab="checkin"]').click();
+      await page.locator('.csf-checkin').click();
       await expect(page.getByLabel('Check-in note')).toHaveValue(canary);
     } else {
       await expect(page.locator('.cs-hud-header')).toBeVisible();

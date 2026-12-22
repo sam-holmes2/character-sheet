@@ -57,7 +57,7 @@ test.describe('Core smoke', () => {
 
     if (isMobile) {
       await expect(page.locator('.csm-bar')).toBeVisible();
-      await page.locator('.csm-bar button[data-tab="checkin"]').click();
+      await page.locator('.csf-checkin').click();
       const note = 'Mobile verify check-in note';
       const noteInput = page.getByLabel('Check-in note');
       await noteInput.fill(note);
@@ -66,7 +66,7 @@ test.describe('Core smoke', () => {
       await expect.poll(() => savedSheetJson(page)).toContain(note);
 
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.locator('.csm-bar button[data-tab="checkin"]').click();
+      await page.locator('.csf-checkin').click();
       await expect(page.getByLabel('Check-in note')).toHaveValue(note);
       return;
     }

@@ -16,8 +16,11 @@ import {
   sortEnemiesByThreatPriority,
   sortSkillsByFocusPriority,
 } from '../../domain/belts';
+import { counterEdges, type CounterEdge } from '../../domain/counterEdges';
 import type { ElementId, Enemy, RoleId, SkillMastery } from '../../domain/types';
 import { Tooltip } from '../components/Tooltip';
+import { PhoneCounters } from '../mobile/PhoneCounters';
+import { useIsPhone } from '../mobile/useIsPhone';
 import {
   ELEMENT_ART,
   ELEMENT_COLORS,
@@ -48,15 +51,6 @@ const AXIS_ROWS: readonly AxisRowSpec[] = [
   { role: 'Tank', element: 'earth', axisTitle: 'BELIEF', axisSub: 'Earth / Tank' },
   { role: 'Support', element: 'water', axisTitle: 'DESIRE', axisSub: 'Water / Support' },
 ] as const;
-
-interface CounterEdge {
-  key: string;
-  skillId: string;
-  enemyId: string;
-  element: ElementId;
-  fromSkill: boolean;
-  fromEnemy: boolean;
-}
 
 interface MeasuredEdge extends CounterEdge {
   x1: number;
@@ -89,7 +83,12 @@ function resolveEnemyFramedArt(enemy: Enemy, framing: CounterFraming): string {
   );
 }
 
-export function CountersMapView({
+/** The full map needs width for its lines; a phone gets the same links as a list. */
+export function CountersMapView(props: CountersMapViewProps) {
+  return useIsPhone() ? <PhoneCounters {...props} /> : <WideCountersMap {...props} />;
+}
+
+function WideCountersMap({
   onSelectSkill,
   onSelectEnemy,
 }: CountersMapViewProps) {
@@ -138,46 +137,7 @@ export function CountersMapView({
     return map;
   }, [sortedEnemies]);
 
-  const edges = useMemo<CounterEdge[]>(() => {
-    const skillMap = new Map(sheet.skills.map((s) => [s.id, s]));
-    const enemyMap = new Map(sheet.enemies.map((e) => [e.id, e]));
-    const byKey = new Map<string, CounterEdge>();
-
-    for (const skill of sheet.skills) {
-      for (const enemyId of skill.counterEnemyIds) {
-        const enemy = enemyMap.get(enemyId);
-        if (!enemy) continue;
-        const key = `${skill.id}::${enemyId}`;
-        const prev = byKey.get(key);
-        byKey.set(key, {
-          key,
-          skillId: skill.id,
-          enemyId,
-          element: enemy.element,
-          fromSkill: true,
-          fromEnemy: prev?.fromEnemy ?? false,
-        });
-      }
-    }
-
-    for (const enemy of sheet.enemies) {
-      for (const skillId of enemy.counterSkillIds) {
-        if (!skillMap.has(skillId)) continue;
-        const key = `${skillId}::${enemy.id}`;
-        const prev = byKey.get(key);
-        byKey.set(key, {
-          key,
-          skillId,
-          enemyId: enemy.id,
-          element: enemy.element,
-          fromSkill: prev?.fromSkill ?? false,
-          fromEnemy: true,
-        });
-      }
-    }
-
-    return [...byKey.values()];
-  }, [sheet.skills, sheet.enemies]);
+  const edges = useMemo(() => counterEdges(sheet.skills, sheet.enemies), [sheet.skills, sheet.enemies]);
 
   const activeFocus = hoveredNode ?? focusedNode;
 

@@ -11,12 +11,15 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { isNativeApp } from './platform';
 import { SingleTabGate } from './ui/SingleTabGate';
+import { watchKeyboard } from './ui/keyboard';
 import './ui/theme.css';
 import './ui/camp.css';
 import './ui/campHeader.css';
 import './ui/campQuests.css';
 import './ui/campCards.css';
 import './ui/modals/listReading.css';
+
+watchKeyboard();
 
 // The Android app ships its files inside the APK, so it needs no offline cache.
 if (import.meta.env.PROD && !isNativeApp() && 'serviceWorker' in navigator) {

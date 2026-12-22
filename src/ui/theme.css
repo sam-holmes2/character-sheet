@@ -109,10 +109,11 @@ button {
   cursor: pointer;
 }
 
+/* CS-165: the sheet fills the window on desktop, with only a small margin. */
 .cs-app {
-  max-width: 1060px;
-  margin: 0 auto;
-  padding: 0.75rem 0.95rem 9rem;
+  max-width: none;
+  margin: 0;
+  padding: 0.75rem clamp(0.95rem, 1.6vw, 2rem) 9rem;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
@@ -573,20 +574,10 @@ button {
 }
 
 .cs-xp-seg {
+  position: relative;
+  background: var(--cs-xp-today);
   height: 100%;
   transition: width 1.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.cs-xp-seg.earlier {
-  background: var(--cs-xp-earlier);
-}
-
-.cs-xp-seg.week {
-  background: var(--cs-xp-week);
-}
-
-.cs-xp-seg.today {
-  background: linear-gradient(90deg, var(--cs-xp-week), var(--cs-xp-today));
 }
 
 .cs-xp-bubbles {
@@ -744,8 +735,8 @@ button {
 
 .cs-quest-icon-btn {
   position: relative;
-  width: 30px;
-  height: 30px;
+  width: 48px;
+  height: 48px;
   padding: 2px;
   border-radius: 4px;
   border: 1px solid rgba(240, 200, 64, 0.42);
@@ -1014,8 +1005,8 @@ button {
 
 /* Section painted emblems & Quests golden ! */
 .cs-section-emblem {
-  width: 34px;
-  height: 34px;
+  width: var(--emblem-size, 48px);
+  height: var(--emblem-size, 48px);
   object-fit: contain;
   flex-shrink: 0;
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.78));
@@ -1191,6 +1182,8 @@ button {
 }
 
 .cs-juicy-name {
+  flex-wrap: wrap;
+  justify-content: center;
   display: inline-flex;
   align-items: center;
   gap: 0.42rem;
@@ -2826,17 +2819,72 @@ button {
 .cs-inventory-cols {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.8rem;
+  gap: clamp(6px, 1vw, 16px);
+  container-type: inline-size;
 }
-
 .cs-inventory-col {
+  --gear: var(--cs-quest-gold);
   display: grid;
-  gap: 0.35rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
   align-content: start;
+  gap: .6rem;
+  align-items: center;
+  padding: .65rem;
+  border-radius: 12px;
+  border: 2px solid color-mix(in srgb, var(--gear) 42%, #26190f);
+  background: radial-gradient(ellipse at 15% 40%, color-mix(in srgb, var(--gear) 18%, #1d140d), #120c08 75%);
+}
+.cs-inventory-col.is-armor { --gear: #83c4ff; }
+.cs-inventory-list {
+  display: grid;
+  min-width: 0;
+  gap: .35rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  max-height: max(17rem, 46dvh);
+  overflow-y: auto;
+  padding: 2px;
+  align-self: start;
+}
+.cs-inventory-list .cs-tip-wrap { display: grid; min-width: 0; }
+.cs-inventory-col > button { grid-column: 1 / -1; }
+.cs-gear-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem;
+  flex-wrap: wrap;
+  margin: 0;
+  font: bold 1.1rem var(--cs-font-display);
+}
+.cs-gear-detail-heading small { font: .92rem var(--cs-font-body); color: var(--cs-ink-muted); }
+.cs-gear-art { width: min(29%, 110px); aspect-ratio: 1; object-fit: contain; flex: none; }
+.cs-inventory-label .cs-gear-art { width: min(100%, 152px); }
+.cs-gear-preview {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font: 1.15rem var(--cs-font-display);
+  color: var(--cs-quest-gold);
+  background: radial-gradient(ellipse, #d59d3d22, transparent 72%);
+}
+.cs-gear-preview img { width: min(100%, 30dvh, 280px); aspect-ratio: 1; object-fit: contain; }
+dialog.cs-gear-picker.cs-avatar-picker .cs-avatar-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
+}
+dialog.cs-gear-picker .cs-avatar-option img { width: min(100%, 148px); height: auto; aspect-ratio: 1; }
+.cs-header-slot.is-item .cs-header-slot-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.cs-gear-plot .cs-quadrant-svg { min-height: 0; }
+.cs-fullscreen-head { --emblem-size: clamp(52px, 6vw, 92px); }
+@media (max-width: 760px) {
+  .cs-fullscreen-head { flex-wrap: wrap; --emblem-size: 48px; }
+  .cs-fullscreen-head > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 }
 
 .cs-inventory-col-head {
   display: flex;
+  justify-content: center;
   align-items: center;
   gap: 0.4rem;
   font-family: var(--cs-font-display);
@@ -2846,49 +2894,37 @@ button {
 }
 
 .cs-inventory-col-head img {
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
 }
 
-.cs-inventory-col.is-weapon .cs-inventory-col-head { color: var(--cs-quest-gold); }
-.cs-inventory-col.is-armor .cs-inventory-col-head { color: #7db8f0; }
-
+.cs-inventory-col-head { color: var(--gear); }
+.cs-inventory-col-head img { filter: drop-shadow(0 5px 5px #100904); }
 .cs-inventory-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.45rem 0.6rem;
-  background: rgba(19, 13, 9, 0.52);
+  width: 100%;
+  gap: .35rem;
+  padding: .48rem .6rem;
+  background: #100a07b0;
   border: 1px solid var(--cs-border);
+  border-radius: 6px;
   color: var(--cs-ink);
   text-align: left;
   cursor: pointer;
 }
-
-.cs-inventory-item:hover { border-color: var(--cs-brass); }
-
-.cs-inventory-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-.cs-inventory-meter {
-  height: 6px;
-  background: rgba(242, 229, 202, 0.12);
-  overflow: hidden;
-}
-
-.cs-inventory-meter > span { display: block; height: 100%; }
-.cs-inventory-col.is-weapon .cs-inventory-meter > span { background: var(--cs-quest-gold); }
-.cs-inventory-col.is-armor .cs-inventory-meter > span { background: #4a9ae8; }
-
-.cs-inventory-col > *,
-.cs-inventory-item {
-  width: 100%;
+.cs-inventory-item:hover { border-color: var(--gear); }
+.cs-inventory-label { display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center; }
+.cs-inventory-item { grid-template-rows: 1fr auto; min-width: 0; font: inherit; white-space: normal; }
+.cs-inventory-name { min-width: 0; max-width: 100%; flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+.cs-gear-score { color: var(--gear); font-variant-numeric: tabular-nums; }
+.cs-inventory-meter { height: 6px; background: #f2e5ca20; border-radius: 4px; overflow: hidden; }
+.cs-inventory-meter > span { display: block; height: 100%; background: var(--gear); }
+@container (max-width: 760px) {
+  .cs-inventory-col { padding: .28rem; }
+  .cs-inventory-col-head { flex-wrap: wrap; font-size: .78rem; }
+  .cs-inventory-item { padding: .32rem; }
+  .cs-inventory-col > button { font-size: .9rem; padding-inline: .2rem; }
 }
 
 /* CS-43 top-of-CS card slot */
@@ -2994,8 +3030,6 @@ button {
 .cs-skin-scene .cs-ring-icon.is-due .cs-ring-icon-disc { animation: cs-skin-pulse 1.8s ease-in-out infinite; }
 @keyframes cs-skin-pulse { 50% { box-shadow: 0 0 0 2px rgba(0,0,0,.6), 0 0 34px rgba(240,200,64,.8); } }
 .cs-skin-scene .cs-xp-bar { height: 16px; border-radius: 999px; border: 1px solid rgba(240,200,64,.6); background: linear-gradient(180deg, rgba(0,0,0,.65), rgba(30,20,40,.85)); box-shadow: inset 0 2px 6px rgba(0,0,0,.7), 0 0 14px rgba(182,132,255,.25); overflow: hidden; }
-.cs-skin-scene .cs-xp-seg { box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
-.cs-skin-scene .cs-xp-seg.today { background: linear-gradient(90deg, #b684ff, #f0c840); }
 .cs-skin-scene .cs-clock-row { text-shadow: 0 1px 2px #000; }
 
 /* Scene header, round 2: taller stage, ornate frame, decluttered top-right */
@@ -3283,7 +3317,7 @@ textarea.cs-card-text { display: block; box-sizing: border-box; resize: none; ov
 .cs-journal-empty { margin: auto; color: var(--cs-ink-dim); text-align: center; max-width: 36ch; }
 .cs-journal-msg { max-width: 82%; padding: 8px 12px; border-radius: 12px; line-height: 1.45; white-space: pre-wrap; }
 .cs-journal-msg p { margin: 0; }
-.cs-journal-msg.is-sam { align-self: flex-end; background: var(--cs-surface-3); color: var(--cs-ink); }
+.cs-journal-msg.is-user { align-self: flex-end; background: var(--cs-surface-3); color: var(--cs-ink); }
 .cs-journal-msg.is-ai { --m: var(--cs-brass); align-self: flex-start; background: var(--cs-surface-2); border-left: 3px solid var(--m); color: var(--cs-ink); }
 .cs-journal-msg.is-ai.is-air { --m: var(--cs-el-air); }
 .cs-journal-msg.is-ai.is-fire { --m: var(--cs-el-fire); }
@@ -3306,7 +3340,7 @@ textarea.cs-card-text { display: block; box-sizing: border-box; resize: none; ov
 .cs-time-donut-sub { fill: var(--cs-ink-dim); font-size: 11px; }
 .cs-time-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(130px, auto)); gap: 6px 18px; }
 .cs-time-legend li { display: flex; align-items: center; gap: 8px; }
-.cs-time-legend img { width: 22px; height: 22px; object-fit: contain; }
+.cs-time-legend img { width: 36px; height: 36px; object-fit: contain; }
 .cs-time-legend b { margin-left: auto; font-weight: 500; color: #f2e5ca; }
 .cs-time-strip { position: relative; height: 26px; border-radius: 6px; background: rgba(255,255,255,.05); margin-bottom: 14px; }
 .cs-time-strip span { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; opacity: .9; }
@@ -3383,7 +3417,7 @@ html { scroll-padding-bottom: 110px; }
 .cs-activity-legend li.is-untracked::before { content: ''; width: 14px; height: 14px; margin-left: 9px; border-radius: 50%; background: rgba(242,229,202,.12); }
 .cs-activity .cs-mode-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cs-activity .cs-mode-tile { grid-template-columns: 1fr; grid-template-rows: auto auto auto; justify-items: center; text-align: center; min-height: 0; padding: 14px 10px 12px; row-gap: 4px; }
-.cs-activity .cs-mode-tile-icon { grid-row: auto; width: 96px; height: 96px; }
+.cs-activity .cs-mode-tile-icon { grid-row: auto; width: min(100%, 132px); height: auto; aspect-ratio: 1; }
 .cs-activity .cs-mode-tile-name, .cs-activity .cs-mode-tile-hint { align-self: center; }
 .cs-activity .cs-mode-tile.is-current::after { top: 8px; bottom: auto; left: 10px; right: auto; }
 .cs-activity-subs { display: block; font-family: var(--cs-font-body, inherit); font-size: .78rem; letter-spacing: 0; color: var(--cs-ink-dim); }
@@ -3394,7 +3428,7 @@ html { scroll-padding-bottom: 110px; }
   .cs-activity-donut { width: 210px; height: 210px; }
   .cs-activity-legend { width: 100%; }
   .cs-activity .cs-mode-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cs-activity .cs-mode-tile-icon { width: 72px; height: 72px; }
+  .cs-activity .cs-mode-tile-icon { width: min(100%, 96px); }
 }
 
 /* ===== Compact phone layout and cards (far less blank space) ===== */
@@ -3536,7 +3570,7 @@ html { scroll-padding-bottom: 110px; }
 
 /* ===== Class-select cards: the character dominates, words sit on the art ===== */
 /* Class-select cards (CS-64): art dominates the top, words live in a band below it, never over it. */
-.cs-class-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.cs-class-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(194px, 1fr)); gap: 8px; }
 .cs-class-grid > * { display: block; min-width: 0; }
 .cs-class-card { position: relative; display: flex; flex-direction: column; width: 100%; overflow: hidden; padding: 0; border: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 12px; cursor: pointer; text-align: left; background: #120c08; box-shadow: 0 6px 16px rgba(0,0,0,.4); transition: transform .15s, border-color .15s, box-shadow .15s; }
 .cs-class-card:hover, .cs-class-card:focus-visible { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 24px rgba(0,0,0,.55), 0 0 16px color-mix(in srgb, var(--accent) 38%, transparent); }
@@ -3547,9 +3581,17 @@ html { scroll-padding-bottom: 110px; }
 .cs-class-card-meter { margin-bottom: 3px; }
 .cs-class-card-badge { flex: none; margin-left: auto; display: flex; }
 .cs-class-card-corner { flex: none; display: flex; }
-.cs-class-card-corner img { width: 18px; height: 18px; object-fit: contain; filter: drop-shadow(0 1px 2px #000); }
-.cs-class-card-bar { display: block; flex: 1 1 auto; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.08); }
-.cs-class-card-bar span { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.cs-class-card-corner img { width: 30px; height: 30px; object-fit: contain; filter: drop-shadow(0 1px 2px #000); }
+/* CS-54: rank milestone track, five stops marked I to V; reached stops take the accent, the current one is lit. */
+.cs-class-card-meter { flex-wrap: wrap; row-gap: 3px; }
+.cs-rank-track { position: relative; display: block; flex: 1 1 96px; min-width: 76px; height: 17px; margin: 0 8px; }
+.cs-rank-track-line { position: absolute; left: 0; right: 0; top: 50%; height: 3px; transform: translateY(-50%); border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.1); }
+.cs-rank-track-line span { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.cs-rank-stop { position: absolute; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; min-width: 17px; height: 17px; padding: 0 2px; display: grid; place-items: center; border-radius: 9px; border: 1px solid rgba(255,255,255,.2); background: #1a120b; color: #e6d3a3; font: 700 .62rem/1 var(--cs-font-display); letter-spacing: 0; }
+.cs-rank-stop.is-reached { border-color: var(--accent); }
+.cs-rank-stop.is-current { border: 2px solid var(--accent); background: #fbe7b0; color: #120c08; box-shadow: 0 0 6px var(--accent); }
+.cs-sort-toggles { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; margin: .35rem 0 0; }
+.cs-sort-toggles > span { font-size: .8rem; color: var(--cs-ink-dim, #c9b994); }
 .cs-class-card-text { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px 7px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 14%, #1a120b), #120c08); }
 .cs-class-card-text strong { flex: 1 1 auto; min-width: 0; font-family: var(--cs-font-display); font-size: .95rem; letter-spacing: .04em; color: #fbe7b0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cs-class-card-text small { font-size: .74rem; line-height: 1.25; color: var(--cs-ink-dim, #c9b994); overflow-wrap: anywhere; } /* full text, never clipped */
@@ -3570,7 +3612,6 @@ html { scroll-padding-bottom: 110px; }
   .cs-later-tick { width: 28px; height: 28px; }
   .cs-later-row { grid-template-columns: auto minmax(0, 1fr) !important; padding: 5px 8px !important; }
   .cs-later-when { font-size: .72rem; line-height: 1.15; }
-  .cs-inventory-cols { grid-template-columns: minmax(0, 1fr) !important; }
   .cs-quest-toggles { flex-wrap: nowrap; gap: 4px; }
   .cs-quest-toggles .cs-btn { padding: 3px 7px; font-size: .74rem; min-height: 0; }
 }
@@ -3587,7 +3628,10 @@ html { scroll-padding-bottom: 110px; }
 .cs-juicy-slider.is-minimal .cs-juicy-track-wrap {
   height: 30px;
 }
+.cs-reading-label { color: var(--cs-ink); font-weight: 600; }
 .cs-juicy-head-center {
+  padding-inline: 1.8rem;
+  text-align: center;
   position: relative;
   display: flex;
   align-items: center;
@@ -3712,39 +3756,6 @@ html { scroll-padding-bottom: 110px; }
   }
 }
 
-/* Warlock flame header emblem (Variant 2: Iron-Brass Gauntlet) */
-.cs-header-emblem {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: 2px;
-}
-.cs-header-emblem img {
-  width: 96px;
-  height: 96px;
-  object-fit: contain;
-  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.7));
-}
-.cs-header-emblem-level {
-  font-family: var(--cs-font-display);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--cs-quest-gold);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
-  line-height: 1;
-}
-@media (max-width: 600px) {
-  .cs-header-emblem img {
-    width: 48px;
-    height: 48px;
-  }
-  .cs-header-emblem-level {
-    font-size: 0.68rem;
-  }
-}
-
 /* ===== Compact Framed Scene Header + 4 Pinned Slots ===== */
 .cs-hud-header.cs-skin-scene {
   min-height: 0 !important;
@@ -3807,8 +3818,8 @@ html { scroll-padding-bottom: 110px; }
 
 .cs-header-slot-art,
 .cs-avatar-frame.cs-header-slot-art {
-  width: 68px !important;
-  height: 68px !important;
+  width: var(--slot-size, 68px) !important;
+  height: var(--slot-size, 68px) !important;
   margin: 0 !important;
   border-radius: 0;
   border: 0;
@@ -4126,10 +4137,6 @@ html { scroll-padding-bottom: 110px; }
     width: 24px;
     height: 24px;
   }
-  .cs-header-emblem img {
-    width: 46px;
-    height: 46px;
-  }
   .cs-skin-scene .cs-char-name {
     font-size: 1.35rem !important;
   }
@@ -4143,8 +4150,9 @@ html { scroll-padding-bottom: 110px; }
 :root { --cs-bronze: #d08f52; }
 
 .cs-header-logo {
-  width: 34px;
-  height: 34px;
+  width: clamp(48px, 5vw, 80px);
+  height: auto;
+  aspect-ratio: 1;
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -4241,7 +4249,7 @@ html { scroll-padding-bottom: 110px; }
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       'id clock'
-      '. rings'
+      'id rings'
       'slots slots';
   }
   .cs-hud-header.cs-skin-scene .cs-header-slots { justify-content: space-evenly; margin-top: 0.2rem; }
@@ -4250,24 +4258,95 @@ html { scroll-padding-bottom: 110px; }
 /* Achievements tab: bronze, trophy sigil from the tab sheet. */
 .cs-section-tab[data-tab='achievements'] { --tab: var(--cs-bronze); }
 .cs-section-tab[data-tab='achievements'] .cs-section-tab-icon { background-position: 0% 100%; }
+.cs-trophy-art {
+  width: clamp(52px, 6vw, 88px);
+  aspect-ratio: 1;
+  flex: none;
+  background: url(/assets/painted/tabs.webp) 0 100% / 300% 200% no-repeat;
+}
+.cs-modal-wide:has(.cs-detail-art) { width: min(920px, 100%); }
+.cs-detail-art {
+  width: clamp(240px, 32%, 280px);
+  aspect-ratio: 1;
+  object-position: top;
+  flex: none;
+  background: radial-gradient(ellipse at bottom, #573c24, #120c08);
+}
+.cs-detail-art + div { min-width: 0; overflow-wrap: anywhere; }
+/* CS-185: Quest pop-outs lead with their art, full width on phones. */
+.cs-quest-editor > .cs-quest-art { align-self: center; height: auto; object-fit: contain; }
+@media (max-width: 720px) {
+  .cs-quest-editor > .cs-quest-art { width: min(100%, 44dvh); }
+}
 
-/* Nine tabs spread evenly: one row while they fit, a tidy 3x3 grid when they cannot. */
+
+/* Give the paintings the space between labels. Keep the whole rail visible at laptop widths. */
 .cs-section-tabs {
-  display: flex !important;
-  justify-content: space-between;
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) 1.3fr repeat(3, minmax(0, 1fr));
   gap: 2px;
+  --tab-art: clamp(46px, 4.2vw, 76px);
 }
-.cs-section-tab { flex: 0 1 auto; min-width: 0; white-space: nowrap; padding: 4px 6px; }
-@media (max-width: 1100px) {
-  .cs-section-tab { font-size: 0.7rem; gap: 3px; padding: 4px 3px; }
-  .cs-section-tab-icon { width: 20px; height: 20px; flex-basis: 20px; }
+.cs-section-tab {
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+  min-width: 0;
+  white-space: nowrap;
+  background: radial-gradient(ellipse at 50% 18%, color-mix(in srgb, var(--tab) 11%, transparent), transparent 75%);
+}
+.cs-section-tab-icon { width: var(--tab-art); height: var(--tab-art); flex-basis: var(--tab-art); }
+.cs-section-label { display: inline-flex; align-items: center; gap: 3px; }
+.cs-header-slots { --slot-size: clamp(88px, 8.6vw, 144px); }
+.cs-header-slots .cs-header-slot { max-width: max(128px, var(--slot-size)); }
+.cs-hud-header.cs-skin-scene .cs-header-right .cs-ring-icon .cs-ring-icon-disc {
+  width: clamp(64px, 6vw, 100px) !important;
+  height: clamp(64px, 6vw, 100px) !important;
+}
+.cs-dock-btn img { width: 34px; height: 34px; object-fit: contain; }
+@media (max-width: 1280px) {
   .cs-section-tab-count { display: none; }
+  .cs-section-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)) 1.5fr repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 860px) {
-  .cs-section-tabs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-  .cs-section-tab { font-size: 0.76rem; padding: 5px 4px; }
-  .cs-section-tab-icon { width: 24px; height: 24px; flex-basis: 24px; }
+@media (max-width: 960px) {
+  .cs-section-tabs { position: static; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cs-section-tab { flex-direction: row; gap: 6px; }
   .cs-section-tab-count { display: inline; }
+  .cs-header-slots { --slot-size: 9.5vw; }
+  .cs-header-slots .cs-header-slot { min-width: 0; flex: 1 1 0; }
+}
+@media (max-height: 740px) {
+  .cs-section-tabs { position: static; }
+}
+/* Leave Quest controls clear by reserving a column for the primary actions. */
+@media (min-width: 1200px) and (min-height: 720px) {
+  .cs-app:not(.is-phone) { padding-right: 8rem; padding-bottom: 5rem; }
+  .cs-floating-dock {
+    inset: 50% 0.8rem auto auto;
+    transform: translateY(-50%);
+    width: 6.5rem;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    padding: 0.5rem 0.25rem;
+    border-radius: 14px;
+    gap: 0.25rem;
+  }
+  .cs-dock-btn {
+    width: 5.8rem;
+    flex-direction: column;
+    white-space: normal;
+    padding: 0.5rem 0.15rem;
+    border-radius: 9px;
+    gap: 0.18rem;
+    background: transparent;
+    border-color: transparent;
+  }
+  .cs-dock-btn img { width: 52px; height: 52px; }
+  .cs-dock-btn svg { width: 32px; height: 32px; }
+}
+@media (min-width: 601px) and (max-width: 800px) {
+  .cs-dock-btn { flex-direction: column; gap: 2px; padding: 4px 8px; border-radius: 10px; }
+  .cs-floating-dock { gap: 3px; padding: 4px 8px; }
 }
 
 /* Header readability: date and time sit at the top right; every label over the scene
@@ -4284,3 +4363,42 @@ html { scroll-padding-bottom: 110px; }
 .cs-hud-header.cs-skin-scene .cs-big-clock-block .cs-datetime-line {
   padding: 2px 10px; border-radius: 999px; background: rgba(10, 7, 5, 0.55);
 }
+
+.cs-edit-group { border-top: 1px solid var(--cs-border); }
+.cs-edit-group summary { cursor: pointer; padding-block: .75rem; color: var(--cs-brass); }
+.cs-edit-group > * + * { margin-bottom: .6rem; }
+.cs-object-editor > div:last-child,
+.cs-quest-editor > button[type=submit] {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+.cs-object-editor > div:last-child { background: var(--cs-surface); padding-block: .4rem; }
+.cs-object-editor label > .cs-muted { font-size: .92rem !important; }
+.cs-quest-editor > div:first-child,
+.cs-quest-editor > div:first-child > div,
+.cs-object-editor label { flex-wrap: wrap; }
+.cs-quest-editor :is(input, select), .cs-object-editor :is(input, select) { min-width: 0; max-width: 100%; }
+@media (max-width: 540px) {
+  .cs-quest-editor .cs-edit-group > .cs-schedule-fields { grid-template-columns: 1fr !important; }
+}
+
+/* CS-171 reading floor: body text 14px, nothing a visitor reads under 12px. Targeted lifts only,
+   no zoom and nothing hidden. Stronger selectors beat the later camp and navigation sheets. */
+.cs-class-card-text small { font-size: .875rem; line-height: 1.3; }
+.cs-rank-track { flex-basis: 112px; min-width: 104px; height: 21px; margin: 0 12px; }
+.cs-rank-stop { min-width: 21px; height: 21px; padding: 0 3px; border-radius: 11px; font-size: .75rem; }
+.cs-belt-badge, .cs-pin-badge, .cs-quest-countdown, .cs-mini-btn { font-size: .75rem; }
+.cs-section-tab .cs-section-tab-count, .cs-section-tab-count { font-size: .75rem; }
+:root .cs-app .cs-hud-header.cs-skin-scene :is(.cs-header-slot-name, .cs-ring-icon-caption) { font-size: clamp(.75rem, 1.2vw, .8rem) !important; }
+:root .cs-skin-scene .cs-ring-icon-caption { font-size: .75rem !important; }
+.cs-app .csm-sync { font-size: .75rem; }
+@media (max-width: 600px) { :root .cs-app .cs-quest-ribbon { font-size: .75rem; } }
+.cs-chart-svg text { font-size: 14px; }
+.cs-stats-grid-3 .cs-chart-svg text { font-size: 15px; }
+/* Inline sizes set in components (charts, counters) lift to the 12px floor too. */
+:is([style*="font-size: 0.6"], [style*="font-size: 0.7rem"], [style*="font-size: 0.72rem"], [style*="font-size: 0.74rem"]) { font-size: .75rem !important; }
+
+/* CS-172: scrolling the quest add box into view stops above the notice rail and Undo. */
+.cs-quest-add-form { scroll-margin-bottom: 8rem; }
+@media (max-width: 1040px) { .cs-quest-add-form { scroll-margin-bottom: 11rem; } }

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ALLY_ART, ALLY_PICKER_KEYS, getAllyArt } from '../../assets/allyArt';
+import { useEffect, useState } from 'react';
+import { ALLY_ART, ALLY_PICKER_KEYS, displayedAllyKey, getAllyArt } from '../../assets/allyArt';
 import type { AllyEntry } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
+import { EditorPopout } from '../components/EditorPopout';
 
 function formatArtLabel(key: string): string {
   const label = ALLY_ART[key]?.label;
@@ -26,10 +27,12 @@ export function AlliesView() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAlly, setEditingAlly] = useState<AllyEntry | null>(null);
-  const [artKey, setArtKey] = useState<string>(ALLY_PICKER_KEYS[0] ?? 'FoxRed');
+  const [artKey, setArtKey] = useState<string>('DogGolden');
+  const previewArt = getAllyArt(artKey);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [meaningfulDate, setMeaningfulDate] = useState('');
+  const [artOpen, setArtOpen] = useState(false);
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -38,23 +41,18 @@ export function AlliesView() {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        setModalOpen(false);
+        if (artOpen) setArtOpen(false);
+        else setModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [modalOpen]);
-
-  const pickerArtKeys = useMemo(() => {
-    if (editingAlly && artKey && !ALLY_PICKER_KEYS.includes(artKey) && ALLY_ART[artKey]) {
-      return [artKey, ...ALLY_PICKER_KEYS];
-    }
-    return ALLY_PICKER_KEYS;
-  }, [editingAlly, artKey]);
+  }, [modalOpen, artOpen]);
 
   const openAddModal = () => {
+    setArtOpen(false);
     setEditingAlly(null);
-    setArtKey(ALLY_PICKER_KEYS[0] ?? 'FoxRed');
+    setArtKey('DogGolden');
     setName('');
     setDescription('');
     setMeaningfulDate('');
@@ -62,6 +60,7 @@ export function AlliesView() {
   };
 
   const openEditModal = (ally: AllyEntry) => {
+    setArtOpen(false);
     setEditingAlly(ally);
     setArtKey(ally.artKey);
     setName(ally.name);
@@ -125,10 +124,7 @@ export function AlliesView() {
           }}
         >
           {sheet.allies.map((ally) => {
-            const artUrl =
-              getAllyArt(ally.artKey, 'portrait') ??
-              getAllyArt(ally.artKey, 'full') ??
-              getAllyArt(ally.artKey, 'thumbnail');
+            const artUrl = getAllyArt(ally.artKey);
             const isScene = ally.kind === 'scene';
 
             return (
@@ -157,8 +153,9 @@ export function AlliesView() {
                       alt={ally.name}
                       style={{
                         width: '100%',
-                        height: isScene ? 140 : 168,
-                        objectFit: 'cover',
+                        height: 'auto',
+                        aspectRatio: isScene ? '16 / 10' : '1',
+                        objectFit: 'contain',
                         objectPosition: isScene ? 'center' : 'center top',
                       }}
                     />
@@ -263,7 +260,7 @@ export function AlliesView() {
           onClick={() => setModalOpen(false)}
         >
           <form
-            className="cs-modal cs-modal-wide"
+            className="cs-modal cs-modal-wide cs-object-editor"
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleSubmit}
           >
@@ -295,20 +292,10 @@ export function AlliesView() {
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                }}
-              >
-                <span className="cs-muted" style={{ fontSize: '0.8rem' }}>
-                  Artwork ({formatArtLabel(artKey)})
-                </span>
-              </div>
-
+            {previewArt && <img src={previewArt} alt={formatArtLabel(displayedAllyKey(artKey))} className="cs-portrait-frame"
+              style={{ width: '100%', height: 'min(30dvh, 240px)', objectFit: 'contain', flex: 'none' }} />}
+            <EditorPopout label={`Artwork · ${formatArtLabel(displayedAllyKey(artKey))}`} title="Artwork"
+              open={artOpen} onOpenChange={setArtOpen}>
               <div
                 style={{
                   display: 'grid',
@@ -322,17 +309,15 @@ export function AlliesView() {
                   borderRadius: '2px',
                 }}
               >
-                {pickerArtKeys.map((key) => {
-                  const thumb =
-                    getAllyArt(key, 'thumbnail') ??
-                    getAllyArt(key, 'portrait') ??
-                    getAllyArt(key, 'full');
-                  const selected = artKey === key;
+                {ALLY_PICKER_KEYS.map((key) => {
+                  const thumb = getAllyArt(key);
+                  const selected = displayedAllyKey(artKey) === key;
                   return (
                     <button
                       key={key}
                       type="button"
                       title={formatArtLabel(key)}
+                      aria-pressed={selected}
                       onClick={() => setArtKey(key)}
                       style={{
                         padding: 2,
@@ -355,7 +340,7 @@ export function AlliesView() {
                           style={{
                             width: '100%',
                             height: 52,
-                            objectFit: 'cover',
+                            objectFit: 'contain',
                             display: 'block',
                           }}
                         />
@@ -364,12 +349,12 @@ export function AlliesView() {
                   );
                 })}
               </div>
-            </div>
+            </EditorPopout>
 
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(0, 1fr) 170px',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
                 gap: '0.45rem',
               }}
             >

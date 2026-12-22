@@ -1,0 +1,71 @@
+.cs-time {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.cs-time .cs-time-list li,
+.cs-time :is(.cs-btn, .cs-select, input, .cs-time-xp, .cs-time-add, .cs-time-xp-line,
+  .cs-time-note, .cs-time-empty, .cs-time-unlogged-line),
+.cs-time .cs-time-strip i {
+  font-size: 1rem;
+}
+
+.cs-backdrop .cs-fullscreen-modal .cs-time :is(.cs-btn, .cs-select, input) {
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.cs-time .cs-time-legend {
+  flex: 1 1 28rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.cs-time .cs-time-legend li {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.cs-time .cs-time-strip {
+  margin-bottom: 1.5rem;
+}
+
+.cs-time .cs-time-list li {
+  grid-template-columns: 9rem 5rem minmax(0, 1fr);
+}
+
+.cs-time .cs-time-add .cs-select {
+  min-width: min(100%, 9rem);
+}
+
+@container (max-width: 30rem) {
+  .cs-time .cs-time-list li {
+    grid-template-columns: 1fr auto;
+    gap: .25rem .5rem;
+    padding-block: .375rem;
+    border-top: 1px solid var(--cs-border);
+  }
+
+  .cs-time .cs-time-list .cs-select {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Keep the shared Stats controls readable when switching away from Time. */
+.cs-backdrop .cs-fullscreen-modal .cs-stats-subnav .cs-btn,
+.cs-fullscreen-modal:has(> div > .cs-stats-subnav) > .cs-fullscreen-head .cs-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: .55rem;
+  font-size: 1rem;
+}
+
+.cs-fullscreen-modal:has(> div > .cs-stats-subnav) > .cs-fullscreen-head :is(p, .csm-esc) {
+  font-size: 1rem !important;
+}
+
+@media (max-width: 380px) {
+  .cs-backdrop .cs-fullscreen-modal .cs-stats-subnav .cs-btn {
+    padding-inline: .35rem;
+  }
+}

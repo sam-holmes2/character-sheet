@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Quest } from '../../domain/types';
-import { isWorkoutQuest, OPEN_WORKOUT_EVENT } from '../../domain/workout';
+import { OPEN_WORKOUT_EVENT } from '../../domain/workout';
+import { questArtwork } from '../questArtwork';
 import { QUEST_KIND_META } from '../format';
 import { tapHaptic } from './haptics';
 
@@ -11,14 +12,15 @@ interface QuestRowProps {
   quest: Quest;
   title: string;
   why?: string | null;
-  due?: { label: string; urgent: boolean } | null;
+  due?: { label: string; urgent: boolean; overdue?: boolean } | null;
+  canStart?: boolean;
   done?: boolean;
   onTick: (quest: Quest) => void;
   onOpen: (questId: string) => void;
 }
 
 /** Tap the row to tick, hold it (or tap the arrow) for the details. */
-export function QuestRow({ quest, title, why, due, done = false, onTick, onOpen }: QuestRowProps) {
+export function QuestRow({ quest, title, why, due, canStart, done = false, onTick, onOpen }: QuestRowProps) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
   const [burst, setBurst] = useState(false);
@@ -60,7 +62,7 @@ export function QuestRow({ quest, title, why, due, done = false, onTick, onOpen 
         onClick={tick}
       >
         <span className="csm-quest-icon">
-          <img src={QUEST_KIND_META[quest.kind].icon} alt="" />
+          <img src={questArtwork(quest.title, QUEST_KIND_META[quest.kind].icon)} alt="" />
           {done || burst ? <span className="csm-quest-check" aria-hidden="true">✓</span> : null}
           {burst ? <span className="cs-spark-burst" aria-hidden="true" /> : null}
         </span>
@@ -68,9 +70,9 @@ export function QuestRow({ quest, title, why, due, done = false, onTick, onOpen 
           <span className="csm-quest-title">{title}</span>
           {why && !done ? <span className="csm-quest-why">{why}</span> : null}
         </span>
-        {due && !done ? <span className={`csm-due ${due.urgent ? 'is-urgent' : ''}`}>{due.label}</span> : null}
+        {due && !done ? <span className={`csm-due ${due.overdue ? 'is-overdue' : due.urgent ? 'is-urgent' : ''}`}>{due.label}</span> : null}
       </button>
-      {isWorkoutQuest(quest) && !done ? (
+      {canStart && !done ? (
         <button type="button" className="csm-start" onClick={() => window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT))}>
           ▶ Start
         </button>

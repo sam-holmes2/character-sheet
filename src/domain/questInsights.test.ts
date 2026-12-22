@@ -4,9 +4,9 @@ import type { CheckInReading, Quest } from './types';
 
 function makeRegularQuest(overrides: Partial<Quest> = {}): Quest {
   return {
-    id: 'q-bjj',
+    id: 'q-sport',
     kind: 'regular',
-    title: 'BJJ class',
+    title: 'Sport class',
     priority: 1,
     progress: 0,
     xpReward: 20,

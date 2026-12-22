@@ -1,0 +1,59 @@
+.cs-inventory-view .cs-inventory-cols { align-items: start; }
+.cs-inventory-view .cs-inventory-col { gap: .4rem; padding: .45rem; }
+.cs-inventory-view .cs-inventory-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(7rem, 100%), 1fr));
+  max-height: min(40dvh, 24rem);
+}
+.cs-inventory-view .cs-inventory-item { padding: .35rem; gap: .25rem; font-size: .94rem; }
+.cs-inventory-view .cs-inventory-label { gap: .15rem; line-height: 1.13; }
+.cs-inventory-view .cs-gear-art { width: 42px; }
+.cs-inventory-view .cs-inventory-label .cs-gear-art { width: min(66px, 100%); }
+.cs-inventory-view .cs-gear-preview { display: flex; align-items: center; justify-content: center; gap: .6rem; flex-wrap: wrap; }
+.cs-inventory-view .cs-gear-preview img { width: 72px; }
+/* CS-185: the Item editor leads with its art; it shrinks back while the gear gallery is open. */
+.cs-inventory-view .cs-object-editor .cs-gear-preview img {
+  flex: 0 0 100%;
+  width: 100%;
+  height: clamp(240px, 32dvh, 300px);
+  object-fit: contain;
+  background: radial-gradient(ellipse at bottom, #573c24, #120c08);
+}
+.cs-inventory-view .cs-object-editor:has(.cs-gear-grid) .cs-gear-preview img { flex: none; width: 72px; height: auto; background: none; }
+.cs-inventory-view .cs-modal-wide:has(.cs-gear-grid) { width: min(870px, 100%); height: min(88dvh, 820px); }
+.cs-gear-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(106px, 100%), 1fr));
+  gap: .4rem;
+  padding: .25rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cs-gear-grid button {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  gap: .25rem;
+  padding: .35rem;
+  background: radial-gradient(ellipse at top, #47321e, #170f0a 80%);
+  color: var(--cs-ink);
+  border: 1px solid var(--cs-border);
+  border-radius: 8px;
+  font: 600 .94rem/1.12 var(--cs-font-body);
+  cursor: pointer;
+}
+.cs-gear-grid button:is(:hover, :focus-visible, [aria-pressed=true]) {
+  border-color: var(--cs-quest-gold);
+  color: var(--cs-quest-gold);
+  box-shadow: inset 0 0 12px #f5b54833;
+}
+.cs-gear-grid img { width: 64px; aspect-ratio: 1; object-fit: contain; }
+@media (max-width: 520px) {
+  .cs-gear-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .24rem; }
+  .cs-gear-grid button { padding: .28rem .12rem; font-size: .85rem; overflow-wrap: anywhere; }
+  .cs-gear-grid img { width: min(54px, 100%); }
+}
+
+.cs-inventory-view .cs-object-editor > .cs-gear-grid:last-child { position: static; background: transparent; }

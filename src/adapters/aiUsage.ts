@@ -1,9 +1,4 @@
-/**
- * Header Claude usage bars, read-only from the SwiftBar `claude_usage.1m.py` plugin's
- * `~/.claude-usage/state.json` (refreshed every minute on the Mac). Only allowlisted numbers
- * and the account label ever cross into CS; nothing is stored. Percentages here are "used", as the
- * plugin reports them; the UI shows headroom left (100 - used).
- */
+/** Read-only personal usage. The provider reports percent used, CS displays percent left. */
 export interface AiUsageEntry {
   id: string;
   label: string;
@@ -14,6 +9,9 @@ export interface AiUsageEntry {
   /** Seconds since the plugin last read this account, or null if unknown. */
   ageSec: number | null;
   status: 'ok' | 'warn' | 'bad' | 'stale';
+  reason?: string | null;
+  credits?: number | null;
+  plan?: string | null;
 }
 
 /** Account labels as the plugin's config.json names them. Anything else is dropped. */
@@ -24,7 +22,7 @@ const WARN_AT = 75;
 const BAD_AT = 90;
 
 const pct = (v: unknown): number | null =>
-  typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(0, Math.min(100, v))) : null;
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null;
 const iso = (v: unknown): string | null =>
   typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
 const obj = (v: unknown): Record<string, unknown> | null =>
@@ -43,8 +41,8 @@ export function pickAiUsage(usageState: unknown, nowMs: number = Date.now()): Ai
     const week = obj(data.seven_day);
     const fiveHourUsed = pct(five?.utilization);
     const weekUsed = pct(week?.utilization);
-    if (fiveHourUsed === null && weekUsed === null) continue;
-    const t = typeof acct.t === 'number' && Number.isFinite(acct.t) ? acct.t : null;
+    if (fiveHourUsed === null && weekUsed === null && !acct.reason) continue;
+    const t = typeof acct.t === 'number' && Number.isFinite(acct.t) && acct.t > 0 && acct.t <= nowMs / 1000 ? acct.t : null;
     const ageSec = t === null ? null : Math.max(0, Math.round(nowMs / 1000 - t));
     const worst = Math.max(fiveHourUsed ?? 0, weekUsed ?? 0);
     out.push({
@@ -56,7 +54,8 @@ export function pickAiUsage(usageState: unknown, nowMs: number = Date.now()): Ai
       weekReset: iso(week?.resets_at),
       ageSec,
       status:
-        ageSec === null || ageSec > STALE_AFTER_SEC ? 'stale' : worst >= BAD_AT ? 'bad' : worst >= WARN_AT ? 'warn' : 'ok',
+        weekUsed === null || ageSec === null || ageSec > STALE_AFTER_SEC ? 'stale' : worst >= BAD_AT ? 'bad' : worst >= WARN_AT ? 'warn' : 'ok',
+      ...(typeof acct.reason === 'string' ? { reason: acct.reason.slice(0, 120) } : {}),
     });
   }
   // Personal first: this is the personal lane's sheet.
@@ -73,4 +72,27 @@ export const PLAN_CAPACITY: Readonly<Record<string, number>> = { Personal: 1, Wo
 /** Linear battery scale so battery AREA is proportional to plan capacity. */
 export function batteryScale(label: string): number {
   return Math.sqrt(PLAN_CAPACITY[label] ?? 1);
+}
+
+/** Allowlisted personal Codex limits from the local usage reader. */
+export function pickCodexUsage(value: unknown, nowMs: number = Date.now()): AiUsageEntry | null {
+  const root = obj(value);
+  const raw = obj(root?.Codex);
+  if (!raw) return null;
+  const data = obj(raw.data) ?? {};
+  const five = obj(data.five_hour);
+  const week = obj(data.seven_day);
+  const fiveHourUsed = pct(five?.utilization);
+  const weekUsed = pct(week?.utilization);
+  const t = typeof raw.t === 'number' && Number.isFinite(raw.t) && raw.t > 0 && raw.t <= nowMs / 1000 ? raw.t : null;
+  const ageSec = t === null ? null : Math.max(0, Math.round(nowMs / 1000 - t));
+  const credits = typeof raw.credits === 'number' && Number.isFinite(raw.credits) && raw.credits >= 0 ? raw.credits : null;
+  const worst = Math.max(fiveHourUsed ?? 0, weekUsed ?? 0);
+  return {
+    id: 'codex-personal', label: 'Codex', fiveHourUsed, weekUsed,
+    fiveHourReset: iso(five?.resets_at), weekReset: iso(week?.resets_at), ageSec,
+    status: weekUsed === null || ageSec === null || ageSec > STALE_AFTER_SEC ? 'stale' : worst >= BAD_AT ? 'bad' : worst >= WARN_AT ? 'warn' : 'ok',
+    credits, plan: typeof raw.plan === 'string' ? raw.plan.slice(0, 40) : null,
+    reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 120) : null,
+  };
 }

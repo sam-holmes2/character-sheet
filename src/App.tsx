@@ -21,8 +21,8 @@ import { DomainViewModal, type DomainViewKind } from './ui/modals/DomainViewModa
 import { CheckInDrawer } from './ui/workbench/CheckInDrawer';
 import { DailyWorkbench } from './ui/workbench/DailyWorkbench';
 import { FloatingDock } from './ui/workbench/FloatingDock';
+import { DueActions } from './ui/DueActions';
 import { HudHeader } from './ui/workbench/HudHeader';
-import { NoticeRail } from './ui/workbench/NoticeRail';
 import { useIsPhone } from './ui/mobile/useIsPhone';
 import { WelcomeTour } from './ui/welcome/WelcomeTour';
 
@@ -225,6 +225,7 @@ function CharacterSheetShell() {
       {phone ? (
         <Suspense fallback={null}>
           <MobileShell
+            onDiscussCard={(card) => openChat(null, null, card)}
             onSelect={setDetail}
             onOpenDomain={setDomainView}
             onOpenAchievements={() => setAchievementsOpen(true)}
@@ -238,14 +239,17 @@ function CharacterSheetShell() {
           <HudHeader
             onOpenCheckIn={() => setCheckInOpen(true)}
             onOpenAchievements={() => setAchievementsOpen(true)}
-            onOpenMainQuest={() => setDetail({ kind: 'main' })}
             onOpenActivityMenu={handleOpenActivityMenu}
             onSelectEnemy={(id) => setDetail({ kind: 'enemy', id })}
             onOpenInventory={() => setDomainView('inventory')}
             onOpenAllies={() => setDomainView('allies')}
           />
 
+          <DueActions onQuest={(id) => setDetail({ kind: 'quest', id })}>
+            <button type="button" onClick={() => setCheckInOpen(true)}>Check-in due</button>
+          </DueActions>
           <DailyWorkbench
+            onOpenMainQuest={() => setDetail({ kind: 'main' })}
             onSelectSkill={(id) => setDetail({ kind: 'skill', id })}
             onSelectEnemy={(id) => setDetail({ kind: 'enemy', id })}
             onSelectQuest={(id) => setDetail({ kind: 'quest', id })}
@@ -257,8 +261,6 @@ function CharacterSheetShell() {
             onDiscussCard={(card) => openChat(null, null, card)}
             onOpenAchievements={() => setAchievementsOpen(true)}
           />
-
-          <NoticeRail />
 
           <FloatingDock
             onOpenChat={() => openChat(null, null, null)}
@@ -290,10 +292,6 @@ function CharacterSheetShell() {
       <CheckInDrawer
         open={checkInOpen}
         onClose={() => setCheckInOpen(false)}
-        onSaveAndChat={(summaryText) => {
-          setCheckInOpen(false);
-          openChat(null, summaryText);
-        }}
       />
 
       <JournalChat

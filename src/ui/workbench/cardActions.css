@@ -1,0 +1,47 @@
+/* CS-88: compact Compass card. Hide sits beside Close at the top right; Discuss and Next sit small beside Submit. */
+.cs-card-header-end { display: flex; align-items: center; gap: 12px; flex-shrink: 0; margin-left: auto; }
+.cs-card-header-end .cs-card-hide { align-self: center; min-height: 36px; }
+
+.cs-card-slot .cs-card-own { flex-wrap: wrap; row-gap: 6px; }
+.cs-card-slot .cs-card-own .cs-card-text { flex: 1 1 240px; }
+.cs-card-own-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: stretch; gap: 6px; margin-left: auto; }
+.cs-card-slot .cs-card-own .cs-card-own-actions > .cs-card-discuss,
+.cs-card-slot .cs-card-own .cs-card-own-actions > .cs-card-quiet {
+  flex: 0 0 auto; min-height: 44px; padding: 4px 10px; font-size: 0.8rem; letter-spacing: 0.02em; white-space: nowrap;
+}
+.cs-card-slot.is-fullscreen .cs-card-own .cs-card-own-actions > .cs-card-discuss { background: #453754; border-color: #bd9fd7; }
+
+.cs-card-slot.is-fullscreen .cs-card-slot-main .cs-card-slot-title { margin: 10px 0 8px; }
+.cs-card-slot.is-fullscreen .cs-card-slot-main .cs-card-slot-answers { gap: 8px; margin-top: 2px; }
+
+@media (max-width: 600px) {
+  .cs-card-own-actions { flex: 1 1 100%; }
+  .cs-card-slot .cs-card-own .cs-card-own-actions > .cs-btn { flex: 1 1 auto; }
+}
+
+/* Keep a solid, high-contrast action in both the Sheet and the standalone reader. */
+.cs-card-reader .cs-card-own-actions > .cs-btn-gold:enabled {
+  background: #efc279;
+  color: #29190a;
+}
+.cs-card-reader .cs-card-own-actions > .cs-btn-gold:enabled:hover {
+  background: #ffe098;
+}
+.cs-card-reader .cs-card-slot.is-fullscreen .cs-card-quiet[aria-expanded] {
+  flex-basis: auto;
+}
+
+/* Keep card controls at the reading floor, including narrow and enlarged layouts. */
+.cs-card-reader .cs-card-slot.is-fullscreen :is(
+  .cs-card-filters button, .cs-card-filter-count, .cs-card-hide,
+  .cs-compass-refine select, .cs-compass-refine button, .cs-compass-labels,
+  .cs-card-option-label, .cs-card-option-effect, .cs-card-quiet,
+  .cs-card-discuss, .cs-btn, .cs-card-pick
+) {
+  font-size: 1rem;
+}
+.cs-card-slot.is-fullscreen .cs-card-own .cs-card-own-actions > .cs-card-discuss {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

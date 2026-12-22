@@ -17,7 +17,6 @@ import {
 describe('artManifest', () => {
   it('uses the high-res painted logo and every emblem and painted path exists on disk', () => {
     expect(EMBLEMS.scrollLogo).toBe(PAINTED_ART.logo);
-    expect(EMBLEMS.levelCrest).toBe('/assets/emblems/warlock-flame-2.webp');
     for (const url of [...Object.values(EMBLEMS), ...Object.values(PAINTED_ART)]) {
       expect(existsSync(fileURLToPath(new URL(`../../public${url}`, import.meta.url))), url).toBe(true);
     }
@@ -32,7 +31,7 @@ describe('artManifest', () => {
     expect(Object.keys(ALLY_ART)).toHaveLength(52);
 
     const expectedAnimalKnight = CLASS_ANIMAL_ART.knight.ranks[2]?.portrait;
-    expect(expectedAnimalKnight).toBe('/assets/classes/knight-r2-v3.webp');
+    expect(expectedAnimalKnight).toBe('/assets/classes/knight-r2-48c42b3c0ae595a0.webp');
     expect(getClassArt('knight', 2, 'portrait')).toBe(expectedAnimalKnight);
     expect(getSkillCardArt('knight', 2)).toBe(expectedAnimalKnight);
 
@@ -49,7 +48,7 @@ describe('artManifest', () => {
     // Explicit human style still resolves human class art when requested.
     expect(getClassArt('knight', 2, 'portrait', 1, 'human')).not.toBe(expectedAnimalKnight);
     expect(getClassArt('knight', 2, 'icon')).toBe(expectedAnimalKnight);
-    expect(getCreatureArt('dragon', 2, 'portrait')).toMatch(/^\/assets\/stock\/.+\.webp$/);
+    expect(getCreatureArt('dragon', 2, 'portrait')).toBe('/assets/enemies/dragon-r2-7b89780d60c058d1.webp');
     expect(getAllyArt('DogGolden', 'portrait')).toMatch(/^\/assets\/stock\/.+\.webp$/);
     expect(getClassArt('nonexistent', 0, 'portrait')).toBeUndefined();
   });

@@ -164,11 +164,11 @@ describe('quest clean-up replays', () => {
   });
 
   it('sanitizes dueTime and dueTimeByWeekday on updateQuest replays', () => {
-    const [batch] = sanitizeReplaysForTitles([{ id: 'rp_2026-12-19-bjj-sat', label: 'bjj', ops: [
-      { type: 'updateQuest', questId: 'bjj', patch: { dueTime: '18:00', dueTimeByWeekday: { 6: '09:45', 9: '10:00', 2: 'bad' } } },
+    const [batch] = sanitizeReplaysForTitles([{ id: 'rp_2026-12-19-sport-sat', label: 'sport', ops: [
+      { type: 'updateQuest', questId: 'sport', patch: { dueTime: '18:00', dueTimeByWeekday: { 6: '09:45', 9: '10:00', 2: 'bad' } } },
     ] }]);
     expect(batch.ops).toEqual([
-      { type: 'updateQuest', questId: 'bjj', patch: { dueTime: '18:00', dueTimeByWeekday: { 6: '09:45' } } },
+      { type: 'updateQuest', questId: 'sport', patch: { dueTime: '18:00', dueTimeByWeekday: { 6: '09:45' } } },
     ]);
   });
 
@@ -275,5 +275,14 @@ describe('CS-99 quest owner (which harness picks it up)', () => {
     const sheet = applyForOwner(createStarterSheet('2026-12-19'), batch.ops, '2026-12-19').sheet;
     const owners = Object.fromEntries(sheet.quests.filter((q) => q.importBatch === 'owners').map((q) => [q.id, q.owner]));
     expect(owners).toEqual({ q_agy: 'antigravity', q_sam: 'codex' });
+  });
+});
+
+describe('CS-231 unscored roster replay boundary', () => {
+  it('accepts a custom Skill or Enemy only as a replay, never from the chat queue', () => {
+    const add = { type: 'addSkill', skill: { id: 'skill-fictional-knack', name: 'Fictional Knack' } };
+    expect(sanitizePendingOps([{ id: 'po_cs231abc', op: add }])).toEqual([]);
+    const [batch] = sanitizeReplaysForTitles([{ id: 'rp_2026-12-22-boundary', ops: [add, { ...add, skill: { ...add.skill, mastery: 1 } }] }]);
+    expect(batch.ops).toEqual([{ type: 'addSkill', skill: { ...add.skill, unplaced: true } }]);
   });
 });

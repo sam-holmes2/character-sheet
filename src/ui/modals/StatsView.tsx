@@ -1,3 +1,4 @@
+import { useCatalogueView } from '../../state/useCatalogueView';
 import { useEffect, useMemo, useState } from 'react';
 import {
   LocalDevWordCountAdapter,
@@ -24,7 +25,6 @@ import {
   type MeasureId,
   type RoleId,
 } from '../../domain/types';
-import { useSheetStore } from '../../state/useSheetStore';
 import { AiUsagePanel } from '../workbench/AiUsageStrip';
 import { useCapabilities } from '../capabilities';
 import { TimeSplitTab } from './TimeSplitTab';
@@ -50,7 +50,7 @@ const HARNESS_META: readonly { id: WordHarnessId; label: string; color: string }
   { id: 'antigravity', label: 'AG', color: '#6ec4e8' },
   { id: 'claude', label: 'Claude', color: '#e08e5a' },
   { id: 'codex', label: 'Codex', color: '#72cf8d' },
-  { id: 'samos', label: 'Journal', color: '#d4a948' },
+  { id: 'journal', label: 'Journal', color: '#d4a948' },
 ];
 
 const ROLES_ORDER: readonly RoleId[] = ['Lead', 'DPS', 'Tank', 'Support'];
@@ -123,7 +123,7 @@ function formatDelta(current: number | null, prev: number | null): {
 
 export function StatsView() {
   const [subview, setSubview] = useState<StatsSubView>('time');
-  const { sheet, todayIso } = useSheetStore();
+  const { sheet, todayIso } = useCatalogueView();
 
   const needsReadings = subview === 'progress' || subview === 'patterns';
   const readings = useMemo<DailyCheckInPoint[]>(() => {
@@ -446,7 +446,7 @@ function StatsProgressTab({
 }
 
 function StatsUsageTab() {
-  const { sheet, todayIso } = useSheetStore();
+  const { sheet, todayIso } = useCatalogueView();
   const caps = useCapabilities();
   const [windowMode, setWindowMode] = useState<UsageWindow>('30d');
 
@@ -504,7 +504,7 @@ function StatsUsageTab() {
       antigravity: 0,
       claude: 0,
       codex: 0,
-      samos: 0,
+      journal: 0,
     };
     for (const d of wordDays) {
       for (const h of HARNESS_META) {
@@ -934,7 +934,7 @@ function StatsPatternsTab({ readings }: { readings: readonly DailyCheckInPoint[]
 }
 
 function StatsBalanceTab() {
-  const { sheet } = useSheetStore();
+  const { sheet } = useCatalogueView();
 
   const roleStats = useMemo(() => {
     const total = Math.max(1, sheet.skills.length);
@@ -1032,7 +1032,7 @@ function StatsBalanceTab() {
                   <img
                     src={ROLE_ART[r.role]}
                     alt=""
-                    style={{ width: 24, height: 24, objectFit: 'contain' }}
+                    style={{ width: 42, height: 42, objectFit: 'contain' }}
                   />
                   <span>{r.role}</span>
                 </span>
@@ -1145,7 +1145,7 @@ function StatsBalanceTab() {
                     <img
                       src={ELEMENT_ART[el.element]}
                       alt=""
-                      style={{ width: 22, height: 22, objectFit: 'contain' }}
+                      style={{ width: 42, height: 42, objectFit: 'contain' }}
                     />
                     <span style={{ color: ELEMENT_COLORS[el.element] }}>{el.element}</span>
                   </span>

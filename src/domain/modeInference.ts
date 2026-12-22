@@ -1,3 +1,4 @@
+import { extraSport } from './sportSettings.ts';
 /**
  * CS-33: on-device "current mode" inference.
  *
@@ -6,23 +7,25 @@
  * names are classified here and then discarded; they are never stored or synced.
  */
 
-/** Modes every sheet offers. Anything else in MODES is kept for sheets that already logged it, and is
+/** Modes every sheet offers. Any custom label is kept for sheets that already logged it, and is
  * only offered on a sheet whose own history uses it (see shownModes), so no one's personal modes show by default. */
 export const CORE_MODES = ['Work', 'Create', 'Move', 'Family', 'Friends', 'Gaming', 'Driving', 'Admin', 'Rest', 'Sleep'] as const;
-export const MODES = [...CORE_MODES, 'Tinkering', 'Write', 'Handpan', 'Painting'] as const;
-export type ModeId = (typeof MODES)[number];
+export type ModeId = string;
+export const MODES: readonly ModeId[] = CORE_MODES;
+
+// Keep labels supplied by a sheet, never raw paths, signal objects or inherited object keys.
+export function validModeLabel(value: unknown): value is string {
+  return typeof value === 'string' && /^[\p{L}][\p{L}\p{N} '&-]{0,39}$/u.test(value)
+    && value.trim() === value && !(value in Object.prototype);
+}
 
 export const MODE_META: Record<ModeId, { glyph: string; hint: string }> = {
-  Tinkering: { glyph: '⚒', hint: 'Building personal projects and tools' },
   Work: { glyph: '☸', hint: 'Day job or focused work' },
-  Write: { glyph: '📖', hint: 'Writing, planning or revision' },
   Move: { glyph: '🏋', hint: 'Strength, cardio, sport, mobility or any workout' },
   Create: { glyph: '✎', hint: 'Making things: art, music, writing, crafts or projects' },
   Gaming: { glyph: '🖱', hint: 'PC or console games' },
   Family: { glyph: '🏡', hint: 'Time with family or a partner' },
   Friends: { glyph: '🎲', hint: 'Friends and other social time' },
-  Handpan: { glyph: '🥁', hint: 'Playing music' },
-  Painting: { glyph: '🎨', hint: 'Painting, sketching or craft' },
   Driving: { glyph: '🚗', hint: 'Driving and errands' },
   Admin: { glyph: '✉', hint: 'Life admin and chores' },
   Rest: { glyph: '☾', hint: 'Wind-down, meditation, naps and quiet time' },
@@ -31,19 +34,17 @@ export const MODE_META: Record<ModeId, { glyph: string; hint: string }> = {
 
 /** Sub-modes under Move. The pie shows Move; its legend and tile drill in. */
 export const CORE_MOVE_SUBS = ['Strength', 'Cardio', 'Mobility', 'Walk', 'Sport'] as const;
-export const MOVE_SUBS = [...CORE_MOVE_SUBS, 'BJJ', 'Push', 'Pull', 'Dog walk'] as const;
-export type MoveSub = (typeof MOVE_SUBS)[number];
+export type MoveSub = string;
+export const MOVE_SUBS: readonly MoveSub[] = CORE_MOVE_SUBS;
 
 /** Core modes, plus any other mode this sheet has already logged. */
 export function shownModes(log: readonly { mode: ModeId }[] | undefined): ModeId[] {
-  const used = new Set((log ?? []).map((e) => e.mode));
-  return MODES.filter((m) => (CORE_MODES as readonly ModeId[]).includes(m) || used.has(m));
+  return [...new Set([...MODES, ...(log ?? []).map(e => e.mode).filter(validModeLabel)])];
 }
 
 /** Core kinds of movement, plus any other this sheet has already logged. */
 export function shownMoveSubs(log: readonly { sub?: MoveSub }[] | undefined): MoveSub[] {
-  const used = new Set((log ?? []).map((e) => e.sub));
-  return MOVE_SUBS.filter((x) => (CORE_MOVE_SUBS as readonly MoveSub[]).includes(x) || used.has(x));
+  return [...new Set([...MOVE_SUBS, ...(log ?? []).map(e => e.sub).filter(validModeLabel)])];
 }
 
 export interface ModeEntry {
@@ -71,12 +72,12 @@ export function sanitizeModeEntry(raw: unknown): ModeEntry | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const mode = r.mode === 'Social' ? 'Friends' : r.mode === 'CP' ? 'Work' : r.mode; // legacy mode renames
-  if (!MODES.includes(mode as ModeId)) return null;
+  if (!validModeLabel(mode)) return null;
   if (typeof r.startedAt !== 'string' || !Number.isFinite(Date.parse(r.startedAt))) return null;
   const source = r.source === 'manual' ? 'manual' : 'auto';
   const entry: ModeEntry = { mode: mode as ModeId, startedAt: new Date(r.startedAt).toISOString(), source };
   if (r.gap === true) entry.gap = true;
-  if (mode === 'Move' && MOVE_SUBS.includes(r.sub as MoveSub)) entry.sub = r.sub as MoveSub;
+  if (mode === 'Move' && validModeLabel(r.sub)) entry.sub = r.sub as MoveSub;
   if (typeof r.holdMins === 'number' && Number.isFinite(r.holdMins) && r.holdMins >= 0 && r.holdMins <= 600) entry.holdMins = Math.round(r.holdMins);
   return entry;
 }
@@ -97,7 +98,7 @@ function entryCapMs(e: Pick<ModeEntry, 'mode' | 'source' | 'holdMins'>): number 
 }
 
 /** Calendar events or quests that mean moving the body. */
-export const MOVE_PATTERN = /\b(bjj|jiu|jitsu|gym|yoga|run|swim|strength|workout|mobility|climb|walk|push|pull)\b/i;
+export const MOVE_PATTERN = /\b(sport|gym|yoga|run|swim|strength|workout|mobility|climb|walk|push|pull)\b/i;
 
 export interface ModeSignals {
   now: Date;
@@ -118,7 +119,7 @@ export function inferMode(s: ModeSignals): { mode: ModeId; source: 'auto' | 'man
     // A negative age just means the caller's clock tick lags the correction; treat it as fresh.
     if (age < (s.lastManual.holdMins ?? MANUAL_HOLD_MINS) * 60_000) return { mode: s.lastManual.mode, source: 'manual' };
   }
-  if (s.calendarNowTitles.some((t) => MOVE_PATTERN.test(t))) return { mode: 'Move', source: 'auto' };
+  if (s.calendarNowTitles.some((t) => MOVE_PATTERN.test(t) || extraSport.test(t))) return { mode: 'Move', source: 'auto' };
   if (s.recentSessionMode) return { mode: s.recentSessionMode, source: 'auto' };
   const mins = s.now.getHours() * 60 + s.now.getMinutes();
   // Wind-down from 22:30, asleep from 23:30 until 06:00.
@@ -129,26 +130,24 @@ export function inferMode(s: ModeSignals): { mode: ModeId; source: 'auto' | 'man
 
 /** Seconds without keyboard or mouse input after which a Work session counts as background. */
 export const WORK_IDLE_LIMIT_SECS = 180;
-/** Tinkering and Write allow reading pauses before counting as background. */
+/** Custom sessions allow reading pauses before counting as background. */
 export const PERSONAL_IDLE_LIMIT_SECS = 600;
 
 const IDLE_LIMIT_SECS: Partial<Record<ModeId, number>> = {
   Work: WORK_IDLE_LIMIT_SECS,
-  Tinkering: PERSONAL_IDLE_LIMIT_SECS,
-  Write: PERSONAL_IDLE_LIMIT_SECS,
 };
 
 /**
  * Picks the session-derived mode from the lanes active in the last few minutes (most recent
  * first). Agent sessions keep writing while the user is away (scheduled jobs, evals, keep-awake), so
- * Work, Tinkering and Write only count with recent keyboard or mouse input on the Mac; content is
+ * Work and custom sessions only count with recent keyboard or mouse input on the Mac; content is
  * never read. Other lanes count as-is.
  */
 export function pickSessionMode(activeByRecency: readonly ModeId[], inputIdleSecs: number | null): ModeId | null {
   return (
     activeByRecency.find((m) => {
-      if (!MODES.includes(m)) return false;
-      const limit = IDLE_LIMIT_SECS[m];
+      if (!validModeLabel(m)) return false;
+      const limit = IDLE_LIMIT_SECS[m] ?? (!MODES.includes(m) ? PERSONAL_IDLE_LIMIT_SECS : undefined);
       return limit === undefined || (inputIdleSecs !== null && inputIdleSecs <= limit);
     }) ?? null
   );
@@ -280,7 +279,7 @@ export function minutesBySub(segments: readonly ModeSegment[]): Partial<Record<M
  * resumes the previously logged mode at `toMs`. A past correction never holds the live mode.
  */
 export function setModeSpan(log: readonly ModeEntry[], fromMs: number, toMs: number, mode: ModeId): ModeEntry[] {
-  if (!(toMs > fromMs) || !MODES.includes(mode)) return [...log];
+  if (!(toMs > fromMs) || !validModeLabel(mode)) return [...log];
   const sorted = sortEntries(log);
   const activeAtEnd = [...sorted].reverse().find((e) => Date.parse(e.startedAt) <= toMs);
   const kept = sorted.filter((e) => {
@@ -311,7 +310,7 @@ export function setModeSpan(log: readonly ModeEntry[], fromMs: number, toMs: num
 }
 
 /**
- * XP for time well spent: social time (Family, Friends), Rest and Move earn; Work, Tinkering, Gaming,
+ * XP for time well spent: social time (Family, Friends), Rest and Move earn; Work, custom modes, Gaming,
  * Sleep and the rest only log time. 1 XP per 3 minutes, up to 3 hours per mode per day.
  */
 export const XP_MODES: readonly ModeId[] = ['Family', 'Friends', 'Rest', 'Move'];
@@ -355,7 +354,7 @@ export function typicalDay(
     to.setDate(to.getDate() + 1);
     const segs = modeSegments(log, from.getTime(), to.getTime());
     const mins = minutesByMode(segs);
-    const tracked = Object.values(mins).reduce((a, b) => a + (b ?? 0), 0);
+    const tracked = Object.values(mins).reduce<number>((a, b) => a + (b ?? 0), 0);
     if (tracked < TYPICAL_DAY_MIN_TRACKED_MINS) continue;
     counted++;
     for (const [m, v] of Object.entries(mins) as [ModeId, number][]) totals[m] = (totals[m] ?? 0) + v;

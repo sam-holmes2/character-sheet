@@ -1,3 +1,4 @@
+import { useCatalogueView } from '../../state/useCatalogueView';
 import {
   useCallback,
   useLayoutEffect,
@@ -16,7 +17,6 @@ import {
   sortSkillsByFocusPriority,
 } from '../../domain/belts';
 import type { ElementId, Enemy, RoleId, SkillMastery } from '../../domain/types';
-import { useSheetStore } from '../../state/useSheetStore';
 import { Tooltip } from '../components/Tooltip';
 import {
   ELEMENT_ART,
@@ -93,7 +93,7 @@ export function CountersMapView({
   onSelectSkill,
   onSelectEnemy,
 }: CountersMapViewProps) {
-  const { sheet } = useSheetStore();
+  const { sheet } = useCatalogueView();
   const [framing, setFraming] = useState<CounterFraming>('full');
   const [showAllLines, setShowAllLines] = useState(true);
   const [focusedNode, setFocusedNode] = useState<FocusedNode>(null);
@@ -266,12 +266,12 @@ export function CountersMapView({
 
   const artBoxStyle = useMemo(() => {
     if (framing === 'icon') {
-      return { width: 38, height: 38, objectPosition: 'center' as const };
+      return { width: 'clamp(38px, 4vw, 64px)', height: 'clamp(38px, 4vw, 64px)', objectPosition: 'center' as const };
     }
     if (framing === 'portrait') {
-      return { width: 52, height: 52, objectPosition: 'center top' as const };
+      return { width: 'clamp(52px, 6vw, 92px)', height: 'clamp(52px, 6vw, 92px)', objectPosition: 'center top' as const };
     }
-    return { width: 58, height: 78, objectPosition: 'center top' as const };
+    return { width: 'clamp(58px, 7vw, 104px)', height: 'clamp(78px, 9vw, 136px)', objectPosition: 'center top' as const };
   }, [framing]);
 
   const toggleFocus = (kind: 'skill' | 'enemy', id: string) => {
@@ -464,7 +464,7 @@ export function CountersMapView({
                   <img
                     src={ROLE_ART[row.role]}
                     alt=""
-                    style={{ width: 20, height: 20, objectFit: 'contain' }}
+                    style={{ width: 32, height: 32, objectFit: 'contain' }}
                   />
                   <span>{row.role}</span>
                   <span className="cs-muted" style={{ fontSize: '0.74rem' }}>
@@ -674,7 +674,7 @@ export function CountersMapView({
                   <img
                     src={ELEMENT_ART[row.element]}
                     alt=""
-                    style={{ width: 20, height: 20, objectFit: 'contain' }}
+                    style={{ width: 32, height: 32, objectFit: 'contain' }}
                   />
                   <span>{row.element}</span>
                   <span className="cs-muted" style={{ fontSize: '0.74rem' }}>

@@ -2,28 +2,16 @@
  * Rebuilds src/domain/demo/steve.json, the fictional Steve example shown before sign-in.
  * steve.json is Steve's source of truth: `npm run build:steve` re-applies the core upgrades below
  * (core enemy and gear text, Steve's routines, pins) to it in place, needing nothing outside this repo.
- * The original one-off import came from the v1 showcase files, e.g.
- *   git show d7e937e:steve-example-data.json > /tmp/steve-v1.json
- *   git show d7e937e:steve-life-periods-events.json > /tmp/steve-life.json
- *   npx tsx scripts/build-steve-demo.ts /tmp/steve-v1.json /tmp/steve-life.json
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { importV1ToV2 } from '../src/domain/importV1';
+import { cleanSteveRoster } from '../src/domain/steveRoster';
+import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { decoupleDerivedMeasures } from './steveMeasures';
 import { withCoreText } from '../src/domain/bestiary';
+import { withClassText } from '../src/domain/catalogueView';
 import { withCoreItemText } from '../src/domain/armoury';
-import { importLifeData } from '../src/domain/lifeTimeline';
 import type { ModeEntry } from '../src/domain/modeInference';
 import type { Quest, SheetV2 } from '../src/domain/types';
 import type { WorkoutSession } from '../src/domain/workout';
-
-const LANES: Record<string, string> = {
-  Hobby: 'Hobbies',
-  Movement: 'Hobbies',
-  Work: 'Work / edu',
-  'Home & people': 'People',
-  Friends: 'People',
-};
 
 const SCENE_ART_BY_ID: Record<string, string> = {
   'steve-gratitude-table': 'legacy-table',
@@ -188,23 +176,27 @@ function buildSteveWorkoutLog(): WorkoutSession[] {
 }
 
 export function upgradeSteveSheet(sheet: SheetV2, anchor: string): SheetV2 {
+  sheet = cleanSteveRoster(sheet);
   sheet = {
     ...sheet,
     checkInHistory: decoupleDerivedMeasures(sheet.checkInHistory),
-    // Enemy names and descriptions are common-core content (src/domain/bestiary.ts), shared like skills.
+    // Enemy names and descriptions are common-core content (src/domain/catalogue.ts), shared like skills.
     enemies: sheet.enemies.map(withCoreText).map((e) => ({ ...e, pinned: e.creatureKey === 'beholder' ? true : undefined })),
     // Weapons (values) and Armor (needs) likewise come from the core armoury (src/domain/armoury.ts).
-    inventory: sheet.inventory.map(withCoreItemText).map((i) =>
-      // A short weapon leads the header slot so its name is never cut off.
-      i.name === 'Curiosity' ? { ...i, priority: 1 } : i.name === 'Independence' ? { ...i, priority: 4 } : i,
-    ),
+    // Steve carries the Sword of Courage in place of Independence and pins it to his header (CS-151).
+    inventory: sheet.inventory
+      .map((i) => (i.kind === 'loot' && i.name === 'Independence' ? { ...i, name: 'Courage' } : i))
+      .map(withCoreItemText)
+      .map((i) =>
+        i.name === 'Sword of Courage' ? { ...i, priority: 1, alignment: 64 } : i.name === 'Bow of Curiosity' ? { ...i, priority: 4 } : i,
+      ),
     // Steve plays as a Barbarian and faces the Beholder first.
-    skills: sheet.skills.map((sk) => ({ ...sk, pinned: sk.id === 'steve-skill-barbarian' ? true : undefined })),
+    skills: sheet.skills.map(withClassText).map((sk) => ({ ...sk, pinned: sk.id === 'steve-skill-barbarian' ? true : undefined })),
     headerConfig: { ...sheet.headerConfig, avatarSkillId: 'steve-skill-barbarian' },
   };
   const achievements = sheet.achievements.map((a) => ({
     ...a,
-    featured: a.id === 'protected-free-evenings' ? true : undefined,
+    featured: a.id === 'shared-three-photos' ? true : undefined,
   }));
 
   const allies = sheet.allies
@@ -229,33 +221,10 @@ export function upgradeSteveSheet(sheet: SheetV2, anchor: string): SheetV2 {
   };
 }
 
-const [v1Path, lifePath] = process.argv.slice(2);
-if (!v1Path) {
-  const file = 'src/domain/demo/steve.json';
-  const { anchor, sheet } = JSON.parse(readFileSync(file, 'utf8')) as { anchor: string; sheet: SheetV2 };
-  writeFileSync(file, `${JSON.stringify({ anchor, sheet: upgradeSteveSheet(sheet, anchor) })}\n`);
-  console.log(`Steve rebuilt in place, anchored ${anchor}`);
-} else if (v1Path && lifePath) {
-  const v1 = JSON.parse(readFileSync(v1Path, 'utf8')) as Record<string, unknown>;
-  const anchor = String(v1._demoAnchorDate ?? '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(anchor)) throw new Error('Steve data has no _demoAnchorDate');
-
-  const life = JSON.parse(readFileSync(lifePath, 'utf8')) as {
-    periods: Record<string, unknown>[];
-    events: Record<string, unknown>[];
-  };
-  const lane = (item: Record<string, unknown>, fallback: string) => ({
-    ...item,
-    l: LANES[String(item.l)] ?? (item.l === 'Life' ? fallback : item.l),
-  });
-  const { periods, events } = importLifeData({
-    periods: life.periods.map((p) => lane(p, 'Chapters')),
-    events: life.events.map((e) => lane(e, 'Home')),
-  });
-
-  const imported = importV1ToV2(v1);
-  imported.story = { ...imported.story, lifePeriods: periods, timelineEvents: events };
-  const sheet = upgradeSteveSheet(imported, anchor);
-  writeFileSync('src/domain/demo/steve.json', `${JSON.stringify({ anchor, sheet })}\n`);
-  console.log(`Steve: ${periods.length} periods, ${events.length} events, ${sheet.quests.length} quests, ${sheet.allies.length} allies, ${sheet.story.journal.length} journal, ${sheet.modeLog?.length ?? 0} modeLog, ${sheet.workoutLog?.length ?? 0} workoutLog, anchored ${anchor}`);
-}
+if (process.argv.length > 2) throw Error('Only the built-in fictional example can be rebuilt.');
+const file = 'src/domain/demo/steve.json';
+if (!lstatSync(file).isFile()) throw Error('Expected a regular demo file');
+const { anchor, sheet } = JSON.parse(readFileSync(file, 'utf8')) as { anchor: string; sheet: SheetV2 };
+if (sheet.name !== 'Steve') throw Error('Expected the fictional Steve example');
+writeFileSync(file, `${JSON.stringify({ anchor, sheet: upgradeSteveSheet(sheet, anchor) })}\n`);
+console.log(`Steve rebuilt in place, anchored ${anchor}`);

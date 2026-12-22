@@ -36,14 +36,27 @@ export const CREATURE_LABELS: Record<string, string> = {
   zombie: 'Zombie',
 };
 
+/** CS-244: a custom Enemy has no creature key, so it reads Custom rather than blank (which dropped its pin). */
+/** A custom enemy has no creature, so it shows the name the player gave it instead of "Custom". */
+export function enemyLabel(e: { creatureKey: string; name: string }): string {
+  const label = formatCreatureLabel(e.creatureKey);
+  return label === 'Custom' && e.name.trim() ? e.name : label;
+}
+
+/** A custom skill has no class, so it shows the name the player gave it instead of "Custom". */
+export function skillLabel(s: { classArtKey?: string; className: string; name: string }): string {
+  return s.classArtKey || !s.name.trim() ? s.className : s.name;
+}
+
 export function formatCreatureLabel(creatureKey: string): string {
   const mapped = CREATURE_LABELS[creatureKey.toLowerCase()];
   if (mapped) return mapped;
-  return creatureKey
+  const label = creatureKey
     .split(/[-_\s]+/)
     .filter(Boolean)
     .map((w) => w[0].toUpperCase() + w.slice(1))
     .join(' ');
+  return label || 'Custom';
 }
 
 /**
@@ -53,8 +66,9 @@ export function formatCreatureLabel(creatureKey: string): string {
  */
 export function enemyCardLine(enemy: { name: string; desc: string; creatureKey: string }): string {
   const name = enemy.name.trim();
-  if (name && name.toLowerCase() !== formatCreatureLabel(enemy.creatureKey).toLowerCase()) return name;
-  return enemy.desc.trim() || name;
+  const label = enemyLabel(enemy);
+  if (name && name.toLowerCase() !== label.toLowerCase()) return name;
+  return enemy.desc.trim() || (label === name ? '' : name);
 }
 
 export const QUEST_KIND_META: Record<QuestKind, { label: string; icon: string }> = {

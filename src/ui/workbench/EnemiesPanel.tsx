@@ -1,6 +1,6 @@
+import { useCatalogueView } from '../../state/useCatalogueView';
 import { ClassCard } from '../components/ClassCard';
 import { sortEnemiesByThreatPriority } from '../../domain/belts';
-import { useSheetStore } from '../../state/useSheetStore';
 import { Tooltip } from '../components/Tooltip';
 import {
   ELEMENT_COLORS,
@@ -19,7 +19,7 @@ interface EnemiesPanelProps {
 const DEFAULT_VISIBLE = 3;
 
 export function EnemiesPanel({ onSelectEnemy, onOpenDomain }: EnemiesPanelProps) {
-  const { sheet } = useSheetStore();
+  const { sheet } = useCatalogueView();
 
   const sortedEnemies = sortEnemiesByThreatPriority(sheet.enemies);
   const visibleEnemies = sortedEnemies.slice(0, DEFAULT_VISIBLE);
@@ -73,7 +73,7 @@ export function EnemiesPanel({ onSelectEnemy, onOpenDomain }: EnemiesPanelProps)
                   title={creatureLabel}
                   subtitle={enemyCardLine(enemy)}
                   accent={elColor}
-                  progress={enemy.hp}
+                  rank={{ tier: enemy.rank, label: `Rank ${roman} of V` }}
                   badge={
                     <span className="cs-chip" style={{ borderColor: elColor, color: elColor, fontWeight: 700, whiteSpace: 'nowrap', background: 'rgba(12,8,5,.75)' }}>
                       {roman} · {enemy.hp}%

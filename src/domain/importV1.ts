@@ -1,16 +1,26 @@
 import { ALLY_ART } from '../assets/allyArt';
 import { DEFAULT_ACTIVITY_MENUS } from './activityMenu';
 import { cumulativeXpForLevel } from './belts';
+import type { ModeEntry } from './modeInference';
+import type { Recurrence } from './recurrence';
+import { LEGACY_REST_KINDS, REST_KINDS, type RestSession } from './restTimers';
 import {
   DEFAULT_HEADER_CONFIG,
+  HARNESSES,
   createDefaultCheckIn,
+  sanitizeQuestLinks,
   type Achievement,
+  type ActivityMenuItem,
+  type ActivityMenuWindow,
   type AllyEntry,
   type AllyKind,
+  type CalendarEvent,
   type CheckInReading,
+  type EarnedTitle,
   type ElementId,
   type Enemy,
   type EnemyRank,
+  type HeaderConfig,
   type InboxEntry,
   type InventoryItem,
   type InventoryKind,
@@ -18,7 +28,9 @@ import {
   type LifePeriod,
   type MainQuestSummary,
   type MeasureId,
+  type PlayerText,
   type Quest,
+  type QuestStep,
   type RoleId,
   type SheetV2,
   type SkillMastery,
@@ -28,6 +40,7 @@ import {
   type XpLogEntry,
   type XpSourceType,
 } from './types';
+import { WORKOUT_DAYS, type RoutineExercise, type WorkoutEntry, type WorkoutPlan, type WorkoutRoutines, type WorkoutSession } from './workout';
 
 type AnyRec = Record<string, unknown>;
 
@@ -98,33 +111,493 @@ function slugifyKey(raw: string): string {
   return CLASS_ART_ALIASES[slug] ?? slug;
 }
 
-/** Fill fields added after a v2 doc was saved, so older saves keep loading. */
+/** CS-230: keep only string name and description in a row's player text; drop anything else. */
+function withValidPlayerText<T extends { playerText?: PlayerText }>(row: T): T {
+  if (row.playerText === undefined) return row;
+  const raw = asRecord(row.playerText);
+  const { playerText: _drop, ...rest } = row;
+  const text: PlayerText = {};
+  if (typeof raw?.name === 'string' && raw.name.trim()) text.name = raw.name;
+  if (typeof raw?.description === 'string' && raw.description.trim()) text.description = raw.description;
+  return (text.name || text.description ? { ...rest, playerText: text } : rest) as T;
+}
+
+// ---------------------------------------------------------------- boundary schema (CS-134)
+
+/** Returned by a parser that cannot use the value. */
+export const BAD = Symbol('bad');
+
+/**
+ * Checks one untrusted value. `strict` (synced ops) refuses anything malformed; otherwise
+ * (whole sheets) it repairs what it can, so one bad field never costs the rest of the sheet.
+ * `undefined` means "leave the key out".
+ */
+export type Parse = (v: unknown, strict: boolean) => unknown;
+
+interface NeedField { parse: Parse; required: true; fallback?: unknown }
+interface OptField { parse: Parse; required: false; nullable?: boolean; fallback?: unknown }
+
+/** One field per key of T, so a field added to the type fails typecheck until it is parsed here. */
+export type Shape<T> = { readonly [K in keyof T]-?: Record<never, never> extends Pick<T, K> ? OptField : NeedField };
+
+/** `fallback` is what a whole sheet gets when the value is missing or unusable. */
+export const need = (parse: Parse, fallback?: unknown): NeedField => ({ parse, required: true, fallback });
+export const opt = (parse: Parse): OptField => ({ parse, required: false, nullable: true });
+
+export const str: Parse = (v, strict) =>
+  typeof v === 'string' ? v : !strict && typeof v === 'number' && Number.isFinite(v) ? String(v) : BAD;
+export const id: Parse = (v, strict) => str(v, strict) || BAD;
+export const num: Parse = (v, strict) => {
+  const n = !strict && typeof v === 'string' && v.trim() ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : BAD;
+};
+export const bool: Parse = (v) => (typeof v === 'boolean' ? v : BAD);
+/** A whole number in range; a sheet's out-of-range value is clamped. */
+export const whole = (min: number, max: number): Parse => (v, strict) => {
+  const n = num(v, strict);
+  if (typeof n !== 'number') return BAD;
+  if (Number.isInteger(n) && n >= min && n <= max) return n;
+  return strict ? BAD : clamp(n, min, max);
+};
+export const oneOf = (values: readonly unknown[], repair?: (v: unknown) => unknown): Parse => (v, strict) =>
+  values.includes(v) ? v : !strict && repair ? repair(v) : BAD;
+
+function isDay(v: string): boolean {
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v; // 2026-02-30 rolls over
+}
+/** A real `YYYY-MM-DD`: date maths on anything else throws while an op replays. */
+export const day: Parse = (v, strict) => {
+  if (typeof v !== 'string') return BAD;
+  const d = strict ? v : v.slice(0, 10);
+  return isDay(d) ? d : BAD;
+};
+/** Story and achievement dates may be only a year or a month; blank means not set. */
+export const looseDate: Parse = (v, strict) =>
+  typeof v === 'string' && (!strict || v === '' || /^\d{4}(-\d{2}(-\d{2}.*)?)?$/.test(v)) ? v : BAD;
+export const instant: Parse = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : BAD);
+
+export const list = (item: Parse): Parse => (v, strict) => {
+  if (!Array.isArray(v)) return BAD;
+  const out = v.map((x) => item(x, strict));
+  return strict && out.includes(BAD) ? BAD : out.filter((x) => x !== BAD);
+};
+export const dict = (item: Parse): Parse => (v, strict) => {
+  const rec = asRecord(v);
+  if (!rec) return BAD;
+  const out = Object.entries(rec).map(([k, x]) => [k, x === undefined ? x : item(x, strict)] as const);
+  return strict && out.some(([, x]) => x === BAD) ? BAD : Object.fromEntries(out.filter(([, x]) => x !== BAD));
+};
+/** Unknown keys pass through, so a sheet or op from a newer build keeps its extra fields. */
+export const obj = <T,>(shape: Shape<T>): Parse => (v, strict) => {
+  const rec = asRecord(v);
+  if (!rec) return BAD;
+  const out: AnyRec = { ...rec };
+  for (const [key, field] of Object.entries(shape) as [string, NeedField | OptField][]) {
+    const raw = Object.hasOwn(rec, key) ? rec[key] : undefined;
+    if (!field.required && (raw === undefined || (raw === null && field.nullable))) continue;
+    const parsed = raw === undefined ? BAD : field.parse(raw, strict);
+    if (parsed === undefined) delete out[key];
+    else if (parsed !== BAD) out[key] = parsed;
+    else if (strict) return BAD;
+    else if (field.fallback !== undefined) out[key] = structuredClone(field.fallback);
+    else if (field.required) return BAD;
+    else delete out[key];
+  }
+  return out;
+};
+/** The same fields, none of them required; one that must always hold a value still refuses null. */
+export const partial = <T,>(shape: Shape<T>): Shape<Partial<T>> =>
+  Object.fromEntries(
+    (Object.entries(shape) as [string, NeedField | OptField][]).map(([k, f]) => [k, { ...f, required: false }]),
+  ) as unknown as Shape<Partial<T>>;
+/** Rows of a sheet list. A row that lost its id gets a stable one rather than being dropped. */
+const rows = <T extends { id: string }>(key: string, shape: Shape<T>): Parse => (v, strict) => {
+  const named = strict || !Array.isArray(v)
+    ? v
+    : v.map((x, i) => {
+        const rec = asRecord(x);
+        return rec && id(rec.id, false) === BAD ? { ...rec, id: `${key}-row-${i + 1}` } : x;
+      });
+  return list(obj(shape))(named, strict);
+};
+
+/** Unsafe links go; the Quest or op they sat on stays. An explicit empty list still means "no links". */
+const links: Parse = (v) => (Array.isArray(v) && v.length === 0 ? v : sanitizeQuestLinks(v));
+
+const measures: Shape<Partial<Record<MeasureId, number>>> = {
+  rest: { parse: num, required: false },
+  move: { parse: num, required: false },
+  nourish: { parse: num, required: false },
+  care: { parse: num, required: false },
+  clarity: { parse: num, required: false },
+  energy: { parse: num, required: false },
+  health: { parse: num, required: false },
+  connection: { parse: num, required: false },
+};
+const recurrence: Shape<Recurrence> = {
+  freq: need(oneOf(['daily', 'weekly', 'monthly', 'yearly'])),
+  interval: need(num, 1),
+  anchor: need(day),
+  weekdays: opt(list(whole(0, 6))),
+  monthDay: opt(num),
+  nthWeekday: opt(obj<{ weekday: number; nth: number }>({ weekday: need(num), nth: need(num) })),
+  month: opt(num),
+  afterCompletion: opt(bool),
+  text: opt(str),
+};
+const step: Shape<QuestStep> = { id: need(id), text: need(str, ''), done: need(bool, false) };
+const outcome = oneOf(['on_time', 'late', 'missed']);
+const quest: Shape<Quest> = {
+  id: need(id),
+  kind: need(oneOf(['main', 'side', 'regular']), 'side'),
+  title: need(str, 'Untitled Quest'),
+  priority: need(whole(1, 5), 3),
+  progress: need(num, 0),
+  xpReward: need(num, 0),
+  dueTime: opt(str),
+  dueTimeByWeekday: opt(dict(str)),
+  daysOfWeek: opt(list(whole(0, 6))),
+  gcalKeyword: opt(str),
+  dateOverrides: opt(dict((v, strict) => (v === 'skip' ? v : day(v, strict)))),
+  completedDates: need(list(day), []),
+  completionStatus: opt(dict(outcome)),
+  notifyReminder: opt(bool),
+  nextStep: opt(str),
+  doneWhen: opt(str),
+  whyItMatters: opt(str),
+  why: opt(str),
+  steps: opt(rows('step', step)),
+  pinned: opt(bool),
+  sensitive: opt(bool),
+  todoistId: opt(str),
+  recurrence: opt(obj(recurrence)),
+  nextDue: opt(day),
+  dueDate: opt(day),
+  notes: opt(str),
+  labels: opt(list(str)),
+  parentId: opt(str),
+  tracked: opt(bool),
+  leadMinutes: opt(num),
+  importBatch: opt(str),
+  owner: opt(oneOf(HARNESSES)),
+  links: opt(links),
+};
+const playerText: Shape<PlayerText> = { name: opt(str), description: opt(str) };
+// Accept the optional placement flag from newer exports before the local roster supports it.
+const skill: Shape<SkillMastery & { unplaced?: true }> = {
+  id: need(id),
+  name: need(str, ''),
+  className: need(str, ''),
+  classArtKey: need(str, ''),
+  role: need(oneOf(['Lead', 'DPS', 'Tank', 'Support'], normalizeRole), 'Lead'),
+  mastery: need(num, 0),
+  importance: need(num, 50),
+  momentumDelta: need(num, 0),
+  description: need(str, ''),
+  motto: need(str, ''),
+  benefits: need(list(str), []),
+  dangers: need(list(str), []),
+  counterEnemyIds: need(list(str), []),
+  pinned: opt(bool),
+  sensitive: opt(bool),
+  playerText: opt(obj(playerText)),
+  unplaced: opt(oneOf([true])),
+};
+const enemy: Shape<Enemy & { unplaced?: true }> = {
+  id: need(id),
+  name: need(str, ''),
+  creatureKey: need(str, ''),
+  element: need(oneOf(['air', 'fire', 'earth', 'water'], normalizeElement), 'earth'),
+  rank: need(whole(1, 5), 1),
+  hp: need(num, 100),
+  priority: need(num, 3),
+  desc: need(str, ''),
+  counter: need(str, ''),
+  counterSkillIds: need(list(str), []),
+  pinned: opt(bool),
+  sensitive: opt(bool),
+  playerText: opt(obj(playerText)),
+  unplaced: opt(oneOf([true])),
+};
+const inboxEntry: Shape<InboxEntry> = {
+  id: need(id),
+  at: need(str, ''),
+  text: need(str, ''),
+  parentId: opt(str),
+  status: need(oneOf(['pending', 'triaged', 'chatted']), 'pending'),
+  resolutionNote: opt(str),
+};
+const achievement: Shape<Achievement> = {
+  id: need(id),
+  title: need(str, ''),
+  date: opt(looseDate),
+  description: opt(str),
+  importance: opt(num),
+  featured: opt(bool),
+};
+const ally: Shape<AllyEntry> = {
+  id: need(id),
+  name: need(str, ''),
+  kind: need(oneOf(['familiar', 'scene', 'ally']), 'ally'),
+  artKey: need(str, 'FoxRed'),
+  description: need(str, ''),
+  meaningfulDate: opt(looseDate),
+  pinnedToHeader: opt(bool),
+  equippedScene: opt(bool),
+  claimedAt: opt(str),
+};
+const inventoryItem: Shape<InventoryItem> = {
+  gearArt: opt(str),
+  id: need(id),
+  kind: need(oneOf(['loot', 'essential']), 'essential'),
+  name: need(str, ''),
+  description: need(str, ''),
+  priority: need(num, 1),
+  alignment: opt(num),
+  personalContext: opt(str),
+  linkedIds: opt(list(str)),
+};
+const journalEntry: Shape<JournalEntry> = {
+  id: need(id),
+  date: need(looseDate, ''),
+  text: need(str, ''),
+  kind: need(oneOf(['experience', 'combat-log', 'reflection']), 'experience'),
+  chapter: opt(str),
+  activity: opt(obj<NonNullable<JournalEntry['activity']>>({ title: need(str), startedAt: need(str), durationMins: opt(num) })),
+};
+const category = oneOf(['air', 'work', 'foundation', 'pursuits'], normalizeTimelineCategory);
+const timelineEvent: Shape<TimelineEvent> = {
+  id: need(id),
+  date: need(looseDate, ''),
+  endDate: opt(looseDate),
+  title: need(str, ''),
+  category: need(category, 'pursuits'),
+  lane: opt(str),
+  description: opt(str),
+  importance: opt(num),
+};
+const lifePeriod: Shape<LifePeriod> = {
+  id: need(id),
+  name: need(str, ''),
+  startDate: need(looseDate, ''),
+  endDate: opt(looseDate),
+  category: need(category, 'pursuits'),
+  lane: opt(str),
+  description: opt(str),
+  importance: opt(num),
+};
+const activityMenu: Shape<ActivityMenuWindow> = {
+  id: need(id),
+  title: need(str, ''),
+  subtitle: opt(str),
+  startTime: need(str, '00:00'),
+  endTime: need(str, '00:00'),
+  daysOfWeek: opt(list(whole(0, 6))),
+  enabled: need(bool, false),
+  autoPopup: need(bool, false),
+  activities: need(rows<ActivityMenuItem>('activity', { id: need(id), title: need(str, ''), note: opt(str), durationMins: opt(num) }), []),
+};
+const earnedTitle: Shape<EarnedTitle> = {
+  id: need(id),
+  name: need(str, ''),
+  why: need(str, ''),
+  source: need(str, ''),
+  earnedAt: need(str, ''),
+};
+const mainQuest: Shape<MainQuestSummary> = {
+  title: need(str, 'Set your Main Quest'),
+  description: opt(str),
+  whyItMatters: opt(str),
+  doneWhen: opt(str),
+  nextStep: opt(str),
+  progress: need(num, 0),
+  xpReward: need(num, 0),
+  deadline: opt(str),
+};
+const headerConfig: Shape<HeaderConfig> = {
+  sliderMode: need(oneOf([8, 4, 0])),
+  showTimer: need(bool),
+  showClass: need(bool),
+  showAlly: need(bool),
+  showEnemy: need(bool),
+  showTitle: need(bool),
+  checkInCadenceHours: opt(num),
+  backdropTheme: opt(oneOf(['forest', 'tavern', 'library', 'castle'])),
+  avatarSkillId: opt(str),
+  headerEnemyId: opt(str),
+  headerItemId: opt(str),
+  workdayEnd: opt(str),
+  navMode: opt(oneOf(['scroll', 'pages'])),
+};
+const workoutSession: Shape<WorkoutSession> = {
+  id: need(id),
+  day: need(oneOf(WORKOUT_DAYS)),
+  date: need(day),
+  startedAt: need(str, ''),
+  finishedAt: opt(str),
+  entries: need(
+    list(
+      obj<WorkoutEntry>({
+        key: need(id),
+        name: need(str, ''),
+        section: need(oneOf(['warmup', 'main', 'cooldown']), 'main'),
+        done: need(bool, false),
+        weightEdited: opt(bool),
+        weight: opt(str),
+        reps: opt(str),
+        note: opt(str),
+      }),
+    ),
+    [],
+  ),
+  note: opt(str),
+};
+const routine = need(
+  list(
+    obj<RoutineExercise>({
+      key: need(id),
+      name: need(str, ''),
+      weight: opt(str),
+      cue: opt(str),
+      nextWeight: opt(str),
+      nextReps: opt(str),
+      nextNote: opt(str),
+    }),
+  ),
+  [],
+);
+const workoutPlan: Shape<WorkoutPlan> = {
+  routines: opt(obj<WorkoutRoutines>({ warmup: routine, pull: routine, push: routine, cooldown: routine })),
+  cues: opt(dict(str)),
+  targets: opt(dict(str)),
+  reviewNote: opt(str),
+  reviewedAt: opt(str),
+  liftsPerWeek: opt(num),
+  sportPerWeek: opt(num),
+  dayNames: opt(dict(str)),
+};
+/** Older rest logs and ops may still name meditation, yin or nap. */
+export const restKind = oneOf([...REST_KINDS, ...LEGACY_REST_KINDS]);
+
+/** Row and payload shapes shared with the synced-op parser. */
+export const SHAPES = {
+  measures, outcome, quest, skill, enemy, playerText, achievement, ally, inventoryItem, journalEntry,
+  timelineEvent, lifePeriod, activityMenu, earnedTitle, mainQuest, headerConfig, workoutSession, workoutPlan,
+};
+
+const SHEET: Shape<SheetV2> = {
+  version: need(oneOf([2])),
+  name: need(str, 'Adventurer'),
+  title: need(str, ''),
+  level: need(num, 1),
+  xpTotal: need(num, 0),
+  xpToNext: need(num, 500),
+  earnedTitles: opt(rows('title', earnedTitle)),
+  wornTitleId: opt(str),
+  levelResets: opt(
+    list(obj<{ date: string; xpTotalBefore: number; levelBefore: number }>({ date: need(day), xpTotalBefore: need(num, 0), levelBefore: need(num, 1) })),
+  ),
+  mainQuest: need(obj(mainQuest), { title: 'Set your Main Quest', progress: 0, xpReward: 0 }),
+  headerConfig: need(obj(partial(headerConfig)), {}),
+  lastCheckInAt: opt(str),
+  measureUpdatedAt: opt(dict(str)),
+  checkIn: need(obj(measures), createDefaultCheckIn()),
+  checkInHistory: need(list(obj<CheckInReading>({ date: need(day), measures: need(obj(measures), {}), note: opt(str) })), []),
+  skills: need(rows('skill', skill), []),
+  enemies: need(rows('enemy', enemy), []),
+  quests: need(rows('quest', quest), []),
+  calendarEvents: need(
+    rows<CalendarEvent>('event', { id: need(id), title: need(str, ''), startIso: need(str, ''), endIso: need(str, ''), location: opt(str) }),
+    [],
+  ),
+  inbox: need(rows('inbox', inboxEntry), []),
+  rawLog: need(rows('raw', inboxEntry), []),
+  xpLog: need(
+    rows<XpLogEntry>('xp', {
+      id: need(id),
+      date: need(str, ''),
+      amount: need(num, 0),
+      reason: need(str, ''),
+      sourceType: need(oneOf(['checkin', 'quest', 'skill', 'enemy', 'manual', 'import', 'mode', 'growth'], mapXpSourceType), 'import'),
+      sourceId: need(str, ''),
+    }),
+    [],
+  ),
+  achievements: need(rows('achievement', achievement), []),
+  titles: need(list(str)),
+  allies: need(rows('ally', ally), []),
+  inventory: need(rows('item', inventoryItem), []),
+  story: need(
+    obj<StoryData>({
+      journal: need(rows('journal', journalEntry), []),
+      timelineEvents: need(rows('timeline', timelineEvent), []),
+      lifePeriods: need(rows('period', lifePeriod), []),
+    }),
+    { journal: [], timelineEvents: [], lifePeriods: [] },
+  ),
+  activityMenus: need(rows('menu', activityMenu)),
+  modeLog: opt(
+    list(
+      obj<ModeEntry>({
+        mode: need(id),
+        startedAt: need(instant),
+        source: need(oneOf(['auto', 'manual']), 'auto'),
+        holdMins: opt(num),
+        gap: opt(oneOf([true])),
+        sub: opt(str),
+      }),
+    ),
+  ),
+  restLog: opt(
+    list(obj<RestSession>({ kind: need(restKind, 'rest'), startedAt: need(instant), endedAt: opt(instant), minutes: opt(num), backfilled: opt(oneOf([true])) })),
+  ),
+  workoutLog: opt(rows('workout', workoutSession)),
+  workoutPlan: opt(obj(workoutPlan)),
+};
+const parseSheet = obj(partial(SHEET));
+
+/** One whole sheet field, cleaned like an imported sheet; BAD if it is the wrong kind of value. */
+export function parseSheetField(key: string, value: unknown): unknown {
+  if (!Object.hasOwn(SHEET, key)) return value;
+  const field = SHEET[key as keyof SheetV2];
+  if (value === null) return field.required ? BAD : null;
+  return field.parse(value, false);
+}
+
+/** Why a v2 sheet cannot replace a real one, or null. Repairing these would quietly empty the sheet. */
+export function missingSheetPart(doc: AnyRec): string | null {
+  for (const key of ['quests', 'skills', 'enemies']) if (!Array.isArray(doc[key])) return `${key} must be a list`;
+  for (const key of ['mainQuest', 'checkIn']) if (!asRecord(doc[key])) return `${key} must be an object`;
+  return null;
+}
+
+/** Parse an untrusted v2 doc and fill fields added after it was saved, so older saves keep loading. */
 export function normalizeV2(raw: AnyRec): SheetV2 {
-  const sheet = structuredClone(raw) as unknown as SheetV2;
-  const rawStory = asRecord(raw.story);
-  const story: StoryData = {
-    journal: Array.isArray(rawStory?.journal) ? (rawStory.journal as JournalEntry[]) : [],
-    timelineEvents: Array.isArray(rawStory?.timelineEvents)
-      ? (rawStory.timelineEvents as TimelineEvent[])
-      : [],
-    lifePeriods: Array.isArray(rawStory?.lifePeriods) ? (rawStory.lifePeriods as LifePeriod[]) : [],
-  };
+  const withText = (v: unknown) =>
+    Array.isArray(v) ? v.map((row) => (asRecord(row) ? withValidPlayerText(row as { playerText?: PlayerText }) : row)) : v;
+  const sheet = parseSheet(
+    structuredClone({
+      ...raw,
+      ...('skills' in raw ? { skills: withText(raw.skills) } : {}),
+      ...('enemies' in raw ? { enemies: withText(raw.enemies) } : {}),
+    }),
+    false,
+  ) as SheetV2;
   return {
     ...sheet,
     headerConfig: { ...DEFAULT_HEADER_CONFIG, ...(sheet.headerConfig ?? {}) },
-    checkInHistory: Array.isArray(sheet.checkInHistory) ? sheet.checkInHistory : [],
-    calendarEvents: Array.isArray(sheet.calendarEvents) ? sheet.calendarEvents : [],
-    inbox: Array.isArray(sheet.inbox) ? sheet.inbox : [],
-    rawLog: Array.isArray(sheet.rawLog) ? sheet.rawLog : [],
-    xpLog: Array.isArray(sheet.xpLog) ? sheet.xpLog : [],
-    achievements: Array.isArray(sheet.achievements) ? sheet.achievements : [],
-    titles: Array.isArray(sheet.titles) ? sheet.titles : sheet.title ? [sheet.title] : [],
-    allies: Array.isArray(sheet.allies) ? sheet.allies : [],
-    inventory: Array.isArray(sheet.inventory) ? sheet.inventory : [],
-    story,
-    activityMenus: Array.isArray(sheet.activityMenus)
-      ? sheet.activityMenus
-      : structuredClone(DEFAULT_ACTIVITY_MENUS),
+    checkInHistory: sheet.checkInHistory ?? [],
+    calendarEvents: sheet.calendarEvents ?? [],
+    inbox: sheet.inbox ?? [],
+    rawLog: sheet.rawLog ?? [],
+    xpLog: sheet.xpLog ?? [],
+    achievements: sheet.achievements ?? [],
+    titles: sheet.titles ?? (sheet.title ? [sheet.title] : []),
+    allies: sheet.allies ?? [],
+    inventory: sheet.inventory ?? [],
+    story: sheet.story ?? { journal: [], timelineEvents: [], lifePeriods: [] },
+    activityMenus: sheet.activityMenus ?? structuredClone(DEFAULT_ACTIVITY_MENUS),
   };
 }
 
@@ -244,6 +717,11 @@ function mapXpSourceType(raw: unknown): XpSourceType {
   return 'import';
 }
 
+function withLinks(rec: AnyRec): Pick<Quest, 'links'> {
+  const safe = sanitizeQuestLinks(rec.links);
+  return safe ? { links: safe } : {};
+}
+
 export function importV1ToV2(raw: unknown): SheetV2 {
   const doc = asRecord(raw);
   if (!doc) {
@@ -251,6 +729,8 @@ export function importV1ToV2(raw: unknown): SheetV2 {
   }
 
   if (doc.version === 2) {
+    const missing = missingSheetPart(doc);
+    if (missing) throw new Error(`Invalid character sheet JSON: ${missing}`);
     return normalizeV2(doc);
   }
 
@@ -471,6 +951,7 @@ export function importV1ToV2(raw: unknown): SheetV2 {
       nextStep: mainQuest.nextStep,
       doneWhen: mainQuest.doneWhen,
       whyItMatters: mainQuest.whyItMatters,
+      ...withLinks(rawMain),
     });
   }
 
@@ -492,6 +973,7 @@ export function importV1ToV2(raw: unknown): SheetV2 {
       nextStep: asStr(sq.nextStep) || undefined,
       doneWhen: asStr(sq.doneWhen) || undefined,
       whyItMatters: asStr(sq.whyItMatters) || undefined,
+      ...withLinks(sq),
     });
   }
 
@@ -524,6 +1006,7 @@ export function importV1ToV2(raw: unknown): SheetV2 {
       gcalKeyword: asStr(act.gcalKeyword) || undefined,
       completedDates: [...dates].sort(),
       whyItMatters: asStr(act.whyItMatters) || undefined,
+      ...withLinks(act),
     });
   }
 

@@ -1,0 +1,57 @@
+dialog.cs-overview {
+  container: overview / inline-size;
+  font-size: 1rem;
+  width: min(720px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--cs-brass);
+  border-radius: 10px;
+  color: var(--cs-ink);
+  background: radial-gradient(ellipse at 8% 0%, #493321, #211911 60%);
+  box-shadow: 0 20px 90px #000a, inset 0 0 0 4px #20170f;
+  overscroll-behavior: contain;
+}
+.cs-overview::backdrop { background: #0a0806cc; }
+.cs-overview-page { padding: clamp(12px, 2vw, 24px); overflow-wrap: anywhere; }
+.cs-overview header { display: flex; gap: 1rem; align-items: center; padding-right: 36px; }
+.cs-overview header img { width: clamp(62px, 10vw, 108px); aspect-ratio: 1; object-fit: contain; }
+.cs-overview h1 { margin: 0; font: 600 clamp(1.2rem, 3vw, 2rem) var(--cs-font-display); }
+.cs-overview em { color: var(--cs-brass); }
+.cs-overview p { margin: 4px 0; font-size: 1rem; }
+.cs-overview button {
+  display: block;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: .62rem;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--cs-border);
+  cursor: pointer;
+  align-content: start;
+}
+.cs-overview button:hover, .cs-overview button:focus-visible { background: #ffe1a00c; }
+.cs-overview .cs-overview-close {
+  position: absolute; right: 4px; top: 4px; border: 0; font-size: min(1.6rem, 36px); line-height: 1;
+  width: 44px; height: 44px; padding: 0; text-align: center;
+}
+.cs-overview strong { display: block; color: var(--cs-brass); font: 600 1rem var(--cs-font-display); margin-bottom: .25rem; }
+.cs-overview-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 1rem; }
+.cs-overview-grid span { display: flex; gap: 6px; justify-content: space-between; line-height: 1.5; }
+.cs-overview .cs-overview-goal { margin-top: 8px; background: #dbac4710; }
+.cs-overview-goal span, .cs-overview-goal small { display: block; font-size: 1rem; }
+.cs-overview-goal progress { width: calc(100% - 4rem); height: 8px; margin-right: .6rem; accent-color: var(--cs-brass); }
+.cs-overview-goal b { font-size: 1rem; }
+.cs-overview-grid b { white-space: nowrap; }
+.cs-overview-goal small { margin-top: .3rem; line-height: 1.4; }
+@container overview (width < 17rem) {
+  .cs-overview header { flex-direction: column; align-items: start; gap: .25rem; padding-right: 0; }
+  .cs-overview-grid span { flex-wrap: wrap; }
+}
+@container overview (width < 32rem) {
+  .cs-overview-grid { grid-template-columns: 1fr; }
+  .cs-overview button { padding: .5rem; }
+}

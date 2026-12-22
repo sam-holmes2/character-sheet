@@ -2,26 +2,33 @@ import { advanceAfterCompletion, rollForwardMissedQuests } from './questSchedule
 import { upsertSession } from './workout';
 import { nextOccurrence, type Recurrence } from './recurrence';
 import { REST_LABELS, backfillRest, startRest, stopRest } from './restTimers';
-import { appendModeEntry, setModeSpan } from './modeInference';
+import { appendModeEntry, MODE_ENTRY_KEYS, setModeSpan } from './modeInference';
 import { computeLevelState } from './belts';
 import { applyRevert } from './revert';
+import { CORE_CLASSES } from './catalogue';
+import { coreEnemyFor } from './bestiary';
 import type {
   Achievement,
   ActivityMenuWindow,
   AllyEntry,
   AllyKind,
   CheckInReading,
+  Enemy,
   EnemyRank,
   InboxEntry,
   InventoryItem,
   JournalEntry,
   MeasureId,
+  NewEnemyInput,
   NewQuestInput,
+  NewSkillInput,
   OutlineNode,
   Quest,
   QuestOutcome,
   SheetOperation,
   SheetV2,
+  PlayerText,
+  SkillMastery,
   TimelineEvent,
   XpLogEntry,
   XpSourceType,
@@ -540,6 +547,101 @@ export function shiftQuestOccurrence(
   };
 }
 
+function unchanged(sheet: SheetV2): ActionResult {
+  return { sheet, undoSnapshot: sheet, xpGained: 0, leveledUp: false, notice: '' };
+}
+
+/** Only the fields that differ from the glossary, trimmed; blanks mean "use the glossary". */
+function ownText(text: PlayerText, glossary?: { name: string; description: string }): PlayerText | undefined {
+  const out: PlayerText = {};
+  const name = text.name?.trim();
+  const description = text.description?.trim();
+  if (name && name !== glossary?.name) out.name = name;
+  if (description && description !== glossary?.description) out.description = description;
+  return out.name || out.description ? out : undefined;
+}
+
+/**
+ * CS-230: a new Skill, from scratch or a stock class. Stock rows start from the glossary only,
+ * never from another row's notes. Replaying the same op adds nothing.
+ */
+export function addSkill(sheet: SheetV2, input: NewSkillInput): ActionResult {
+  const id = input.id?.trim() || makeId('skill');
+  if (!input.name.trim() || sheet.skills.some((s) => s.id === id)) return unchanged(sheet);
+  const core = input.classArtKey ? CORE_CLASSES.find((c) => c.classArtKey === input.classArtKey) : undefined;
+  const base = core
+    ? { classArtKey: core.classArtKey, className: core.className, role: core.role, name: core.name, description: core.description, motto: core.motto }
+    : { classArtKey: '', className: input.name.trim(), role: 'Support' as const, name: input.name.trim(), description: input.description?.trim() ?? '', motto: '' };
+  const playerText = ownText(input, core);
+  const skill: SkillMastery = {
+    id, ...base, mastery: 0, importance: 50, momentumDelta: 0,
+    benefits: [], dangers: [], counterEnemyIds: [], ...(playerText ? { playerText } : {}),
+    ...(input.unplaced ? { unplaced: true as const } : {}),
+  };
+  return { sheet: { ...sheet, skills: [...sheet.skills, skill] }, undoSnapshot: sheet, xpGained: 0, leveledUp: false, notice: `Added Skill "${input.name.trim()}"` };
+}
+
+/** CS-230: a new Enemy, from scratch or a chosen stock creature, at rank 1. Replay adds nothing. */
+export function addEnemy(sheet: SheetV2, input: NewEnemyInput): ActionResult {
+  const id = input.id?.trim() || makeId('enemy');
+  if (!input.name.trim() || sheet.enemies.some((e) => e.id === id)) return unchanged(sheet);
+  const core = input.creatureKey ? coreEnemyFor(input.creatureKey) : undefined;
+  const base = core
+    ? { creatureKey: core.creatureKey, name: core.name, desc: core.desc, counter: core.counter, element: core.element }
+    : { creatureKey: '', name: input.name.trim(), desc: input.description?.trim() ?? '', counter: '', element: 'earth' as const };
+  const playerText = ownText(input, core && { name: core.name, description: core.desc });
+  const enemy: Enemy = {
+    id, ...base, rank: 1, hp: 50, priority: 3, counterSkillIds: [], ...(playerText ? { playerText } : {}),
+    ...(input.unplaced ? { unplaced: true as const } : {}),
+  };
+  return { sheet: { ...sheet, enemies: [...sheet.enemies, enemy] }, undoSnapshot: sheet, xpGained: 0, leveledUp: false, notice: `Added Enemy "${input.name.trim()}"` };
+}
+
+/**
+ * CS-169: the one way the UI proposes a new Enemy (Enemies picker, Inbox triage, CS-186 custom).
+ * The id is fixed before confirmation, so the confirmed op and its replay build the same row.
+ */
+export function newEnemyOperation(input: Omit<NewEnemyInput, 'id'>): Extract<SheetOperation, { type: 'addEnemy' }> {
+  const core = input.creatureKey ? coreEnemyFor(input.creatureKey) : undefined;
+  const description = input.description?.trim();
+  return {
+    type: 'addEnemy',
+    enemy: {
+      id: makeId('enemy'),
+      ...(core ? { creatureKey: core.creatureKey } : {}),
+      name: input.name.trim() || core?.name || '',
+      ...(description ? { description } : {}),
+    },
+  };
+}
+
+/**
+ * CS-230: the player's own name or description for one row. Absolute, so replay is idempotent.
+ * Leaves scores, links and the sensitive flag alone. A blank field falls back to the glossary.
+ */
+export function editRosterText(sheet: SheetV2, targetKind: 'skill' | 'enemy', id: string, text: PlayerText): ActionResult {
+  const edit = <T extends { id: string; playerText?: PlayerText }>(row: T): T => {
+    if (row.id !== id) return row;
+    const { playerText: prior, ...rest } = row;
+    const merged: PlayerText = { ...prior };
+    if (text.name !== undefined) merged.name = text.name;
+    if (text.description !== undefined) merged.description = text.description;
+    const playerText = ownText(merged);
+    return (playerText ? { ...rest, playerText } : rest) as T;
+  };
+  const found = targetKind === 'skill' ? sheet.skills.some((s) => s.id === id) : sheet.enemies.some((e) => e.id === id);
+  if (!found) return unchanged(sheet);
+  const next = targetKind === 'skill' ? { ...sheet, skills: sheet.skills.map(edit) } : { ...sheet, enemies: sheet.enemies.map(edit) };
+  return { sheet: next, undoSnapshot: sheet, xpGained: 0, leveledUp: false, notice: targetKind === 'skill' ? 'Skill saved' : 'Enemy saved' };
+}
+
+/** CS-231: drop the unplaced marker once the player chooses the level. */
+function placed<T extends { unplaced?: true }>(row: T): T {
+  if (!row.unplaced) return row;
+  const { unplaced: _placed, ...rest } = row;
+  return rest as T;
+}
+
 export function adjustSkillMastery(
   sheet: SheetV2,
   skillId: string,
@@ -558,8 +660,9 @@ export function adjustSkillMastery(
 
   const clamped = clamp(nextMastery, 0, 100);
   const delta = clamped - target.mastery;
+  // CS-231: the player setting mastery places an unplaced Skill.
   const nextSkills = sheet.skills.map((s) =>
-    s.id === skillId ? { ...s, mastery: clamped, momentumDelta: delta } : s,
+    s.id === skillId ? { ...placed(s), mastery: clamped, momentumDelta: delta } : s,
   );
 
   return {
@@ -853,7 +956,7 @@ export function togglePinAlly(sheet: SheetV2, allyId: string): ActionResult {
     sheet: {
       ...sheet,
       allies: sheet.allies.map((a) =>
-        a.id === allyId ? { ...a, pinnedToHeader: nowPinned } : a,
+        a.kind === 'scene' ? a : { ...a, pinnedToHeader: nowPinned && a.id === allyId },
       ),
     },
     undoSnapshot: sheet,
@@ -1272,6 +1375,15 @@ export function applySheetOperations(
         };
         break;
       }
+      case 'addSkill':
+        step = addSkill(current, op.skill);
+        break;
+      case 'addEnemy':
+        step = addEnemy(current, op.enemy);
+        break;
+      case 'editRosterText':
+        step = editRosterText(current, op.targetKind, op.id, op.text);
+        break;
       case 'setScores': {
         const skillById = new Map(op.skills.map((s) => [s.skillId, s]));
         const rankById = new Map(op.enemies.map((e) => [e.enemyId, e.rank]));
@@ -1283,13 +1395,13 @@ export function applySheetOperations(
               if (!next) return s;
               const mastery = next.mastery ?? s.mastery;
               return {
-                ...s,
+                ...(next.mastery === undefined ? s : placed(s)),
                 mastery,
                 importance: next.importance ?? s.importance,
                 momentumDelta: mastery === s.mastery ? s.momentumDelta : mastery - s.mastery,
               };
             }),
-            enemies: current.enemies.map((e) => (rankById.has(e.id) ? { ...e, rank: rankById.get(e.id)! } : e)),
+            enemies: current.enemies.map((e) => (rankById.has(e.id) ? { ...placed(e), rank: rankById.get(e.id)! } : e)),
           },
           undoSnapshot: current,
           xpGained: 0,
@@ -1371,6 +1483,29 @@ export function applySheetOperations(
           notice: op.title ? `Now wearing "${op.title}"` : 'Title hidden',
         };
         break;
+      case 'toggleSensitive': {
+        let label = 'item';
+        let now = false;
+        const flip = <T extends { id: string; sensitive?: boolean }>(x: T, name: string): T => {
+          if (x.id !== op.id) return x;
+          now = !x.sensitive;
+          label = name;
+          const { sensitive: _drop, ...rest } = x;
+          return (now ? { ...rest, sensitive: true } : rest) as T;
+        };
+        const nextSheet = { ...current };
+        if (op.targetKind === 'quest') nextSheet.quests = current.quests.map((q) => flip(q, q.title));
+        else if (op.targetKind === 'skill') nextSheet.skills = current.skills.map((s) => flip(s, s.className));
+        else nextSheet.enemies = current.enemies.map((e) => flip(e, e.name));
+        step = {
+          sheet: nextSheet,
+          undoSnapshot: current,
+          xpGained: 0,
+          leveledUp: false,
+          notice: now ? `"${label}" marked sensitive` : `"${label}" no longer sensitive`,
+        };
+        break;
+      }
       case 'togglePin': {
         let label = 'item';
         let nowPinned = false;
@@ -1662,9 +1797,14 @@ export function applySheetOperations(
         break;
       }
       case 'logMode': {
-        const modeLog = appendModeEntry(current.modeLog ?? [], op.entry);
+        // CS-404: at the cap a kept row evicts the oldest, so equal length can still be a change.
+        const prior = current.modeLog ?? [];
+        const modeLog = appendModeEntry(prior, op.entry);
+        const unchanged = modeLog.length === prior.length && modeLog.every((row, i) =>
+          row === prior[i] || MODE_ENTRY_KEYS.every(key => row[key] === prior[i]?.[key]),
+        );
         step = {
-          sheet: modeLog.length === (current.modeLog ?? []).length ? current : { ...current, modeLog },
+          sheet: unchanged ? current : { ...current, modeLog },
           undoSnapshot: current,
           xpGained: 0,
           leveledUp: false,

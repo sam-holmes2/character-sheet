@@ -1,30 +1,45 @@
+import { useCatalogueView } from '../../state/useCatalogueView';
+import { SECTION_TABS } from '../sections';
+import { ChatIcon } from '../components/ChatIcon';
 import { App as NativeApp } from '@capacitor/app';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { EMBLEMS, PAINTED_ART } from '../../assets/artManifest';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { EMBLEMS } from '../../assets/artManifest';
 import { getBeltProgress, getXpSegments, sortEnemiesByThreatPriority, sortSkillsByFocusPriority } from '../../domain/belts';
 import type { Quest } from '../../domain/types';
-import { OPEN_WORKOUT_EVENT } from '../../domain/workout';
 import { OPEN_CHECKIN_TAB_EVENT } from '../../adapters/notify';
 import { isNativeApp } from '../../platform';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import type { DetailSelection } from '../drawers/DetailDrawers';
-import { ELEMENT_COLORS, SECTION_EMBLEMS, enemyCardLine, formatCreatureLabel, rankToRoman, resolveEnemyArt, resolveSkillArt } from '../format';
+import { ELEMENT_COLORS, SECTION_EMBLEMS, enemyCardLine, enemyLabel, rankToRoman, resolveEnemyArt, resolveSkillArt, skillLabel } from '../format';
 import { MasteryBar, ThreatBar } from '../MasteryBar';
-import type { DomainViewKind } from '../modals/DomainViewModal';
-import { modeIcon } from '../modeArt';
+import { OPEN_QUICKSTART_EVENT } from '../welcome/Quickstart';
+import { AddEnemyControl, AddSkillControl, type DomainViewKind } from '../modals/DomainViewModal';
+import { modeIcon, timeOfDay, sceneFor } from '../modeArt';
+import { CardSlot } from '../workbench/CardSlot';
+import type { JournalCard } from '../../domain/journalModes';
 import { useCurrentMode } from '../useCurrentMode';
 import { CheckInSliders } from '../workbench/CheckInSliders';
+import { SheetOverview } from '../workbench/SheetOverview';
+import { MainQuestBar } from '../workbench/MainQuestBar';
+import { PhonePins } from '../workbench/PinChoices';
 import { HeaderAvatar } from '../workbench/HeaderAvatar';
 import { laterLabel } from '../workbench/QuestBoard';
 import { WorkoutHost } from '../workout/WorkoutHost';
+import { AiUsageStrip } from '../workbench/AiUsageStrip';
 import { doneHaptic, tapHaptic } from './haptics';
 import './mobile.css';
 import { QuestRow } from './QuestRow';
-import { SheetTab } from './SheetTab';
+import { FolioHome } from './FolioHome';
 import { useNow, useQuestLists, type QuestLists } from './useQuestLists';
 
-type Tab = 'sheet' | 'quests' | 'checkin' | 'skills' | 'enemies' | 'more';
+type Tab = 'sheet' | 'quests' | 'checkin' | 'skills' | 'enemies';
+function primaryTab(id: Extract<Tab, 'quests' | 'skills' | 'enemies'>) {
+  const section = SECTION_TABS.find(t => t.id === id);
+  if (!section) throw Error('Unknown section: ' + id);
+  return { id, label: section.label, icon: SECTION_EMBLEMS[id] };
+}
+
 const UNDO_MS = 5_000;
 
 export interface MobileShellProps {
@@ -33,6 +48,7 @@ export interface MobileShellProps {
   onOpenAchievements: () => void;
   onOpenActivityMenu: () => void;
   onOpenSettings: () => void;
+  onDiscussCard: (card: JournalCard) => void;
   onOpenChat: (text?: string) => void;
 }
 
@@ -43,33 +59,43 @@ const SYNC_LABEL: Record<DriveStatus, string> = {
   'saved-locally': 'Saved on phone',
 };
 
-function PhoneHeader({ onOpenSettings, onOpenActivityMenu, onOpenAchievements, onOpenChat }: MobileShellProps) {
-  const { sheet, todayIso, driveStatus, pendingEdits } = useSheetStore();
-  const mode = useCurrentMode(useNow(), true);
+function PhoneSync({ onOpenSettings }: Pick<MobileShellProps, 'onOpenSettings'>) {
+  const { storageDurability, driveStatus, pendingEdits } = useSheetStore();
+  // "Synced" only when nothing is still waiting to go up.
+  const status: DriveStatus = driveStatus === 'synced' && pendingEdits > 0 ? 'saved-locally' : driveStatus;
+  return (
+    <button type="button" className={`csm-sync is-${status}`} onClick={onOpenSettings}>
+      {storageDurability === 'memory-only' ? 'Not saved on device' : SYNC_LABEL[status]}
+    </button>
+  );
+}
+
+function PhoneHeader({ onOpenDomain, onOpenActivityMenu, onOpenAchievements, onOpenChat }: MobileShellProps) {
+  const [overview, setOverview] = useState(false);
+  const { sheet, todayIso } = useSheetStore();
+  const now = useNow();
+  const mode = useCurrentMode(now, true);
+  const tod = timeOfDay(now);
   const xp = getXpSegments(sheet.xpLog, sheet.xpTotal, sheet.xpToNext, todayIso);
   const title =
     sheet.earnedTitles?.find((t) => t.id === sheet.wornTitleId)?.name ??
     (sheet.achievements.find((a) => a.featured) ?? sheet.achievements[0])?.title ??
     sheet.title;
-  // "Synced" only when nothing is still waiting to go up.
-  const status: DriveStatus = driveStatus === 'synced' && pendingEdits > 0 ? 'saved-locally' : driveStatus;
   return (
-    <header className="csm-header">
+    <header className="csm-header" data-mode={mode?.mode} data-tod={tod} data-scene={sceneFor(mode?.mode, tod)}>
       <HeaderAvatar />
       <div className="csm-id">
         <div className="csm-id-row">
-          <h1>{sheet.name}</h1>
-          <button type="button" className={`csm-sync is-${status}`} onClick={onOpenSettings}>
-            {SYNC_LABEL[status]}
-          </button>
+          <h1><button type="button" className="cs-phone-sheet" aria-haspopup="dialog" aria-label="Open Character Sheet" onClick={() => setOverview(true)}>
+            <img src={EMBLEMS.scrollLogo} alt="" /><span>{sheet.name}</span>
+          </button></h1>
+          {overview && <SheetOverview onClose={() => setOverview(false)} onOpenDomain={onOpenDomain} onOpenAchievements={onOpenAchievements} />}
         </div>
-        <button type="button" className="csm-title" onClick={onOpenAchievements}>{title}</button>
+        {title?.trim() ? <button type="button" className="csm-title" onClick={onOpenAchievements}>Title: <span>{title}</span></button> : null}
         <div className="csm-xp" aria-label={`Level ${sheet.level}, ${xp.xpIntoLevel} of ${xp.levelSpan} XP`}>
           <span className="csm-level">{sheet.level}</span>
           <div className="cs-xp-bar">
-            <div className="cs-xp-seg earlier" style={{ width: `${xp.pctEarlier}%` }} />
-            <div className="cs-xp-seg week" style={{ width: `${xp.pctThisWeek}%` }} />
-            <div className="cs-xp-seg today" style={{ width: `${xp.pctToday}%` }} />
+            <div className="cs-xp-seg" style={{ width: `${(xp.xpIntoLevel / xp.levelSpan) * 100}%` }} />
           </div>
         </div>
       </div>
@@ -77,8 +103,9 @@ function PhoneHeader({ onOpenSettings, onOpenActivityMenu, onOpenAchievements, o
         <img src={modeIcon(mode?.mode)} alt="" />
       </button>
       <button type="button" className="csm-icon-btn" aria-label="Chat" onClick={() => onOpenChat()}>
-        <img src={EMBLEMS.scrollLogo} alt="" />
+        <ChatIcon />
       </button>
+      <PhonePins openDomain={onOpenDomain} />
     </header>
   );
 }
@@ -88,10 +115,11 @@ function QuestsTab({ lists, onTick, onSelect }: { lists: QuestLists; onTick: (q:
   const open = (id: string) => onSelect({ kind: 'quest', id });
   return (
     <div className="csm-page">
+      <MainQuestBar onOpen={() => onSelect({ kind: 'main' })} />
       <h2 className="csm-head is-gold">Now <span>{lists.now.length}</span></h2>
       {lists.now.length === 0 ? <p className="csm-empty">Nothing due right now.</p> : null}
       {lists.now.map(({ quest }) => (
-        <QuestRow key={quest.id} quest={quest} title={lists.title(quest)} why={lists.why(quest)} due={lists.countdown(quest)} onTick={onTick} onOpen={open} />
+        <QuestRow key={quest.id} quest={quest} title={lists.title(quest)} canStart={lists.canStart(quest)} why={lists.why(quest)} due={lists.countdown(quest)} onTick={onTick} onOpen={open} />
       ))}
       <h2 className="csm-head is-gold">Later <span>{lists.later.length}</span></h2>
       {lists.later.length === 0 ? <p className="csm-empty">Nothing coming up.</p> : null}
@@ -113,27 +141,29 @@ function QuestsTab({ lists, onTick, onSelect }: { lists: QuestLists; onTick: (q:
   );
 }
 
-function CheckInTab({ onSaved, onChat }: { onSaved: () => void; onChat: (summary: string) => void }) {
+function CheckInTab({ onSaved }: { onSaved: () => void }) {
   return (
     <div className="csm-page csm-checkin-page">
-      <CheckInSliders onSaved={onSaved} onSaveAndChat={onChat} />
+      <CheckInSliders onSaved={onSaved} />
     </div>
   );
 }
 
 function SkillsTab({ onSelect }: Pick<MobileShellProps, 'onSelect'>) {
-  const { sheet } = useSheetStore();
+  const { sheet } = useCatalogueView();
   return (
     <div className="csm-page">
       <h2 className="csm-head is-purple">Skills <span>{sheet.skills.length}</span></h2>
+      <AddSkillControl />
+      {sheet.skills.length === 0 ? <p className="csm-empty">Skills are things you are getting better at. Add your first one.</p> : null}
       {sortSkillsByFocusPriority(sheet.skills).map((s) => {
         const { belt } = getBeltProgress(s.mastery);
         return (
           <button key={s.id} type="button" className="csm-card" onClick={() => onSelect({ kind: 'skill', id: s.id })}>
             <img src={resolveSkillArt(s.classArtKey, belt.index)} alt="" />
             <span className="csm-card-text">
-              <strong>{s.className}</strong>
-              <small>{s.name}</small>
+              <strong>{skillLabel(s)}</strong>
+              {s.classArtKey ? <small>{s.name}</small> : null}
               <MasteryBar value={s.mastery} />
             </span>
             <span className="cs-belt-badge" style={{ background: belt.fill, color: belt.text }}>{belt.roman} · {s.mastery}%</span>
@@ -145,15 +175,17 @@ function SkillsTab({ onSelect }: Pick<MobileShellProps, 'onSelect'>) {
 }
 
 function EnemiesTab({ onSelect }: Pick<MobileShellProps, 'onSelect'>) {
-  const { sheet } = useSheetStore();
+  const { sheet } = useCatalogueView();
   return (
     <div className="csm-page">
       <h2 className="csm-head is-red">Enemies <span>{sheet.enemies.length}</span></h2>
+      <AddEnemyControl />
+      {sheet.enemies.length === 0 ? <p className="csm-empty">Enemies are the habits and moods that get in your way. Add one to start fighting it.</p> : null}
       {sortEnemiesByThreatPriority(sheet.enemies).map((e) => (
         <button key={e.id} type="button" className="csm-card" onClick={() => onSelect({ kind: 'enemy', id: e.id })}>
           <img src={resolveEnemyArt(e.creatureKey, e.rank)} alt="" />
           <span className="csm-card-text">
-            <strong>{formatCreatureLabel(e.creatureKey)}</strong>
+            <strong>{enemyLabel(e)}</strong>
             <small>{enemyCardLine(e)}</small>
             <ThreatBar value={e.hp} colour={ELEMENT_COLORS[e.element]} />
           </span>
@@ -166,33 +198,64 @@ function EnemiesTab({ onSelect }: Pick<MobileShellProps, 'onSelect'>) {
   );
 }
 
-/** Small sheet from the bottom: type a thought, it lands in the Inbox on every device. */
-function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+/**
+ * Small sheet from the bottom: type a thought, it lands in the Inbox on every device.
+ * CS-400: a native modal dialog, so the page behind is inert; Tab wraps inside and focus goes back to +.
+ */
+function QuickAdd({ onClose, onAdded, returnFocus }: { onClose: () => void; onAdded: () => void; returnFocus: RefObject<HTMLButtonElement | null> }) {
   const { appendInboxEntry } = useSheetStore();
   const [text, setText] = useState('');
-  const box = useRef<HTMLFormElement>(null);
-  useEffect(() => box.current?.querySelector('textarea')?.focus(), []);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const sent = useRef(false);
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    el.querySelector('textarea')?.focus();
+    return () => {
+      el.close();
+      returnFocus.current?.focus({ preventScroll: true });
+    };
+  }, [returnFocus]);
   const add = (e?: FormEvent) => {
     e?.preventDefault();
-    if (!text.trim()) return;
+    if (!text.trim() || sent.current) return;
+    sent.current = true;
     appendInboxEntry(text.trim());
     onAdded();
   };
+  const keepTabInside = (e: KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== 'Tab') return;
+    const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('textarea, button:not(:disabled)')];
+    const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+    if (stops.length > 1 && document.activeElement !== edge) return;
+    e.preventDefault();
+    (e.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
+  };
   return (
-    <div className="csm-scrim" onClick={onClose}>
-      <form ref={box} className="csm-quickadd" onClick={(e) => e.stopPropagation()} onSubmit={add}>
+    <dialog
+      ref={dialog}
+      className="csm-scrim"
+      aria-label="Add to Inbox"
+      onKeyDown={keepTabInside}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      // Chrome may close without cancel; StrictMode's remount reopens before this fires, hence the open check.
+      onClose={(e) => { if (!e.currentTarget.open) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <form className="csm-quickadd" onSubmit={add}>
         <GrowingTextarea value={text} onChange={(e) => setText(e.target.value)} onSubmitKey={() => add()} placeholder="Add to Inbox" aria-label="Add to Inbox" />
         <button type="submit" className="cs-btn cs-btn-gold" disabled={!text.trim()}>Add</button>
       </form>
-    </div>
+    </dialog>
   );
 }
 
 export function MobileShell(props: MobileShellProps) {
-  const { onSelect, onOpenDomain, onOpenAchievements, onOpenSettings, onOpenChat } = props;
-  const { toggleQuestDoneToday, undo, todayIso } = useSheetStore();
+  const { onSelect, onOpenDomain, onOpenAchievements, onOpenSettings } = props;
+  const { sheet, toggleQuestDoneToday, undo, todayIso } = useSheetStore();
   const [tab, setTab] = useState<Tab>('sheet');
   const [adding, setAdding] = useState(false);
+  const fab = useRef<HTMLButtonElement>(null);
   const [toast, setToast] = useState<{ text: string; canUndo: boolean; key: number } | null>(null);
   const lists = useQuestLists();
 
@@ -210,8 +273,13 @@ export function MobileShell(props: MobileShellProps) {
 
   useEffect(() => {
     const onOpenCheckIn = () => go('checkin');
+    const onOpenQuickstart = () => setTab('sheet');
+    window.addEventListener(OPEN_QUICKSTART_EVENT, onOpenQuickstart);
     window.addEventListener(OPEN_CHECKIN_TAB_EVENT, onOpenCheckIn);
-    return () => window.removeEventListener(OPEN_CHECKIN_TAB_EVENT, onOpenCheckIn);
+    return () => {
+      window.removeEventListener(OPEN_CHECKIN_TAB_EVENT, onOpenCheckIn);
+      window.removeEventListener(OPEN_QUICKSTART_EVENT, onOpenQuickstart);
+    };
   }, [go]);
 
   // Android back: close whatever is open, else go home, else leave the app running in the background.
@@ -234,30 +302,35 @@ export function MobileShell(props: MobileShellProps) {
     say(wasDone ? 'Unmarked' : `Done: ${lists.title(quest)}`);
   };
 
-  const more: { label: string; icon: string; open: () => void }[] = [
-    { label: 'Enemies', icon: SECTION_EMBLEMS.enemies, open: () => go('enemies') },
-    { label: 'Workout', icon: modeIcon('Move'), open: () => window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT)) },
-    { label: 'Allies', icon: PAINTED_ART.fox, open: () => onOpenDomain('allies') },
-    { label: 'Inventory', icon: PAINTED_ART.inventorySatchel, open: () => onOpenDomain('inventory') },
-    { label: 'Story', icon: PAINTED_ART.library, open: () => onOpenDomain('story') },
-    { label: 'Stats', icon: SECTION_EMBLEMS.stats, open: () => onOpenDomain('stats') },
-    { label: 'Achievements', icon: EMBLEMS.levelCrest, open: onOpenAchievements },
-    { label: 'Settings', icon: PAINTED_ART.uiSettings, open: onOpenSettings },
-  ];
-
-  const bar: { id: Tab; label: string; icon: string }[] = [
+  // Folio dock: Chat, Quests, Sheet, Skills, Enemies. Check-in is the big button on the Sheet.
+  const bar: { id: Tab | 'chat'; label: string; icon?: string }[] = [
+    { id: 'chat', label: 'Chat' },
+    primaryTab('quests'),
     { id: 'sheet', label: 'Sheet', icon: EMBLEMS.scrollLogo },
-    { id: 'quests', label: 'Quests', icon: SECTION_EMBLEMS.quests },
-    { id: 'checkin', label: 'Check-in', icon: PAINTED_ART.checkinTavern },
-    { id: 'skills', label: 'Skills', icon: SECTION_EMBLEMS.skills },
-    { id: 'more', label: 'More', icon: PAINTED_ART.castle },
+    primaryTab('skills'),
+    primaryTab('enemies'),
   ];
 
   return (
     <>
-      <PhoneHeader {...props} />
+      {tab === 'sheet' ? (
+        <FolioHome
+          dueNow={lists.now.length}
+          onGo={go}
+          onOpenDomain={onOpenDomain}
+          onOpenMainQuest={() => onSelect({ kind: 'main' })}
+          onOpenAchievements={onOpenAchievements}
+          onOpenSettings={onOpenSettings}
+          onOpenChat={() => props.onOpenChat()}
+        />
+      ) : (
+        <PhoneHeader {...props} />
+      )}
 
-      {tab === 'sheet' ? <SheetTab lists={lists} onTick={tick} onSelect={onSelect} onGo={go} /> : null}
+      {tab === 'sheet' && <CardSlot onDiscuss={props.onDiscussCard} sheet={sheet} onRelated={(target) => {
+        if (target.kind === 'section') onOpenDomain(target.section);
+        else onSelect(target);
+      }} />}
       {tab === 'quests' ? <QuestsTab lists={lists} onTick={tick} onSelect={onSelect} /> : null}
       {tab === 'checkin' ? (
         <CheckInTab
@@ -266,27 +339,16 @@ export function MobileShell(props: MobileShellProps) {
             say('Checked in', false);
             go('sheet');
           }}
-          onChat={onOpenChat}
         />
       ) : null}
       {tab === 'skills' ? <SkillsTab onSelect={onSelect} /> : null}
       {tab === 'enemies' ? <EnemiesTab onSelect={onSelect} /> : null}
-      {tab === 'more' ? (
-        <div className="csm-page csm-more">
-          {more.map((m) => (
-            <button key={m.label} type="button" onClick={m.open}>
-              <img src={m.icon} alt="" />
-              {m.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      {tab === 'sheet' || tab === 'quests' ? (
-        <button type="button" className="csm-fab" aria-label="Add to Inbox" onClick={() => setAdding(true)}>+</button>
+      {tab === 'quests' ? (
+        <button ref={fab} type="button" className="csm-fab" aria-label="Add to Inbox" aria-haspopup="dialog" onClick={() => setAdding(true)}>+</button>
       ) : null}
       {adding ? (
         <QuickAdd
+          returnFocus={fab}
           onClose={() => setAdding(false)}
           onAdded={() => {
             setAdding(false);
@@ -305,19 +367,24 @@ export function MobileShell(props: MobileShellProps) {
         </div>
       ) : null}
 
+      {/* Sticky after the content, so batteries stay above the bar yet the last card can still scroll clear of them. */}
+      <div className="csm-status">
+        <AiUsageStrip compact />
+        <PhoneSync onOpenSettings={onOpenSettings} />
+      </div>
       <nav className="csm-bar" aria-label="Main">
         {bar.map((b) => {
-          const current = tab === b.id || (b.id === 'more' && tab === 'enemies');
+          const current = tab === b.id;
           return (
             <button
               key={b.id}
               type="button"
               data-tab={b.id}
-              className={`${b.id === 'checkin' ? 'is-raised' : ''} ${current ? 'is-current' : ''}`}
+              className={current ? 'is-current' : ''}
               aria-current={current ? 'page' : undefined}
-              onClick={() => { tapHaptic(); go(b.id); }}
+              onClick={() => { tapHaptic(); if (b.id === 'chat') props.onOpenChat(); else go(b.id); }}
             >
-              <img src={b.icon} alt="" />
+              {b.icon ? <img src={b.icon} alt="" /> : <span className="csm-bar-chat"><ChatIcon /></span>}
               {b.label}
             </button>
           );

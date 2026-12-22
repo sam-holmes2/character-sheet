@@ -1,3 +1,4 @@
+import allyPaintings from './allyPaintings.json';
 import { ALLY_ART as CURATED_ALLY_ART, type AllyArtEntry, type AllyFraming } from './artManifest';
 import { ALLY_STOCK_ART } from './allyStockArt';
 
@@ -18,33 +19,33 @@ export const ALLY_ART: Record<string, AllyArtEntry & { label?: string; hint?: st
   ...CUSTOM_ALLY_ART,
 };
 
-/** Curated minimal Ally art picker matching the bold-inked dark-storybook CS style (no generic AI stock). */
-export const ALLY_PICKER_KEYS: readonly string[] = [
-  'FoxRed',
-  'FoxSilver',
-  'OwlBarnCorrected',
-  'OwlSnowy',
-  'Hound',
-  'DogPaleGolden',
-  'DogGolden',
-  'CatShort',
-  'CatLong',
-  'Rabbit',
-  'SeatedListener',
-  'WomanAdult',
-  'ManAdultSquare',
-  'WomanOlderSquare',
-  'ManOlder',
-  'WomanYoungSquare',
-  'ManYoungSquare',
-  'WarmMug',
-  'SharedMeal',
-  'legacy-book-grounded-v5',
-  'legacy-lantern',
-];
+// Keep all existing Ally IDs and use approved paintings at every size.
+for (const [key, url] of Object.entries(allyPaintings)) {
+  ALLY_ART[key] = { ...ALLY_ART[key], portrait: url, full: url, thumbnail: url };
+}
 
-export function getAllyArt(key: string, framing: AllyFraming = 'portrait'): string | undefined {
-  const entry = ALLY_ART[key];
-  if (!entry) return undefined;
-  return entry[framing] ?? entry.portrait ?? entry.full ?? entry.thumbnail;
+type Painting = keyof typeof allyPaintings;
+export const ALLY_PICKER_KEYS = Object.keys(allyPaintings) as readonly Painting[];
+
+// Translate retired choices at display time. Never rewrite a saved key just to show new art.
+const replacements: Partial<Record<string, Painting>> = {
+  DogPaleGolden: 'DogGolden', Hound: 'DogGolden', 'golden-retriever': 'DogGolden',
+  'border-collie': 'DogGolden', greyhound: 'DogGolden', 'shiba-inu': 'DogGolden',
+  FoxRed: 'CatShort', FoxSilver: 'CatLong', 'black-cat': 'CatShort',
+  tuxedo: 'CatShort', tabby: 'CatShort', Hamster: 'Rabbit', GuineaPig: 'Rabbit',
+  'human-cartographer': 'ManAdultSquare', 'high-elf-librarian': 'WomanAdult',
+  'legacy-blanket': 'WarmMug', 'legacy-guitar': 'SharedMeal', 'legacy-table': 'SharedMeal',
+  'legacy-book': 'legacy-book-grounded-v5', 'legacy-library': 'legacy-book-grounded-v5',
+  'legacy-brush-kit': 'legacy-book-grounded-v5', 'legacy-hand-tool': 'legacy-book-grounded-v5',
+  'legacy-pocket-watch': 'WarmMug', 'legacy-stag': 'Rabbit',
+};
+
+export function displayedAllyKey(key: string): Painting {
+  if (Object.prototype.hasOwnProperty.call(allyPaintings, key)) return key as Painting;
+  const base = key.replace(/-alternate$/, '');
+  return Object.prototype.hasOwnProperty.call(replacements, base) ? replacements[base]! : 'legacy-lantern';
+}
+
+export function getAllyArt(key: string, _framing: AllyFraming = 'portrait'): string | undefined {
+  return allyPaintings[displayedAllyKey(key)];
 }

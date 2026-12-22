@@ -22,7 +22,7 @@ const session = (id: string, date: string, day: 'pull' | 'push', entries: Workou
 describe('parsing free text', () => {
   it('reads load and reps from free text', () => {
     expect(loadOf('24kg')).toBe(24);
-    expect(loadOf('11kg x2')).toBe(11);
+    expect(loadOf('17kg x2')).toBe(17);
     expect(loadOf('')).toBeNull();
     expect(repsOf('8, 8, 6')).toEqual({ best: 8, total: 22 });
     expect(repsOf('12')).toEqual({ best: 12, total: 12 });

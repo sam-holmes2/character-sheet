@@ -8,7 +8,7 @@
 import { questStreak } from './questSchedule';
 import { addDays, occursOn } from './recurrence';
 import type { Quest } from './types';
-import { BJJ_RE, nextWorkoutDay, type WorkoutDay, type WorkoutSession } from './workout';
+import { isSport, nextWorkoutDay, type WorkoutDay, type WorkoutSession } from './workout';
 
 export type HabitHeatmapRange = '30d' | '90d' | '180d' | 'all';
 export type HabitHeatmapMode = 'timeline' | 'calendar';
@@ -90,7 +90,7 @@ export function clampIntensity(value: number | null | undefined): number | null 
 
 /** Whether a regular quest represents the combined Push / Pull strength quest. */
 export function isCombinedStrengthQuest(quest: Pick<Quest, 'id' | 'kind' | 'title'>): boolean {
-  if (quest.kind !== 'regular' || BJJ_RE.test(quest.title)) return false;
+  if (quest.kind !== 'regular' || isSport(quest.title)) return false;
   if (quest.id === 'push') return true;
   return /\bpush\b/i.test(quest.title) && /\bpull\b/i.test(quest.title);
 }
@@ -121,7 +121,7 @@ export function habitGroupOf(quest: Pick<Quest, 'id' | 'title' | 'labels'>): Hab
   if (labels.some((l) => l === 'home' || l === 'money' || l === 'admin' || l === 'health')) return 'Home & Admin';
 
   const text = `${quest.id} ${quest.title}`;
-  if (/\b(bjj|jiu[- ]?jitsu|strength|push|pull|lift|workout|mobility|flexibility|stretch|cardio|run|swim|gym|exercise|walk)\b/i.test(text)) {
+  if (isSport(text) || /\b(strength|push|pull|lift|workout|mobility|flexibility|stretch|cardio|run|swim|gym|exercise|walk)\b/i.test(text)) {
     return 'Move';
   }
   if (/\b(yoga|nap|wind[- ]?down|meditat\w*|breath\w*|rest|sleep|journal\w*|reflect\w*)\b/i.test(text)) {

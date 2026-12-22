@@ -1,0 +1,76 @@
+.cs-tier-picker {
+  display: grid;
+  grid-template-columns: clamp(240px, 32%, 280px) minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+}
+.cs-tier-picker .cs-detail-art { width: 100%; object-fit: contain; }
+/* CS-185: the portrait is a button that opens the full-size painting. */
+.cs-tier-portrait { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.cs-tier-portrait:focus-visible { outline: 2px solid var(--cs-brass); outline-offset: 2px; }
+/* Skill and Enemy pop-outs widen so the five rank paintings read large beside the portrait. */
+.cs-modal.cs-modal-wide:has(.cs-tier-picker) { width: min(1080px, 100%); }
+.cs-tier-popout-panel.cs-tier-enlarged { width: min(100%, 44rem); }
+.is-phone .cs-tier-popout .cs-tier-enlarged { padding-inline: 0; border-inline: 0; align-content: center; }
+.is-phone .cs-tier-enlarged .cs-tier-header { padding-inline: 1rem; }
+.cs-tier-enlarged img { display: block; width: 100%; max-height: calc(96dvh - 5rem); aspect-ratio: 1; object-fit: contain; background: radial-gradient(ellipse at bottom, #573c24, #120c08); }
+.cs-tier-caption, .cs-tier-header, .cs-tier-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+.cs-tier-caption, .cs-tier-header { justify-content: space-between; }
+.cs-tier-caption strong, .cs-tier-header strong { color: var(--cs-brass); font-size: 1.1rem; }
+.cs-tier-header { overflow-wrap: anywhere; }
+.cs-tier-gallery { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: .25rem; margin-top: .6rem; }
+.cs-tier-choice {
+  color: inherit;
+  font: bold 1rem var(--cs-font-display);
+  cursor: pointer;
+  padding: 0 0 .2rem;
+  background: var(--cs-bg-deep);
+  border: 2px solid var(--cs-border);
+}
+.cs-tier-choice img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
+.cs-tier-choice:hover { border-color: var(--cs-brass); }
+.cs-tier-choice[aria-pressed=true] {
+  color: #211308;
+  background: #efc577;
+  border-color: #efc577;
+}
+.cs-tier-choice[aria-pressed=true] img { background: #49331e; }
+.cs-tier-range {
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  cursor: grab;
+  touch-action: pan-y;
+  appearance: none;
+  background: linear-gradient(var(--cs-brass),var(--cs-brass)) center / 100% 6px no-repeat;
+}
+.cs-tier-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  border: 3px solid #ffe2a1;
+  border-radius: 50%;
+  background: #b67725;
+  box-shadow: 0 2px 5px #000;
+}
+.cs-tier-range::-moz-range-thumb { width: 28px; height: 28px; background: var(--cs-brass); }
+.cs-tier-fine { margin-top: .6rem; justify-self: start; }
+.cs-tier-popout { z-index: 70; }
+.cs-tier-popout-panel {
+  display: grid;
+  gap: .75rem;
+  width: min(100%, 34rem);
+  max-height: 96dvh;
+  overflow: auto;
+}
+.cs-tier-popout-panel:focus { outline: none; }
+@media (max-width: 720px) {
+  .cs-tier-picker { grid-template-columns: minmax(0,1fr); gap: .5rem; }
+  .cs-tier-portrait { justify-self: center; width: min(100%, 44dvh); }
+}

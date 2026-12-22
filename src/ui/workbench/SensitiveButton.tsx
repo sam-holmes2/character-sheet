@@ -5,7 +5,7 @@ import { Tooltip } from '../components/Tooltip';
 export function SensitiveButton() {
   const [hidden, setHidden] = useSensitiveHidden();
   return (
-    <Tooltip content={hidden ? 'Sensitive things are blurred. Click to show them again.' : 'Blur anything awkward before showing CS to someone.'}>
+    <Tooltip content={hidden ? 'Sensitive things are blurred. Click to show them again.' : 'Blur anything awkward, Compass questions included, before showing CS to someone.'}>
       <button
         type="button"
         className={`cs-dock-btn cs-dock-sensitive ${hidden ? 'is-on' : ''}`}
@@ -17,7 +17,7 @@ export function SensitiveButton() {
           <circle cx="12" cy="12" r="3" />
           {hidden ? <path d="M4 20L20 4" /> : null}
         </svg>
-        <span>{hidden ? 'Private' : 'Showing all'}</span>
+        <span>{hidden ? 'Hiding sensitive' : 'Showing all'}</span>
       </button>
     </Tooltip>
   );

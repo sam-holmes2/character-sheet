@@ -567,3 +567,82 @@
   color: var(--cs-ink-muted);
   font-size: 0.9rem;
 }
+
+.cs-wo .cs-wo-set {
+  grid-template-columns: minmax(5rem, 1fr) minmax(4rem, 1fr) minmax(0, 3fr);
+  align-items: start;
+}
+.cs-wo-set label, .cs-wo-set .cs-wo-inline-reps {
+  align-items: stretch;
+  margin: 0;
+  min-width: 0;
+  gap: .2rem;
+}
+.cs-wo .cs-wo-set :is(input, textarea), .cs-wo-new input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: .48rem;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.cs-wo-plan-toggle {
+  color: var(--cs-quest-gold);
+  background: transparent;
+  border: 0;
+  padding: .55rem 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cs-wo-plan .cs-wo-edit-actions, .cs-wo-new {
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+  margin-top: .6rem;
+}
+.cs-wo-new input { flex: 1 1 9rem; }
+.cs-wo-plan .cs-wo-edit-actions button, .cs-wo-new button {
+  width: auto;
+  font-size: 1rem;
+  padding: .4rem .55rem;
+  min-height: 2.5rem;
+}
+.cs-wo-row.is-done:focus-within { opacity: 1; }
+@media (max-width: 620px) {
+  .cs-wo .cs-wo-set { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cs-wo-set label:last-child { grid-column: 1 / -1; }
+  .cs-wo .cs-wo-row { gap: .6rem; padding-inline: .4rem; }
+}
+
+/* CS-270: read-only Last time beside editable Today */
+.cs-wo-compare {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) minmax(0, 3fr);
+  gap: 0.8rem;
+  margin-top: 0.6rem;
+}
+.cs-wo-compare .cs-wo-fields { margin-top: 0.2rem; }
+.cs-wo-col-h {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cs-ink-muted);
+}
+.cs-wo-lastcol {
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 2px solid var(--cs-border);
+  color: var(--cs-ink-dim);
+}
+.cs-wo-lastcol dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.15rem 0.5rem;
+  margin: 0.25rem 0 0;
+  font-size: 1rem;
+}
+.cs-wo-lastcol dt { color: var(--cs-ink-muted); }
+.cs-wo-lastcol dd { margin: 0; color: var(--cs-ink); overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .cs-wo-compare { grid-template-columns: 1fr; gap: 0.4rem; }
+}

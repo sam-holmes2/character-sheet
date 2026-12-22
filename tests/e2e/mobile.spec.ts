@@ -17,7 +17,7 @@ test.describe('Mobile layout and touch', () => {
       page.locator('.csm-bar button[data-tab="quests"]'),
       page.locator('.csm-bar button[data-tab="checkin"]'),
       page.locator('.csm-bar button[data-tab="skills"]'),
-      page.locator('.csm-bar button[data-tab="more"]'),
+      page.locator('.csm-bar button[data-tab="enemies"]'),
       page.locator('.csm-fab'),
     ];
     await expectHealthyLayout(page, { primary: dockButtons });

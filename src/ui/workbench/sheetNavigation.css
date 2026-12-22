@@ -1,0 +1,199 @@
+.cs-app:not(.is-phone) { gap: .42rem; }
+.cs-app .cs-workbench-cols { gap: .5rem; }
+.cs-app .cs-sheet-nav {
+  margin: 0;
+  padding: 3px 6px;
+  grid-template-columns: .8fr repeat(5, 1fr) 1.5fr repeat(3, 1fr);
+  --tab-art: clamp(38px, 3.4vw, 60px);
+}
+.cs-sheet-nav .cs-nav-sheet {
+  background: none;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+  color: var(--cs-brass);
+  font: 600 .78rem var(--cs-font-display);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.cs-sheet-nav .cs-nav-sheet:hover { background: #ffda8412; }
+.cs-sheet-nav .cs-nav-sheet { border-right: 1px solid var(--cs-border); }
+.cs-nav-sheet img {
+  width: var(--tab-art);
+  height: var(--tab-art);
+  object-fit: contain;
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+}
+.cs-sheet-nav .cs-section-tab { flex-direction: column; gap: 2px; }
+.cs-app .cs-sheet-nav .cs-section-tab-count { display: none; }
+@media (min-width: 1400px) {
+  .cs-app .cs-sheet-nav .cs-section-tab-count { display: inline; }
+}
+@media (max-width: 1140px) {
+  .cs-app .cs-sheet-nav {
+    grid-template-columns: 1fr 1.25fr repeat(3, minmax(0, 1fr));
+    --tab-art: 34px;
+    row-gap: 0;
+  }
+  .cs-app .cs-sheet-nav :is(.cs-nav-sheet, .cs-section-tab) {
+    flex-direction: row;
+    gap: 5px;
+    min-height: 44px;
+    font-size: clamp(.68rem, 1.35vw, .78rem);
+  }
+  .cs-sheet-nav > :nth-child(n+6) { border-top: 1px solid var(--cs-border); }
+}
+@media (max-width: 735px) {
+  .cs-app .cs-sheet-nav {
+    grid-template-columns: 1fr 1.16fr repeat(3, minmax(0, 1fr));
+    --tab-art: 30px;
+  }
+  .cs-app .cs-sheet-nav :is(.cs-nav-sheet, .cs-section-tab) {
+    flex-direction: column;
+    gap: 1px;
+    padding: 3px 0;
+    font-size: .68rem;
+  }
+}
+#cs-section-quests .cs-main-quest-full { margin: 0 0 .38rem; padding: .32rem .5rem; border-width: 0 0 0 2px; }
+#cs-section-quests .cs-main-quest-title { overflow-wrap: anywhere; min-width: 0; }
+.csm-id .cs-phone-sheet {
+  display: flex; align-items: center; gap: 4px; max-width: 100%;
+  background: none; border: 0; color: inherit; font: inherit; padding: 0;
+}
+.cs-phone-sheet img { width: 32px; height: 36px; object-fit: contain; }
+.cs-phone-sheet span { overflow: hidden; text-overflow: ellipsis; }
+.is-phone .cs-main-quest-full { margin: 0; overflow-wrap: anywhere; }
+.cs-app .cs-panel[aria-label="Inbox"] { padding-block: .35rem; }
+.cs-app .cs-panel[aria-label="Inbox"] .cs-panel-title { margin-bottom: .15rem; }
+
+/* Identity and time share the left column. All six paintings use one band. */
+.cs-app .cs-hud-header.cs-skin-scene .cs-header-top {
+  --portrait: clamp(52px, 8vw, 90px);
+  grid-template-columns: clamp(142px, 24vw, 265px) minmax(0, var(--slots, 2fr)) minmax(0, 2fr);
+  grid-template-areas: 'clock slots rings' 'id slots rings';
+  grid-template-rows: auto 1fr;
+  gap: 4px 3px !important;
+}
+.cs-header-top:has(.cs-header-slots > :nth-child(3)) { --slots: 3fr; }
+.cs-header-top:has(.cs-header-slots > :nth-child(4)) { --slots: 4fr; }
+.cs-app .cs-hud-header.cs-skin-scene .cs-identity-block { align-self: start; }
+.cs-app .cs-hud-header.cs-skin-scene .cs-char-name {
+  font-size: clamp(1.12rem, 2.7vw, 1.65rem) !important;
+  overflow-wrap: anywhere;
+}
+.cs-app .cs-identity-block .cs-identity-sub { display: flex; align-items: baseline; gap: .3rem; }
+.cs-app .cs-identity-block .cs-identity-title-label { display: inline; font: inherit; color: var(--cs-brass); font-size: .8rem; }
+.cs-app .cs-identity-block .cs-featured-title-btn {
+  font-size: .8rem !important;
+  font-weight: 400;
+  font-style: normal;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.cs-app .cs-hud-header.cs-skin-scene .cs-header-right > .cs-big-clock-block {
+  align-items: flex-start;
+  margin: 0;
+  min-width: 0;
+}
+.cs-app .cs-hud-header.cs-skin-scene .cs-big-clock-block .cs-datetime-line {
+  padding: 2px 6px;
+  gap: .35em;
+  flex-wrap: wrap;
+}
+.cs-app .cs-skin-scene .cs-big-time { font-size: 1rem; }
+.cs-app .cs-skin-scene .cs-big-clock-block .cs-chip { overflow-wrap: anywhere; }
+.cs-app .cs-hud-header.cs-skin-scene .cs-header-top:not(:has(.cs-big-clock-block)) {
+  grid-template-areas: 'id slots rings';
+  grid-template-rows: auto;
+}
+.cs-app .cs-header-top:not(:has(.cs-big-clock-block)) .cs-identity-block { align-self: center; }
+.cs-app .cs-hud-header.cs-skin-scene .cs-header-slots,
+.cs-app .cs-hud-header.cs-skin-scene .cs-header-right > .cs-clock-row {
+  margin-top: 0;
+  --slot-size: var(--portrait);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  align-self: start;
+  align-items: start;
+  justify-items: center;
+}
+.cs-app .cs-header-top :is(.cs-tip-wrap, .cs-header-slot, .cs-ring-icon) {
+  min-width: 0;
+  max-width: 100%;
+}
+.cs-app .cs-hud-header.cs-skin-scene :is(.cs-ring-icon, .cs-header-slot) {
+  padding: 0;
+  gap: 3px;
+  align-items: center;
+}
+.cs-app .cs-hud-header.cs-skin-scene .cs-header-slot-art,
+.cs-app .cs-hud-header.cs-skin-scene .cs-header-right .cs-ring-icon .cs-ring-icon-disc {
+  width: var(--portrait) !important;
+  height: var(--portrait) !important;
+}
+.cs-app .cs-hud-header.cs-skin-scene :is(.cs-header-slot-name, .cs-ring-icon-caption) {
+  font-family: var(--cs-font-display);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: .03em;
+  text-align: center;
+  text-transform: uppercase;
+  font-size: clamp(.6rem, 1.2vw, .72rem) !important;
+  padding: 2px 4px !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100% !important;
+}
+@media (max-width: 735px) {
+  .cs-app .cs-hud-header.cs-skin-scene { padding: .35rem .45rem !important; }
+  .cs-app .cs-hud-header.cs-skin-scene .cs-big-clock-block .cs-datetime-line { padding-inline: 3px; gap: 3px; }
+  .cs-app .cs-skin-scene .cs-big-date,
+  .cs-app .cs-skin-scene .cs-big-time { font-size: .77rem; }
+  .cs-app .cs-hud-header.cs-skin-scene .cs-header-slot-name {
+    padding-inline: 2px !important;
+    letter-spacing: 0;
+  }
+}
+
+dialog.cs-avatar-picker {
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box;
+  width: min(520px, calc(100vw - 16px)); max-height: calc(100dvh - 16px);
+  overflow: auto; color: var(--cs-ink); overscroll-behavior: contain;
+}
+dialog.cs-avatar-picker::backdrop { background: rgb(10 6 3 / 45%); }
+dialog.cs-avatar-picker .cs-avatar-picker-head { display: flex; align-items: center; justify-content: space-between; }
+dialog.cs-avatar-picker .cs-avatar-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100px, 100%), 1fr));
+  max-height: min(420px, 60dvh); margin-bottom: 6px;
+}
+dialog.cs-avatar-picker .cs-avatar-option { min-width: 0; overflow-wrap: anywhere; }
+dialog.cs-avatar-picker .is-current { box-shadow: inset 0 0 0 1px var(--cs-quest-gold); }
+
+/* Keep the two Camp groups aligned even when a caption wraps or Check-in is due. */
+.cs-app .cs-hud-header.cs-skin-scene .cs-header-top :is(.cs-header-slots, .cs-header-right > .cs-clock-row) {
+  align-self: stretch;
+  align-content: start;
+  padding-block: 6px;
+}
+.cs-app .cs-hud-header.cs-skin-scene .cs-header-right .cs-clock-row .cs-ring-icon.is-checkin.is-due {
+  padding-block: 0;
+}
+.cs-app .cs-hud-header.cs-skin-scene .cs-clock-row .cs-ring-icon.is-checkin.is-due .cs-ring-icon-caption { margin-top: 0; }
+.cs-app .cs-xp-seg { background: var(--cs-xp-today); }
+
+/* Compact Camp dock lifts Undo above the toolbar. Keep feedback above both. */
+@media (max-width: 1399px), (max-height: 719px) {
+  .cs-app:not(.is-phone) .cs-notice-rail { bottom: calc(70px + 3rem); }
+}

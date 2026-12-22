@@ -1,0 +1,6 @@
+.cs-saved-chats { padding: 0.4rem 0.8rem; }
+.cs-saved-chats > section { max-height: 50vh; overflow-y: auto; margin-top: 0.5rem; }
+.cs-saved-chats .cs-btn { min-height: 44px; }
+.cs-saved-chat { display: block; width: 100%; margin-bottom: 0.4rem; text-align: left; overflow-wrap: anywhere; }
+.cs-saved-chat-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cs-saved-chats label { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.8rem 0 0.5rem; }

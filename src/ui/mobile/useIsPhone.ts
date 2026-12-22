@@ -8,6 +8,7 @@ export function useIsPhone(): boolean {
     const mq = window.matchMedia(PHONE_QUERY);
     const onChange = () => setNarrow(mq.matches);
     mq.addEventListener('change', onChange);
+    onChange(); // A resize can land between the first render and this subscription.
     return () => mq.removeEventListener('change', onChange);
   }, []);
   return isNativeApp() || narrow;

@@ -1,0 +1,16 @@
+/* CS-234: Sheet notes and Quest edit groups open above the detail drawer (after the CS-233 mastery pop-out). */
+.cs-detail-popout { z-index: 70; }
+.cs-detail-popout-open { align-self: flex-start; }
+.cs-detail-popout-panel {
+  display: grid;
+  gap: .75rem;
+  width: min(100%, 34rem);
+  max-height: 96dvh;
+  overflow: auto;
+}
+.cs-detail-popout-panel:focus { outline: none; }
+.cs-detail-popout-panel :is(input, select) { min-width: 0; max-width: 100%; }
+.cs-detail-popout-notes { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .cs-detail-popout-panel .cs-schedule-fields { grid-template-columns: 1fr !important; }
+}

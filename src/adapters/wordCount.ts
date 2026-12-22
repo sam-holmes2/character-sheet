@@ -110,16 +110,16 @@ export function mergeSheetWritingIntoDailyCounts(
     if (words > 0) sheetSamples.push({ date: reading.date, words });
   }
 
-  const csOnly = aggregateWordSamples({ samos: sheetSamples }, dateRange);
+  const csOnly = aggregateWordSamples({ journal: sheetSamples }, dateRange);
   return entries.map((entry, idx) => {
-    const extra = csOnly[idx]?.byHarness.samos ?? 0;
+    const extra = csOnly[idx]?.byHarness.journal ?? 0;
     if (extra === 0) return entry;
     return {
       date: entry.date,
       total: entry.total + extra,
       byHarness: {
         ...entry.byHarness,
-        samos: (entry.byHarness.samos ?? 0) + extra,
+        journal: (entry.byHarness.journal ?? 0) + extra,
       },
     };
   });

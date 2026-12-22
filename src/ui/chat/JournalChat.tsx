@@ -36,11 +36,13 @@ import { useSheetStore } from '../../state/useSheetStore';
 import { useEscapeClose } from '../components/useEscapeClose';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import { useCapabilities } from '../capabilities';
+import { aiChatWanted, SheetChat, wantAiChat } from './SheetChat';
+import { SavedChats, useSavedChats } from './SavedChats';
 
 /**
  * CS-52 / CS-70 unified Chat & private Journal.
- * Transcripts live only in component memory and in the local journal vault (written by
- * the loopback bridge). Never written into the sheet. Sheet updates are proposed as diff cards
+ * Transcripts live in the local journal vault (written by the loopback bridge) or, without that
+ * bridge, in this device's chat log (adapters/chatLog.ts). Never written into the sheet. Sheet updates are proposed as diff cards
  * (auto-applied when Auto-apply is on, or confirmed with Apply) with one-step Undo.
  */
 
@@ -201,6 +203,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
   const [geminiKey, setGeminiKey] = useState('');
   const [localLlm, setLocalLlm] = useState<LocalLlmConfig>({});
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [sheetChat, setSheetChat] = useState(false);
   const [accounts, setAccounts] = useState<{ id: JournalAccountId; state: string; ok: boolean }[] | null>(null);
   const [savedDefault, setSavedDefault] = useState<JournalMode>(loadDefaultMode);
   const [autoApply, setAutoApply] = useState<boolean>(loadAutoApply);
@@ -222,6 +225,8 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
   autoApplyRef.current = autoApply;
 
   const active = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
+  // The Mac's journal vault keeps its own transcripts; every other install keeps them on the device.
+  const saving = useSavedChats(sessions, !caps.journalChat);
 
   useEscapeClose(open, onClose);
 
@@ -289,6 +294,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
       if (cancelled) return;
       setBackend(resolveChatBackend(s, import.meta.env.DEV && caps.journalChat));
       setGeminiKey(s?.geminiKey ?? '');
+      setSheetChat(!caps.journalChat && (aiChatWanted() || s?.chatBackend === 'byo-gemini'));
       setLocalLlm({
         kind: s?.localLlmKind,
         baseUrl: s?.localLlmUrl,
@@ -401,8 +407,8 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
 
       // 2. Client-side backends (Offline Smart Triage or BYO Gemini for non-journal sheet commands).
       if (activeBackend === 'offline-triage' || activeBackend === 'byo-gemini') {
-        const lastSam = [...history].reverse().find((m) => m.role === 'sam');
-        if (!lastSam) {
+        const lastUser = [...history].reverse().find((m) => m.role === 'user');
+        if (!lastUser) {
           updateSession(targetSessionId, (s) => ({
             ...s,
             error:
@@ -416,7 +422,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
           activeBackend === 'byo-gemini'
             ? new ByoGeminiAdapter({ apiKey: activeGeminiKey })
             : new LocalDeterministicTriageAdapter(() => todayIso);
-        const proposal = await adapter.proposeSheetOperations(lastSam.text, sheet);
+        const proposal = await adapter.proposeSheetOperations(lastUser.text, sheet);
         const hasOps = proposal.operations.length > 0;
         const shouldAutoApply = hasOps && autoApplyRef.current;
         if (shouldAutoApply) {
@@ -557,14 +563,30 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
 
   // Fire opening turn when Chat opens on an empty AI-leads session once IndexedDB settings are loaded.
   useEffect(() => {
-    if (!open || !settingsLoaded) return;
+    if (!open || !settingsLoaded || sheetChat) return;
     if (active.lead !== 'ai' || active.messages.length > 0 || active.busy || active.error) return;
     if (autoOpenedIdsRef.current.has(active.id)) return;
     autoOpenedIdsRef.current.add(active.id);
     void send(active.id, active.messages, { lead: 'ai', mode: active.mode, sub: active.sub });
-  }, [open, settingsLoaded, active.id, active.lead, active.messages.length, active.busy, active.error]);
+  }, [open, settingsLoaded, sheetChat, active.id, active.lead, active.messages.length, active.busy, active.error]);
 
   if (!open) return null;
+  if (!caps.journalChat && !settingsLoaded) return null;
+  // CS-164: away from the Mac, an AI chat is the sheet itself talking, with the player's own key.
+  if (sheetChat && !card) {
+    return (
+      <SheetChat
+        seedText={seedText}
+        seedEntry={seedEntry}
+        onClose={onClose}
+        onUseCommands={() => {
+          wantAiChat(false);
+          setBackend('offline-triage');
+          setSheetChat(false);
+        }}
+      />
+    );
+  }
 
   const startNew = () => {
     const fresh = createSession();
@@ -621,7 +643,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     e.preventDefault();
     const text = active.input.trim();
     if (!text || active.busy) return;
-    const next = [...active.messages, { id: `s-${Date.now()}`, role: 'sam' as const, text }];
+    const next = [...active.messages, { id: `s-${Date.now()}`, role: 'user' as const, text }];
     updateSession(active.id, (s) => ({ ...s, messages: next, input: '' }));
     void send(active.id, next);
   };
@@ -692,7 +714,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
         : lastMsgWithOrigin?.backendLabel
           ? `Answered by ${lastMsgWithOrigin.backendLabel}`
           : backend === 'byo-gemini'
-            ? 'Gemini BYO: non-journal sheet commands only'
+            ? 'Gemini: your messages and a sheet summary go to Google'
             : backend === 'offline-triage'
               ? 'Offline Smart Triage: deterministic local sheet commands'
               : backend === 'local-llm'
@@ -745,6 +767,21 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
           </div>
         </header>
 
+        {caps.journalChat ? null : (
+          <>
+            <button
+              type="button"
+              className="cs-btn cs-btn-gold"
+              onClick={() => {
+                wantAiChat(true);
+                setSheetChat(true);
+              }}
+            >
+              Talk with your sheet
+            </button>
+            <SavedChats saving={saving} />
+          </>
+        )}
         <div className="cs-journal-tabs" role="tablist" aria-label="Ongoing chats">
           {sessions.map((s, idx) => {
             const isSelected = s.id === active.id;

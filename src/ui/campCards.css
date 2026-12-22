@@ -1,0 +1,177 @@
+.cs-app .cs-card-slot:not(.is-fullscreen) {
+  margin:0; padding:9px 13px; border:1px solid #ab8a6088; border-left:3px solid #c69af1;
+  border-radius:4px; background:linear-gradient(100deg,#302433,#211c1e 62%); box-shadow:0 2px 5px #0004;
+}
+.cs-card-slot :is(.cs-card-slot-title,.cs-card-slot-why,.cs-card-option,.cs-card-command) { overflow-wrap:anywhere }
+.cs-card-slot .cs-card-slot-answers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)) }
+.cs-card-slot .cs-card-own { grid-column:1/-1 }
+.cs-card-slot .cs-card-option-effect { max-width:none; font-size:.9rem }
+.cs-card-slot.is-fullscreen .cs-card-slot-main,.cs-card-slot.is-fullscreen .cs-card-slot-side { width:min(100%,1060px); margin-inline:auto }
+.cs-card-slot.is-fullscreen .cs-card-slot-why { max-width:78ch }
+@media(max-width:900px) {
+  .cs-app .cs-card-slot { flex-direction:column; gap:8px }
+  .cs-card-slot .cs-card-slot-side { flex-flow:row wrap; gap:6px; min-width:0; align-items:center }
+  .cs-card-slot .cs-card-corner,.cs-card-slot .cs-card-quiet-row { flex-flow:row wrap }
+  .cs-card-slot .cs-card-header { flex-wrap:wrap; gap:5px }
+  .cs-card-slot .cs-card-filters { flex-wrap:wrap }
+  .cs-card-slot .cs-card-own textarea { min-width:0 }
+}
+@media(max-width:600px) {
+  .cs-app.is-phone .cs-card-slot:not(.is-fullscreen) { margin-bottom:9px; padding:8px }
+  .cs-card-slot.is-fullscreen { padding:12px 10px calc(20px + env(safe-area-inset-bottom)) }
+  .cs-card-slot.is-fullscreen .cs-card-slot-title { font-size:1.2rem }
+}
+.cs-app .cs-card-slot.cs-compass-launcher {
+  background:none; border:1px solid transparent; border-image:var(--camp-frame); box-shadow:none; padding:12px 16px;
+}
+.cs-card-slot .cs-card-expand {
+  min-height:44px; padding:6px 14px; border:1px solid #c89750; border-radius:8px;
+  background:#412e1d; color:#ffe2a1; font:600 1rem var(--cs-font-body); cursor:pointer;
+}
+.cs-card-slot .cs-card-header { align-items:center }
+.cs-card-slot :focus-visible { outline:2px solid #ffdc94; outline-offset:3px }
+.cs-card-slot .cs-card-slot-why { white-space:normal }
+.cs-card-slot-why :is(p,ul) { margin:0; white-space:pre-wrap }
+.cs-card-slot-why > * + :is(p,ul) { margin-top:.55em }
+.cs-card-slot-why ul { padding-left:1.3em }
+.cs-card-slot-why li + li { margin-top:.22em }
+.cs-card-slot-why li::marker,.cs-card-slot-why strong,.cs-card-pick { color:#ffd48a }
+.cs-card-pick { font:700 .73rem/1.4 system-ui,sans-serif; letter-spacing:.055em; text-transform:uppercase }
+.cs-card-option-label { overflow-wrap:anywhere }
+html:has(.cs-card-reader[open]) { overflow:hidden }
+dialog.cs-backdrop.cs-card-reader {
+  width:100%; max-width:none; height:100dvh; max-height:none; padding:0; margin:0;
+  border:0; color:var(--cs-ink); background:transparent;
+}
+dialog.cs-backdrop.cs-card-reader.is-center { align-items:center }
+dialog.cs-card-reader::backdrop { background:#08080b98; backdrop-filter:blur(1.5px) }
+dialog.cs-card-reader:not([open]) { display:none }
+.cs-card-reader .cs-fullscreen-modal.cs-card-slot.is-fullscreen {
+  width:min(54rem,94vw); height:auto; max-height:88dvh; margin:0;
+  border:1px solid #b38d56; border-radius:12px; box-shadow:0 20px 70px #000a;
+  justify-content:flex-start; overscroll-behavior:contain; gap:16px;
+  padding:0 max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  background:linear-gradient(#211b18,#181412);
+}
+.cs-card-reader .cs-card-slot.is-fullscreen > div { width:min(100%,54rem) }
+.cs-card-reader .cs-card-slot.is-fullscreen:has(.cs-card-images) > div { width:min(100%,74rem) }
+.cs-card-reader .cs-card-slot.is-fullscreen .cs-card-slot-main { flex:0 0 auto }
+.cs-card-slot.is-fullscreen .cs-card-header {
+  position:sticky; top:0; z-index:2; background:#211b18;
+  padding:calc(10px + env(safe-area-inset-top)) 0 10px; border-bottom:1px solid #ad845669;
+}
+.cs-card-slot.is-fullscreen .cs-card-slot-main .cs-card-slot-title {
+  font-size:clamp(1.24rem,2vw,1.72rem); color:#ffdf9d; line-height:1.24; margin:18px 0 12px;
+}
+.cs-card-slot.is-fullscreen .cs-card-slot-main .cs-card-slot-why {
+  font-size:1.12rem; color:#efe3d2; line-height:1.45; max-width:72ch;
+}
+.cs-card-slot.is-fullscreen .cs-card-slot-answers .cs-card-option {
+  background:linear-gradient(125deg,#392f24,#261f1b); border:1px solid #977144; border-radius:5px; padding:12px;
+}
+.cs-card-slot.is-fullscreen .cs-card-option:is(:hover,:focus-visible) {
+  background:#483522; border-color:#f7c06c; box-shadow:inset 3px 0 #ffce79;
+}
+.cs-card-slot.is-fullscreen .cs-card-option-effect { color:#ecdbc2; font-size:1rem; line-height:1.38 }
+.cs-card-slot.is-fullscreen .cs-card-slot-side { flex-shrink:0; border-top-color:#bb955966 }
+.cs-card-slot.is-fullscreen .cs-card-slot-side .cs-card-discuss { background:#453754; border-color:#bd9fd7 }
+@media(max-width:600px) {
+ .cs-card-slot.is-fullscreen .cs-card-slot-main .cs-card-slot-why { font-size:1.04rem }
+}
+.cs-card-slot.is-fullscreen .cs-card-slot-main h2.cs-card-slot-title {
+  background:url('/assets/gear/quill-of-creativity.webp') left center / 54px auto no-repeat;
+  min-height:54px; padding-left:65px; display:flex; align-items:center;
+}
+.cs-card-slot.is-fullscreen .cs-card-slot-answers .cs-card-option.is-recommended {
+  border-color:#dcad66; box-shadow:inset 3px 0 #f3c26c; background:linear-gradient(115deg,#493620,#30251d);
+}
+.cs-card-slot.is-fullscreen .cs-card-option-label { color:#fff1d6; font-weight:700 }
+@media(min-width:710px) {
+  .cs-card-slot.is-fullscreen .cs-card-slot-answers:has(.cs-card-option:nth-of-type(3):last-of-type) {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}
+@media(max-width:600px) {
+  .cs-card-slot.is-fullscreen .cs-card-slot-main h2.cs-card-slot-title {
+    background-size:35px auto; padding-left:42px; min-height:36px; margin-block:10px;
+  }
+}
+@media(min-width:600px) {
+  .cs-card-slot.is-fullscreen .cs-card-slot-answers { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .cs-card-slot.is-fullscreen .cs-card-option:only-of-type { grid-column:1/-1 }
+}
+.cs-card-slot.is-fullscreen .cs-card-own .cs-btn { min-height:44px; align-self:stretch }
+.cs-card-slot.is-fullscreen .cs-card-filters button { min-height:34px }
+
+.cs-card-slot .cs-card-navigation { margin-block:10px; align-items:center; gap:8px; flex-wrap:wrap }
+.cs-card-slot .cs-card-navigation button { min-height:36px }
+
+.cs-card-reader .cs-card-slot.is-fullscreen:has(.cs-card-images) { width:min(76rem,94vw) }
+.cs-sheet-backdrop { height:100dvh; overflow:hidden; pointer-events:none }
+.cs-sheet-backdrop .cs-sheet-scenery { order:-3;
+  display:flex; align-items:center; gap:14px; min-height:130px; padding:12px 16px;
+  background:linear-gradient(90deg,#101118bc,transparent),var(--vista) center 14%/cover;
+}
+.cs-sheet-scenery img { width:86px; height:100px; object-fit:contain }
+.cs-sheet-backdrop .cs-sheet-nav { display:flex; gap:24px; padding:16px; overflow:hidden }
+.cs-sheet-backdrop .cs-panel p { display:flex; align-items:center; padding:10px; gap:12px; border-top:1px solid #86653966 }
+.cs-sheet-backdrop .cs-panel img { width:48px; height:48px; object-fit:contain }
+@media(max-width:600px) {
+  .cs-card-reader .cs-fullscreen-modal.cs-card-slot.is-fullscreen { max-height:91dvh; padding-inline:12px }
+}
+
+/* CS-48: the Sheet shows a Compass launcher only; the question opens over the Sheet. */
+.cs-app .cs-card-slot.cs-compass-launcher { padding-block:8px }
+.cs-compass-launcher .cs-card-header { margin:0; flex-wrap:wrap; align-items:center; gap:8px }
+.cs-compass-launcher .cs-compass-open { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding-inline:12px; font-weight:600 }
+.cs-compass-launcher .cs-compass-open img { width:26px; height:26px; object-fit:contain }
+.cs-compass-launcher .cs-card-filters { flex:1 1 auto }
+.cs-compass-launcher .cs-card-hide { min-height:36px }
+.cs-item-flag { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.cs-item-flag.is-open { display:grid }
+
+.cs-compass-refine, .cs-compass-labels {
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:6px 0;
+}
+.cs-compass-refine select, .cs-compass-refine button, .cs-card-related {
+  min-width:0; max-width:100%; min-height:38px; padding:5px 8px;
+  border:1px solid #ab8a6099; border-radius:5px; color:#fff1d6; background:#2d2421;
+  font:inherit; font-size:.9rem; cursor:pointer;
+}
+.cs-compass-labels { color:#dfc595; font-size:.9rem; overflow-wrap:anywhere }
+.cs-card-related { margin-left:auto }
+@media (max-width:600px) {
+  .cs-compass-refine select { flex:1 1 28%; min-height:44px; padding-inline:3px }
+  .cs-compass-refine button { min-height:44px }
+}
+
+/* Keep the question in view when many categories are active. Only the
+   category list pans, leaving Close and the question navigation in place. */
+@media (max-width: 800px), (max-height: 480px) {
+  .cs-card-slot.is-fullscreen .cs-card-header .cs-card-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 5px;
+    scroll-padding-inline: 5px;
+    scrollbar-width: thin;
+    scrollbar-color: #b38d56 transparent;
+  }
+  .cs-card-slot.is-fullscreen .cs-card-header .cs-card-filters button {
+    flex: none;
+    min-height: 40px;
+    padding-inline: 8px;
+  }
+}
+
+
+@media (max-width: 360px) {
+  .cs-compass-refine { gap: 3px }
+  .cs-compass-refine select { flex-basis: 31%; padding-inline: 0 }
+  .cs-compass-refine select:first-child { flex-basis: 25% }
+}
+
+/* Leave the sticky category bar and focus outline clear on reverse Tab. */
+.cs-card-reader .cs-card-slot.is-fullscreen {
+  scroll-padding-block-start: calc(5rem + env(safe-area-inset-top));
+}

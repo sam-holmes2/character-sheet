@@ -10,7 +10,7 @@ const config: VerifyConfig = {
     buildStamp: '.vite/verify-steve',
     servedDir: 'dist',
     entry: 'index.html',
-    watchPaths: ['src', 'public', 'index.html', 'package.json'],
+    watchPaths: ['src', 'public', 'index.html', 'package.json', 'vite.config.ts', 'scripts/core-build.ts', 'verify.config.ts'],
     doctorTitle: 'Character Sheet',
     devUrl: 'http://127.0.0.1:5173',
   },

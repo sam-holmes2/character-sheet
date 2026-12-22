@@ -3,7 +3,7 @@ import { ACTIVITY_END_HOLD_MINS, WORKOUT_HOLD_MINS } from '../../domain/modeInfe
 import { makeId } from '../../domain/actions';
 import type { SheetOperation } from '../../domain/types';
 import {
-  BJJ_RE,
+  isSport,
   workoutDayName,
   SECTION_META,
   STRENGTH_RE,
@@ -11,7 +11,6 @@ import {
   buildWorkoutPlan,
   lastLogged,
   openSession,
-  ROUTINE_IDS,
   currentRoutines,
   newExerciseKey,
   routineFor,
@@ -79,6 +78,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [adding, setAdding] = useState<RoutineId | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<WorkoutRoutines | null>(null);
   const [finishing, setFinishing] = useState(false);
@@ -90,9 +90,15 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
   useEffect(() => {
     if (!open) return;
     setDraft(null);
+    setAdding(null);
+    setExpanded(null);
     setEditing(false);
     setFinishing(false);
-    const existing = openSession(sheet.workoutLog, todayIso);
+    // A session holding only a Brain dump (no exercises yet) still resumes, so the note is never orphaned (CS-273).
+    const existing =
+      openSession(sheet.workoutLog, todayIso) ??
+      [...(sheet.workoutLog ?? [])].reverse().find((s) => s.date === todayIso && !s.finishedAt && s.note?.trim()) ??
+      null;
     if (existing) {
       const synced = syncSessionToPlan(existing, sheet.quests, sheet.workoutPlan, sheet.workoutLog);
       setSession(synced);
@@ -155,6 +161,8 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
 
   const persist = useCallback(
     (next: WorkoutSession, extra: SheetOperation[] = []) => {
+      const update = extra.find((op) => op.type === 'setWorkoutPlan');
+      const workoutPlan = update ? { ...sheet.workoutPlan, ...update.patch } : sheet.workoutPlan;
       setSession(next);
       applyOperations([{ type: 'saveWorkout', session: next }, ...extra]);
       // Dev server only (loopback): mirror for the pt-review skill. Fails silently elsewhere.
@@ -165,7 +173,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
           return fetch('/__workout-log', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ workoutLog: upsertSession(sheet.workoutLog, next), workoutPlan: sheet.workoutPlan ?? null }),
+            body: JSON.stringify({ workoutLog: upsertSession(sheet.workoutLog, next), workoutPlan: workoutPlan ?? null }),
           });
         }).catch(() => {});
       }
@@ -219,7 +227,10 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
   const patchEntry = (key: string, patch: Partial<WorkoutEntry>, save: boolean) => {
     const next = { ...session, entries: entries.map((e) => (e.key === key ? { ...e, ...patch } : e)) };
     if (save) persist(next);
-    else setSession(next);
+    else {
+      setSession(next);
+      applyOperations([{ type: 'saveWorkout', session: next }]);
+    }
   };
 
   const toggle = (entry: WorkoutEntry) => {
@@ -234,10 +245,20 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
 
   const switchDay = (day: WorkoutDay) => {
     if (day === session.day) return;
+    const loggedLift = entries.some((e) => e.section === 'main' && (e.done || e.reps || e.note || e.weightEdited));
+    if (loggedLift && !window.confirm('Switch workout? This replaces today’s lifting entries. Warm-up and cooldown stay.')) return;
     const fresh = startSession(sheet.quests, sheet.workoutPlan, sheet.workoutLog, day, todayIso, new Date(), session.id);
     // Keep warm-up and cooldown progress; only the lift changes.
     const keep = new Map(entries.filter((e) => e.section !== 'main').map((e) => [e.key, e]));
-    persist({ ...fresh, startedAt: session.startedAt, entries: fresh.entries.map((e) => keep.get(e.key) ?? e) });
+    // The Brain dump belongs to the session, not the day: carry it across (CS-273).
+    persist({ ...fresh, startedAt: session.startedAt, note: session.note, entries: fresh.entries.map((e) => keep.get(e.key) ?? e) });
+  };
+
+  /** Saves the Brain dump on every keystroke so a reload or crash keeps the latest draft (CS-273). */
+  const patchNote = (note: string) => {
+    const next = { ...session, note };
+    setSession(next);
+    applyOperations([{ type: 'saveWorkout', session: next }]);
   };
 
   const finish = () => setFinishing(true);
@@ -245,7 +266,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
   const completeFinish = () => {
     const finished = { ...session, finishedAt: new Date().toISOString() };
     const ops: SheetOperation[] = [];
-    const strength = sheet.quests.find((q) => q.kind === 'regular' && !BJJ_RE.test(q.title) && STRENGTH_RE.test(q.title));
+    const strength = sheet.quests.find((q) => q.kind === 'regular' && !isSport(q.title) && STRENGTH_RE.test(q.title));
     const mobility = sheet.quests.find((q) => q.kind === 'regular' && /mobility/i.test(q.title));
     if (strength && entries.some((e) => e.section === 'main' && e.done)) {
       ops.push({ type: 'setQuestOutcome', questId: strength.id, outcome: 'on_time', dateIso: todayIso });
@@ -263,25 +284,15 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
   // ---- Inline editing of the routines (names, default weight, cue, order) ----
   const routines = draft ?? currentRoutines(sheet.quests, sheet.workoutPlan);
   const commitRoutines = (next: WorkoutRoutines) => {
-    setDraft(next);
+    setDraft(null);
     const plan = { ...sheet.workoutPlan, routines: next };
     const synced = syncSessionToPlan(session, sheet.quests, plan, sheet.workoutLog);
-    // A changed default weight also updates today's weight if not yet ticked.
-    const byKey = new Map(ROUTINE_IDS.flatMap((id) => next[id]).map((x) => [x.key, x]));
-    const entriesNext = synced.entries.map((e) => {
-      const ex = byKey.get(e.key);
-      const before = ROUTINE_IDS.flatMap((id) => routines[id]).find((x) => x.key === e.key);
-      return ex && !e.done && before && before.weight !== ex.weight ? { ...e, weight: ex.weight } : e;
-    });
-    const nextSession = { ...synced, entries: entriesNext };
-    setSession(nextSession);
-    applyOperations([
-      { type: 'setWorkoutPlan', patch: { routines: next } },
-      { type: 'saveWorkout', session: nextSession },
-    ]);
+    persist(synced, [{ type: 'setWorkoutPlan', patch: { routines: next } }]);
   };
   const patchDraft = (id: RoutineId, key: string, patch: Partial<RoutineExercise>) => {
-    setDraft({ ...routines, [id]: routines[id].map((x) => (x.key === key ? { ...x, ...patch } : x)) });
+    const updated = { ...routines, [id]: routines[id].map((x) => (x.key === key ? { ...x, ...patch } : x)) };
+    setDraft(updated);
+    if (!editing) applyOperations([{ type: 'setWorkoutPlan', patch: { routines: updated } }]);
   };
   const moveEx = (id: RoutineId, key: string, dir: -1 | 1) => {
     const list = [...routines[id]];
@@ -294,8 +305,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
   const removeEx = (id: RoutineId, key: string) => {
     commitRoutines({ ...routines, [id]: routines[id].filter((x) => x.key !== key) });
   };
-  const addEx = (id: RoutineId) => {
-    const name = 'New exercise';
+  const addEx = (id: RoutineId, name = 'New exercise') => {
     const key = newExerciseKey(routines, id, `${name}-${Date.now().toString(36)}`);
     commitRoutines({ ...routines, [id]: [...routines[id], { key, name }] });
   };
@@ -361,15 +371,15 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
         {review && <p className="cs-wo-review">PT: {review}</p>}
         {entries.length === 0 && !editing && (
           <p className="cs-wo-empty">
-            No exercises yet. Tap <strong>Edit</strong> to add them.
+            Use Add exercise below to start your routine.
           </p>
         )}
         {SECTIONS.map((section) => {
           const rows = entries.filter((e) => e.section === section);
           const meta = SECTION_META[section];
           const label = section === 'main' ? `${workoutDayName(sheet.workoutPlan, session.day)} ${meta.label.toLowerCase()}` : meta.label;
+          const id = routineFor(section, session.day);
           if (editing) {
-            const id = routineFor(section, session.day);
             const list = routines[id];
             return (
               <section key={section} className={`cs-wo-section is-${section}`}>
@@ -385,10 +395,10 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
                     />
                     <input
                       className="cs-wo-edit-weight"
-                      value={x.weight ?? ''}
+                      value={x.nextWeight ?? x.weight ?? ''}
                       placeholder="Weight"
                       aria-label={`Default weight for ${x.name}`}
-                      onChange={(ev) => patchDraft(id, x.key, { weight: ev.target.value || undefined })}
+                      onChange={(ev) => patchDraft(id, x.key, { nextWeight: ev.target.value || undefined })}
                       onBlur={() => commitRoutines(routines)}
                     />
                     <input
@@ -412,7 +422,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
               </section>
             );
           }
-          if (rows.length === 0) return null;
+
           return (
             <section key={section} className={`cs-wo-section is-${section}`}>
               <h2 className="cs-wo-h">
@@ -424,6 +434,9 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
                 const last = lastLogged(sheet.workoutLog, e.key, session.id);
                 const isNext = e.key === nextKey;
                 const isOpen = expanded === e.key;
+                const index = routines[id].findIndex((x) => x.key === e.key);
+                const exercise = routines[id][index];
+                const goal = exercise && [exercise.nextWeight, exercise.nextReps && exercise.nextReps + ' reps', exercise.nextNote].filter(Boolean).join(' · ');
                 return (
                   <div
                     key={e.key}
@@ -444,70 +457,70 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
                     <div className="cs-wo-main">
                       <button type="button" className="cs-wo-name" onClick={() => setExpanded(isOpen ? null : e.key)}>
                         {e.name}
-                        {e.weight && <span className="cs-wo-weight">{e.weight}</span>}
+                        {!exercise && <span className="cs-wo-weight">Today only</span>}
                       </button>
                       {plan?.cue && <div className="cs-wo-cue">{plan.cue}</div>}
                       {plan?.target && <div className="cs-wo-target">Aim: {plan.target}</div>}
-                      {last && (last.weight || last.note) && (
-                        <div className="cs-wo-last">
-                          Last {last.date.slice(5)}: {[last.weight, last.reps && `${last.reps} reps`, last.note].filter(Boolean).join(' · ')}
-                        </div>
-                      )}
-                      {!isOpen && e.section === 'main' && (
-                        <label className="cs-wo-inline-reps">
-                          Reps
-                          <input
-                            inputMode="numeric"
-                            value={e.reps ?? ''}
-                            placeholder={last?.reps ?? '8, 8, 6'}
-                            aria-label={`Reps for ${e.name}`}
-                            onChange={(ev) => patchEntry(e.key, { reps: ev.target.value }, false)}
-                            onBlur={() => persist(session)}
-                          />
-                        </label>
-                      )}
-                      {!isOpen && e.note && <div className="cs-wo-note-preview">“{e.note}”</div>}
-                      {isOpen && (
-                        <div className="cs-wo-fields">
-                          <label>
-                            Weight
-                            <input
-                              value={e.weight ?? ''}
-                              placeholder="24kg"
-                              onChange={(ev) => patchEntry(e.key, { weight: ev.target.value }, false)}
-                              onBlur={() => persist(session)}
-                            />
-                          </label>
-                          <label>
-                            Reps (optional)
-                            <input
-                              value={e.reps ?? ''}
-                              placeholder="8, 8, 6"
-                              onChange={(ev) => patchEntry(e.key, { reps: ev.target.value }, false)}
-                              onBlur={() => persist(session)}
-                            />
-                          </label>
-                          <label className="is-wide">
-                            Note
-                            <textarea
-                              rows={2}
-                              value={e.note ?? ''}
-                              placeholder="How did it feel? Form, pain, what to change"
-                              onChange={(ev) => patchEntry(e.key, { note: ev.target.value }, false)}
-                              onBlur={() => persist(session)}
-                            />
-                          </label>
-                        </div>
-                      )}
+                      <div className="cs-wo-compare">
+                      <div className="cs-wo-lastcol" role="group" aria-label={`Last time for ${e.name}`}>
+                        <div className="cs-wo-col-h">Last time{last ? ` · ${last.date.slice(5)}` : ''}</div>
+                        {last && (last.weight || last.reps || last.note) ? (
+                          <dl>
+                            {last.weight && <><dt>Weight</dt><dd>{last.weight}</dd></>}
+                            {last.reps && <><dt>Reps</dt><dd>{last.reps}</dd></>}
+                            {last.note && <><dt>Notes</dt><dd>{last.note}</dd></>}
+                          </dl>
+                        ) : <p className="cs-wo-snippet-empty">No earlier result</p>}
+                      </div>
+                      <div className="cs-wo-todaycol">
+                      <div className="cs-wo-col-h">Today</div>
+                      <div className="cs-wo-fields cs-wo-set">
+                        <label>Weight<input aria-label={`Weight for ${e.name}`} value={e.weight ?? ''} placeholder="—"
+                          onChange={(ev) => patchEntry(e.key, { weight: ev.target.value, weightEdited: true }, false)} onBlur={() => persist(session)} /></label>
+                        <label className="cs-wo-inline-reps">Reps<input aria-label={`Reps for ${e.name}`} value={e.reps ?? ''} placeholder="—"
+                          onChange={(ev) => patchEntry(e.key, { reps: ev.target.value }, false)} onBlur={() => persist(session)} /></label>
+                        <label>Notes<textarea rows={1} aria-label={`Notes for ${e.name}`} value={e.note ?? ''} placeholder="How did it feel?"
+                          onChange={(ev) => patchEntry(e.key, { note: ev.target.value }, false)} onBlur={() => persist(session)} /></label>
+                      </div>
+                      </div>
+                      </div>
+                      {exercise && <>
+                        <button type="button" className="cs-wo-plan-toggle" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : e.key)}>
+                          {isOpen ? '▾' : '▸'} Next time & order{goal && !isOpen ? ' · ' + goal : ''}
+                        </button>
+                        {isOpen && <div className="cs-wo-plan">
+                          <div className="cs-wo-fields cs-wo-set">
+                            {([['nextWeight', 'Weight'], ['nextReps', 'Reps'], ['nextNote', 'Note']] as const).map(([field, title]) => (
+                              <label key={field}>Next {title.toLowerCase()}
+                                <input aria-label={`Next ${title.toLowerCase()} for ${e.name}`} value={exercise[field] ?? ''}
+                                  placeholder={field === 'nextWeight' ? e.weight || '—' : '—'}
+                                  onChange={(ev) => patchDraft(id, e.key, { [field]: ev.target.value || undefined })}
+                                  onBlur={() => commitRoutines(routines)} />
+                              </label>
+                            ))}
+                          </div>
+                          <div className="cs-wo-edit-actions">
+                            <button type="button" onClick={() => moveEx(id, e.key, -1)} disabled={index === 0}>↑ Up</button>
+                            <button type="button" onClick={() => moveEx(id, e.key, 1)} disabled={index === routines[id].length - 1}>↓ Down</button>
+                            <button type="button" onClick={() => { if (window.confirm(`Remove ${e.name} from the plan? Logged results stay in today’s workout.`)) removeEx(id, e.key); }}>Remove from plan</button>
+                          </div>
+                        </div>}
+                      </>}
                     </div>
-                    {!isOpen && (
-                      <button type="button" className="cs-wo-edit" onClick={() => setExpanded(e.key)} aria-label={`Log ${e.name}`}>
-                        ✎
-                      </button>
-                    )}
                   </div>
                 );
               })}
+              {adding === id ? (
+                <form className="cs-wo-new" onSubmit={(ev) => {
+                  ev.preventDefault();
+                  const name = String(new FormData(ev.currentTarget).get('exercise') ?? '').trim();
+                  if (name) { addEx(id, name); setAdding(null); }
+                }}>
+                  <input autoFocus required name="exercise" aria-label="Exercise name" placeholder="Exercise name" />
+                  <button type="submit">Add</button>
+                  <button type="button" onClick={() => setAdding(null)}>Cancel</button>
+                </form>
+              ) : <button type="button" className="cs-wo-add" onClick={() => setAdding(id)}>+ Add exercise</button>}
             </section>
           );
         })}
@@ -518,7 +531,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
             rows={3}
             value={session.note ?? ''}
             placeholder="Energy, sleep, anything the PT should know"
-            onChange={(ev) => setSession({ ...session, note: ev.target.value })}
+            onChange={(ev) => patchNote(ev.target.value)}
             onBlur={() => persist(session)}
           />
         </label>
@@ -563,7 +576,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
               value={session.note ?? ''}
               placeholder="Brain dump: energy, sleep, what felt strong, what hurt, anything for next time"
               aria-label="Brain dump"
-              onChange={(ev) => setSession({ ...session, note: ev.target.value })}
+              onChange={(ev) => patchNote(ev.target.value)}
             />
             <div className="cs-wo-finish-actions">
               <button type="button" className="cs-wo-finish" onClick={completeFinish}>

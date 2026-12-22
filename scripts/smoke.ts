@@ -7,28 +7,40 @@
  *   node scripts/smoke.ts --card     # also raise a CS flag card listing what failed
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
+import { browserPath } from './browser-path.ts';
 import { FakeDriveHttp } from '../src/dev/fakeDriveHttp.ts';
 import { findSamosDir } from './samosDir.ts';
 
-const BASE = process.env.CS_URL ?? 'http://127.0.0.1:5173';
+const executablePath = browserPath(process.env.CS_CHROMIUM, chromium.executablePath());
+const ROOT = join(import.meta.dirname, '..');
+/** Starts this checkout's own Vite on a free port; `stop` also runs if the check dies part way. */
+async function startVite(env: Record<string, string>): Promise<{ url: string; stop(): void }> {
+  const port = 5190 + Math.floor(Math.random() * 400);
+  const vite = spawn(join(ROOT, 'node_modules', '.bin', 'vite'), ['--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
+    cwd: ROOT, env: { ...process.env, CS_PLUGIN: existsSync(join(ROOT, 'personal/samos-plugin/plugin.ts')) ? 'personal/samos-plugin/plugin.ts' : '', ...env }, stdio: 'ignore',
+  });
+  const stop = () => vite.kill();
+  process.on('exit', stop);
+  const url = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 240 && !(await fetch(url).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
+  return { url, stop };
+}
+
+/**
+ * CS-199 (20 Dec 2026): 5173 serves a private sheet, so the check used to pass on personal data
+ * and fail on a clean core. Without CS_URL it runs its own server on the fictional Steve sheet, as releases do.
+ */
+const OWN_SERVER = process.env.CS_URL ? null : await startVite({ VITE_DEFAULT_SHEET: 'steve' });
+const BASE = process.env.CS_URL ?? OWN_SERVER!.url;
+/** WelcomeTour's WELCOME_SEEN_KEY: a clean browser otherwise opens the tour, whose scrim blocks every click. */
+const skipWelcome = () => localStorage.setItem('cs-welcome-seen-v1', '1');
 const SAMOS = findSamosDir() ?? join(homedir(), 'SamOS');
 const CARDS = join(SAMOS, '.scripts/cards.py');
 const failures: string[] = [];
-
-function browserPath(): string | undefined {
-  if (process.env.CS_CHROMIUM) return process.env.CS_CHROMIUM;
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  if (!existsSync(cache)) return undefined;
-  for (const dir of readdirSync(cache).filter((d) => d.startsWith('chromium_headless_shell-')).sort().reverse()) {
-    const p = join(cache, dir, 'chrome-headless-shell-mac-arm64', 'chrome-headless-shell');
-    if (existsSync(p)) return p;
-  }
-  return undefined;
-}
 
 async function step(name: string, fn: () => Promise<void>) {
   try {
@@ -53,8 +65,10 @@ function cards(args: string[], input?: string, vault?: string): unknown {
   return JSON.parse(execFileSync('python3', [CARDS, ...args], { cwd: SAMOS, input, encoding: 'utf8', env }) || 'null');
 }
 
-const browser = await chromium.launch({ executablePath: browserPath(), headless: true });
-const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+const browser = await chromium.launch({ executablePath, headless: true });
+const mainContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+await mainContext.addInitScript(skipWelcome);
+const page = await mainContext.newPage();
 // Mid-morning, so the evening wind-down pop-up never covers the page under test.
 const MORNING = new Date();
 MORNING.setHours(10, 0, 0, 0);
@@ -85,6 +99,8 @@ await step('floating pill shows live Claude usage left per account, not the head
     if (!label) throw new Error(`usage pill is missing ${e.label}`);
     if ((label.match(/\d+% left/g) ?? []).length < 2) throw new Error(`expected 5h and week headroom left, got: ${label}`);
   }
+  if (await strip.locator('.is-claude-work .cs-ai-usage-batt').count() !== 2) throw new Error('Missing Work windows');
+  if (await strip.locator('[data-testid=credit-battery] .cs-ai-usage-batt').count() !== 1) throw new Error('Missing Codex credit battery');
   const resets = await strip.locator('.cs-ai-usage-reset').allInnerTexts();
   if (resets.length < entries.length * 2 || resets.some((r) => !/^\d+(d|h|m)/.test(r))) throw new Error(`expected a reset countdown per battery, got: ${resets.join(', ')}`);
   const area = async (id: string) => {
@@ -101,7 +117,7 @@ await step('floating pill shows live Claude usage left per account, not the head
   const box = await strip.boundingBox();
   if (!box || box.height > 110) throw new Error(`usage pills are not compact: ${JSON.stringify(box)}`);
   const dock = await page.locator('.cs-dock-btn').last().boundingBox();
-  if (dock && box.x < dock.x + dock.width && box.y < dock.y + dock.height) throw new Error('usage pills cover the dock buttons');
+  if (!dock || box.y + box.height > dock.y) throw new Error('usage must sit above the dock buttons');
 });
 
 await step('every section tab responds', async () => {
@@ -114,6 +130,26 @@ await step('every section tab responds', async () => {
   }
 });
 
+await step('Inventory gallery previews gear and can change art without changing the item', async () => {
+  await page.click('.cs-section-tab[data-tab="inventory"]');
+  for (const kind of ['Weapon', 'Armor']) {
+    await page.getByRole('button', { name: '+ Add ' + kind, exact: true }).click();
+    const form = page.locator('.cs-inventory-view form.cs-object-editor');
+    const grid = form.locator('.cs-gear-grid');
+    const first = grid.locator('button').first();
+    await first.waitFor();
+    const name = await first.innerText();
+    await first.click();
+    await form.locator('.cs-gear-preview img').evaluate(img => (img as HTMLImageElement).decode());
+    await form.getByText('Choose icon', { exact: true }).click();
+    await grid.locator('button').last().click();
+    if (await form.locator('input[list]').inputValue() !== name) throw Error('Choosing art renamed the item');
+    await form.getByText('Cancel', { exact: true }).first().click();
+  }
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.cs-modal', { state: 'detached', timeout: 5_000 });
+});
+
 await step('Stats opens on the Time split', async () => {
   await page.click('.cs-section-tab[data-tab="stats"]');
   await page.waitForSelector('.cs-time', { timeout: 5_000 });
@@ -122,6 +158,12 @@ await step('Stats opens on the Time split', async () => {
 });
 
 await step('Stats > Regular quests shows grouped/flat read-only heatmap, short names, Push/Pull split, and hide/restore', async () => {
+  // Steve keeps one "Strength workout" row by design; only a quest naming both Push and Pull splits.
+  await page.evaluate(() =>
+    (window as unknown as { __csApplyOperations: (ops: unknown[]) => void }).__csApplyOperations([
+      { type: 'addQuest', quest: { id: 'q-smoke-pushpull', kind: 'regular', title: 'Push / Pull workout', priority: 1, xpReward: 0, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] } },
+    ]),
+  );
   await page.click('.cs-section-tab[data-tab="stats"]');
   await page.click('.cs-stats-subnav button:has-text("Regular quests")');
   await page.waitForSelector('.cs-habits-heatmap .cs-habits-row', { timeout: 5_000 });
@@ -164,25 +206,60 @@ await step('Stats > Regular quests shows grouped/flat read-only heatmap, short n
 async function isolatedCardsServer(): Promise<{ url: string; vault: string; stop(): void }> {
   const vault = mkdtempSync(join(tmpdir(), 'cs-smoke-cards-'));
   mkdirSync(join(vault, 'AISB', 'cards'), { recursive: true });
-  const port = 5190 + Math.floor(Math.random() * 400);
-  const root = join(import.meta.dirname, '..');
-  const vite = spawn(join(root, 'node_modules', '.bin', 'vite'), ['--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
-    cwd: root, env: { ...process.env, CS_CARDS_VAULT: vault }, stdio: 'ignore',
-  });
-  const url = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 60; i++) {
-    if (await fetch(url).then((r) => r.ok, () => false)) break;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return { url, vault, stop: () => { vite.kill(); rmSync(vault, { recursive: true, force: true }); } };
+  const vite = await startVite({ CS_CARDS_VAULT: vault, VITE_DEFAULT_SHEET: 'steve' });
+  return { url: vite.url, vault, stop: () => { vite.stop(); rmSync(vault, { recursive: true, force: true, maxRetries: 4 }); } };
 }
+
+await overlayStep('CS-266: answer a card in another tab without disturbing the editor', async () => {
+  const iso = await isolatedCardsServer();
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(skipWelcome);
+    const [{ id }] = cards(['add'], JSON.stringify({
+      key: 'companion-card', kind: 'triage', title: 'Keep this fictional draft?', context: 'Local test',
+      options: ['Keep', 'Drop'], impact: 1, uncertainty: 1, createdBy: 'cs-smoke', audience: 'personal',
+    }), iso.vault) as { id: string }[];
+    const editor = await context.newPage();
+    // Daytime clock before navigation, or a midnight run opens the Activity dialog over the editor.
+    await editor.clock.install({ time: MORNING });
+    await editor.goto(iso.url);
+    await editor.locator('.cs-quest-add-btn').first().click({ timeout: 12000 });
+    const draft = editor.getByLabel('New quest title');
+    await draft.fill('Unsubmitted draft');
+    const other = await context.newPage();
+    await other.clock.install({ time: MORNING });
+    // cs-smoke rows never appear in the live list. Only supply the fictional GET.
+    await other.route('**/__cards*', r => r.request().method() === 'GET'
+      ? r.fulfill({ json: { available: true, cards: [{ id, kind: 'triage', title: 'Keep this fictional draft?', options: [{ label: 'Keep' }], quick: true }] } })
+      : r.continue());
+    await other.goto(iso.url);
+    await other.getByRole('link', { name: 'Open Compass here' }).click({ timeout: 10000 });
+    await other.locator('.cs-card-slot.is-fullscreen .cs-card-own textarea').waitFor();
+    if (await other.locator('.cs-card-expand:not(.is-active), .cs-decision, .cs-open-question').count()) throw new Error('Companion requires expansion');
+    await other.locator('.cs-sheet-backdrop[inert]').waitFor();
+    await other.locator('.cs-card-own textarea').fill('Keep the lantern');
+    const [saved] = await Promise.all([
+      other.waitForResponse(r => r.url().includes('/__cards') && r.request().method() === 'POST'),
+      other.locator('.cs-card-own button[type="submit"]').click(),
+    ]);
+    const record = cards(['show', id], undefined, iso.vault) as { answer?: { note?: string } };
+    if (!saved.ok() || record.answer?.note !== 'Keep the lantern') throw new Error('Card answer missing');
+    if (await draft.inputValue() !== 'Unsubmitted draft') throw new Error('Lost the editor draft');
+    if (await other.locator('.cs-hud-header, .csm-header, .cs-card-discuss').count()) throw new Error('Second editor or Journal');
+    await editor.close();
+    if ((await other.evaluate(() => navigator.locks.query())).held?.some(l => l.name === 'cs-sheet')) throw new Error('Cards took the Sheet lock');
+  } finally {
+    await context.close();
+    iso.stop();
+  }
+});
 
 await overlayStep('a long own-words answer stays visible and reaches the store whole', async () => {
   const iso = await isolatedCardsServer();
   // Bare-string options on purpose: the 13 Dec bug was exactly this producer shape.
   const [{ id }] = cards(['add'], JSON.stringify({
     key: `cs-smoke-${Date.now()}`, kind: 'triage', title: 'Automated check, please ignore', context: 'smoke', options: ['Yes', 'No'],
-    impact: 1, uncertainty: 1, createdBy: 'cs-smoke',
+    impact: 1, uncertainty: 1, createdBy: 'cs-smoke', audience: 'personal',
   }), iso.vault) as { id: string }[];
   const answer = `${'A long honest answer with a café in it. '.repeat(300)}\n\nSecond thought, same answer.\nThe very end.`;
   try {
@@ -193,6 +270,7 @@ await overlayStep('a long own-words answer stays visible and reaches the store w
         : route.continue(),
     );
     await page.goto(iso.url, { waitUntil: 'domcontentloaded' });
+    await page.locator('.cs-compass-open').click({ timeout: 15_000 });
     const box = page.locator('.cs-card-own textarea');
     await box.waitFor({ timeout: 15_000 });
     const before = (await box.boundingBox())?.height ?? 0;
@@ -251,11 +329,11 @@ await overlayStep('card fullscreen expands, preserves actions, and exits cleanly
   const longContext = Array.from({ length: 18 }, (_, i) => `Paragraph ${i + 1}: Long context line to verify fullscreen removes the cramped scroll box.`).join('\n\n');
   const [{ id: id1 }] = cards(['add'], JSON.stringify({
     key: `cs-smoke-fs-1-${Date.now()}`, kind: 'question', category: 'Build', title: 'Fullscreen card one', context: longContext, options: ['Option A', 'Option B'],
-    impact: 2, uncertainty: 2, createdBy: 'cs-smoke',
+    impact: 2, uncertainty: 2, createdBy: 'cs-smoke', audience: 'personal',
   }), iso.vault) as { id: string }[];
   const [{ id: id2 }] = cards(['add'], JSON.stringify({
     key: `cs-smoke-fs-2-${Date.now()}`, kind: 'review', category: 'Inner', title: 'Fullscreen card two', context: 'Second card context', options: ['Keep', 'Drop'],
-    impact: 1, uncertainty: 1, createdBy: 'cs-smoke',
+    impact: 1, uncertainty: 1, createdBy: 'cs-smoke', audience: 'personal',
   }), iso.vault) as { id: string }[];
   const openCards = [
     { id: id1, kind: 'question', category: 'Build', title: 'Fullscreen card one', context: longContext, options: [{ label: 'Option A' }, { label: 'Option B' }], quick: true, sensitive: false },
@@ -287,8 +365,18 @@ await overlayStep('card fullscreen expands, preserves actions, and exits cleanly
     await page.goto(iso.url, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.cs-card-slot .cs-card-expand', { timeout: 15_000 });
 
-    // Expand on desktop (1440x900)
-    await page.click('.cs-card-expand');
+    // CS-48: the Compass launcher opens the complete question directly, then check the explicit control and draft.
+    await page.locator('.cs-compass-open').click();
+    const reader = page.locator('dialog.cs-card-reader:modal');
+    await reader.waitFor({ timeout: 5_000 });
+    const fillsScreen = await reader.evaluate((el) => el.clientWidth === innerWidth && el.clientHeight === innerHeight);
+    if (!fillsScreen) throw new Error('Card reader does not fill the viewport');
+    await reader.locator('textarea.cs-card-text').fill('Unsent draft');
+    await page.keyboard.press('Escape');
+    await page.locator('.cs-card-expand').click();
+    const draft = reader.locator('textarea.cs-card-text');
+    if (await draft.inputValue() !== 'Unsent draft') throw new Error('Card lost draft on close');
+    await draft.fill('');
     const fsSlot = page.locator('.cs-backdrop-fullscreen .cs-card-slot.is-fullscreen');
     await fsSlot.waitFor({ timeout: 5_000 });
     const whyMetrics = await fsSlot.locator('.cs-card-slot-why').evaluate((el) => ({
@@ -303,9 +391,8 @@ await overlayStep('card fullscreen expands, preserves actions, and exits cleanly
     // Category filter works inside fullscreen
     await fsSlot.locator('.cs-card-filters button:has-text("Inner")').click();
     await fsSlot.locator('.cs-card-slot-title:has-text("Fullscreen card two")').waitFor({ timeout: 5_000 });
-    // All lists every card (CS-79); Answer opens one back in the slot.
+    // All opens the complete first decision immediately.
     await fsSlot.locator('.cs-card-filters button:has-text("All")').click();
-    await fsSlot.locator('.cs-card-list-item:has-text("Fullscreen card one") .cs-card-list-open').click();
     await fsSlot.locator('.cs-card-slot-title:has-text("Fullscreen card one")').waitFor({ timeout: 5_000 });
 
     // Next cycles cards inside fullscreen
@@ -373,6 +460,7 @@ async function device(drive: FakeDriveHttp, phone?: { signIns: string[] }): Prom
   const ctx = await browser.newContext(
     phone ? { viewport: { width: 412, height: 839 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } },
   );
+  await ctx.addInitScript(skipWelcome);
   await ctx.route('https://accounts.google.com/gsi/client', (r) =>
     r.fulfill({
       contentType: 'text/javascript',
@@ -474,6 +562,7 @@ await step('Next moves past a card without taking it out of the queue, and Ops c
   try {
     await page.evaluate(() => sessionStorage.removeItem('cs-cards-passed'));
     await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.cs-compass-open').click({ timeout: 8_000 });
     if ((await page.locator('.cs-card-command code').innerText()) !== 'echo smoke') throw new Error('command block missing');
     const loadedImgs = await page.waitForFunction(() => {
       const imgs = [...document.querySelectorAll<HTMLImageElement>('.cs-card-image-tile img')];
@@ -491,7 +580,7 @@ await step('Next moves past a card without taking it out of the queue, and Ops c
   }
 });
 
-await overlayStep('CS-79: All lists every waiting card, sensitive cards show with no click in Showing all, one tap opens any', async () => {
+await overlayStep('CS-79: All shows one full decision and respects sensitive hiding', async () => {
   // The All count matches the real store (read only), so "no cards" can only mean none are open.
   const open = (cards(['top', '--n', '9999', '--json']) as unknown[]).length;
   await page.reload({ waitUntil: 'networkidle' });
@@ -504,11 +593,12 @@ await overlayStep('CS-79: All lists every waiting card, sensitive cards show wit
     { id: 'c_smokeall1', kind: 'question', category: 'Build', title: 'All one', context: 'First', options: [{ label: 'Yes' }], quick: true, sensitive: false },
     { id: 'c_smokeall3', kind: 'review', category: 'Build', title: 'All three', context: 'Third', options: [{ label: 'Keep' }], quick: true, sensitive: false },
   ];
-  await page.route('**/__cards*', (route) =>
-    route.request().method() === 'GET'
-      ? route.fulfill({ json: { available: true, cards: three, total: 3, counts: { Build: 2, Inner: 1 } } })
-      : route.fulfill({ json: { ok: true } }),
-  );
+  const allPosts: unknown[] = [];
+  await page.route('**/__cards*', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { available: true, cards: three, total: 3, counts: { Build: 2, Inner: 1 } } });
+    allPosts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true } });
+  });
   try {
     await page.evaluate(() => {
       localStorage.removeItem('cs-cards-collapsed');
@@ -517,28 +607,40 @@ await overlayStep('CS-79: All lists every waiting card, sensitive cards show wit
       sessionStorage.removeItem('cs-cards-passed');
     });
     await page.reload({ waitUntil: 'networkidle' });
-    // Default view stays one card at a time, and Showing all shows a sensitive card with no click.
+    // Default view stays one card at a time, and Showing all shows a sensitive card with no reveal tap.
+    await page.locator('.cs-compass-open').click({ timeout: 8_000 });
     await page.waitForSelector('.cs-card-slot-title:has-text("All two private")', { timeout: 8_000 });
     const defaultCards = await page.locator('.cs-card-slot-title, .cs-card-list-item').count();
     if (defaultCards !== 1) throw new Error(`default view shows ${defaultCards} cards, expected exactly 1`);
     if (await page.locator('.cs-card-reveal').count()) throw new Error('Showing all still asks to reveal a sensitive card');
     await page.click('.cs-card-filters button:has-text("All")');
-    const rows = page.locator('.cs-card-list .cs-card-list-item');
+    const rows = page.locator('.cs-card-slot.is-fullscreen .cs-card-slot-title');
     await rows.first().waitFor({ timeout: 5_000 });
-    if ((await rows.count()) !== 3) throw new Error(`All lists ${await rows.count()} of 3 cards`);
-    if (!(await page.locator('.cs-card-list').innerText()).includes('Private context')) throw new Error('sensitive card blurred in All');
-    if (await page.locator('.cs-card-reveal').count()) throw new Error('All still asks to reveal a sensitive card');
-    await page.locator('.cs-card-list-item:has-text("All three") .cs-card-list-open').click();
-    await page.waitForSelector('.cs-card-slot-title:has-text("All three")', { timeout: 5_000 });
-    // Sensitive on: the private card leaves the list but still counts.
-    await page.evaluate(() => localStorage.setItem('cs-sensitive-hidden', '1'));
+    if (await rows.count() !== 1 || !(await page.locator('.cs-card-slot-why').innerText()).includes('Private context')) throw new Error('All did not open the full first card');
+    for (const title of ['All one', 'All three']) {
+      await page.click('.cs-card-slot [aria-label="Next question"]');
+      if (await rows.count() !== 1 || !(await rows.innerText()).includes(title)) throw new Error('Wrong card after Next');
+      await page.locator('.cs-card-own textarea').waitFor();
+    }
+    // Sensitive on: the private card leaves the list but still counts, and Compass opens the next visible question.
+    await page.evaluate(() => { localStorage.setItem('cs-sensitive-hidden', '1'); sessionStorage.removeItem('cs-cards-passed'); });
     await page.reload({ waitUntil: 'networkidle' });
-    if (!(await page.locator('.cs-card-reveal').isDisabled({ timeout: 8_000 }))) throw new Error('Private mode left the sensitive card readable');
-    if (await page.locator('.cs-card-slot-title:has-text("All two private")').count()) throw new Error('Private mode shows the sensitive title');
+    await page.locator('.cs-compass-open').click({ timeout: 8_000 });
+    await page.waitForSelector('.cs-card-slot-title:has-text("All one")', { timeout: 8_000 });
+    const hiddenText = async () => /All two private|Private context/.test(await page.locator('dialog.cs-card-reader').innerText());
+    if (await page.locator('.cs-card-reveal').count() || await hiddenText()) throw new Error('Private mode left the sensitive card on screen');
+    await page.waitForSelector('.cs-card-list-hidden:has-text("1 hidden while Hiding sensitive")', { timeout: 5_000 });
+    // CS-326: four Next clicks cycle the visible questions without stalling on the hidden one or posting anything.
+    for (const title of ['All three', 'All one', 'All three', 'All one']) {
+      await page.click('.cs-card-quiet:has-text("Next")');
+      await page.waitForSelector(`.cs-card-slot-title:has-text("${title}")`, { timeout: 5_000 }).catch(() => { throw new Error(`Next stalled before ${title}`); });
+      if (await hiddenText()) throw new Error('Next reached the hidden card');
+    }
+    if (allPosts.length) throw new Error(`Next posted ${JSON.stringify(allPosts)}`);
     await page.click('.cs-card-filters button:has-text("All")');
     await rows.first().waitFor({ timeout: 5_000 });
-    if ((await rows.count()) !== 2) throw new Error('Sensitive on still lists the private card');
-    await page.waitForSelector('.cs-card-list-hidden:has-text("1 hidden while Sensitive is on")', { timeout: 5_000 });
+    if (await rows.count() !== 1 || !(await page.locator('[aria-label="Compass navigation"]').innerText()).includes('1 of 2') || (await rows.innerText()).includes('private')) throw new Error('Sensitive on still lists the private card');
+    await page.waitForSelector('.cs-card-list-hidden:has-text("1 hidden while Hiding sensitive")', { timeout: 5_000 });
   } finally {
     await page.unroute('**/__cards*');
     await page.evaluate(() => localStorage.setItem('cs-sensitive-hidden', '0'));
@@ -573,14 +675,23 @@ await overlayStep('CS-79: All counts snoozed cards and brings one back; default 
       sessionStorage.removeItem('cs-cards-passed');
     });
     await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.cs-compass-open').click({ timeout: 8_000 });
     await page.waitForSelector('.cs-card-slot-title:has-text("Open one")', { timeout: 8_000 });
     if (await page.locator('.cs-card-snoozed').count()) throw new Error('snoozed list shows outside All');
     if ((await page.locator('.cs-card-slot-title, .cs-card-list-item').count()) !== 1) throw new Error('default view shows more than one card');
     await page.click('.cs-card-filters button:has-text("All")');
-    await page.waitForSelector('.cs-card-snoozed summary:has-text("1 snoozed")', { timeout: 5_000 });
-    await page.click('.cs-card-snoozed summary');
-    await page.locator('.cs-card-snoozed-item:has-text("Snoozed one") .cs-card-snoozed-back').click();
-    await page.waitForSelector('.cs-card-list-item:not(.cs-card-snoozed-item):has-text("Snoozed one")', { timeout: 5_000 });
+    await page.waitForSelector('.cs-card-snoozed:has-text("1 snoozed")', { timeout: 5_000 });
+    // CS-236: the visible count opens one complete snoozed question, marked with its return date, and no native details.
+    await page.getByRole('button', { name: '1 snoozed', exact: true }).click();
+    const snoozedItem = page.locator('dialog.cs-card-reader .cs-card-snoozed-item');
+    await snoozedItem.waitFor({ timeout: 5_000 });
+    if (await page.locator('dialog.cs-card-reader .cs-card-slot-title').count() !== 1 || await snoozedItem.count() !== 1) throw new Error('Snoozed overlaps waiting cards');
+    if (!/Snoozed · back on its own/.test(await snoozedItem.locator('.cs-card-snoozed-mark').innerText())) throw new Error('snoozed question is not marked with its return date');
+    if (await page.locator('dialog.cs-card-reader details').count()) throw new Error('snoozed view still uses native details');
+    if (posts.length) throw new Error(`opening snoozed wrote ${JSON.stringify(posts)}`);
+    await snoozedItem.getByRole('button', { name: 'Bring back' }).click();
+    await page.click('.cs-card-slot [aria-label="Next question"]');
+    await page.waitForSelector('.cs-card-slot-title:has-text("Snoozed one")', { timeout: 5_000 });
     if (await page.locator('.cs-card-snoozed').count()) throw new Error('snoozed section stayed after the last one came back');
     if (posts.length !== 1 || posts[0].action !== 'restore' || posts[0].id !== 'c_smokesn2') throw new Error(`bring back sent ${JSON.stringify(posts)}`);
   } finally {
@@ -589,12 +700,241 @@ await overlayStep('CS-79: All counts snoozed cards and brings one back; default 
   }
 });
 
+/**
+ * CS-48: Compass opens one complete question straight from the launcher and from ?cards=1, short and long,
+ * at phone and desktop widths. Collapse is its own control; Hiding sensitive is the one privacy control
+ * (private counts as sensitive) across Compass, lists and drawers. "This is off" on a Skill, Quest and
+ * Enemy reaches the private bridge and a throwaway store. Fictional Steve only; every proof item must be seen.
+ */
+await overlayStep('Card privacy and flags', async () => {
+  const iso = await isolatedCardsServer();
+  const seen = new Set<string>();
+  const proved = (name: string) => { seen.add(name); console.log(`proof ${name}`); };
+  const long = Array.from({ length: 14 }, (_, i) => `Line ${i + 1}: a longer fictional brief about Steve's lantern route.`).join('\n');
+  const fictional = [
+    { id: 'c_cs48short', kind: 'question', category: 'Build', title: 'Short Steve question', context: 'Short brief', options: [{ label: 'Yes' }], quick: true, sensitive: false },
+    { id: 'c_cs48long', kind: 'question', category: 'Build', title: 'Long Steve question', context: long, options: [{ label: 'North' }, { label: 'South' }, { label: 'Stay' }], quick: false, sensitive: false },
+    // Marked private only: Compass must treat it as sensitive.
+    { id: 'c_cs48priv', kind: 'question', category: 'Inner', title: 'Steve lantern confession', context: 'Hidden brief', options: [{ label: 'Yes' }], quick: true, private: true },
+  ];
+  const context = await browser.newContext();
+  await context.addInitScript(skipWelcome);
+  let posts = 0;
+  const errors: string[] = [];
+  const open = async (width: number, height: number, url: string, routed = true) => {
+    const p = await context.newPage();
+    await p.setViewportSize({ width, height });
+    p.on('pageerror', (e) => errors.push(`${width}: ${e.message}`));
+    await p.clock.install({ time: MORNING });
+    if (routed) {
+      await p.route('**/__cards*', (r) => {
+        if (r.request().method() === 'GET') {
+          const topic = new URL(r.request().url()).searchParams.get('category');
+          return r.fulfill({ json: { available: true, cards: topic ? fictional.filter((f) => f.category === topic) : fictional, total: 3, counts: { Build: 2, Inner: 1 } } });
+        }
+        posts++;
+        return r.fulfill({ json: { ok: true } });
+      });
+    }
+    await p.goto(url, { waitUntil: 'domcontentloaded' });
+    await p.evaluate(() => {
+      for (const k of ['cs-cards-collapsed', 'cs-cards-category', 'cs-card-note-drafts']) localStorage.removeItem(k);
+      localStorage.setItem('cs-sensitive-hidden', '0');
+      sessionStorage.removeItem('cs-cards-passed');
+    });
+    await p.reload({ waitUntil: 'domcontentloaded' });
+    return p;
+  };
+  const setHidden = async (p: Page, on: boolean) => {
+    const dock = p.locator('.cs-dock-sensitive');
+    if (await dock.count()) {
+      if ((await dock.getAttribute('aria-pressed')) !== String(on)) await dock.click();
+    } else {
+      await p.evaluate((v) => { localStorage.setItem('cs-sensitive-hidden', v ? '1' : '0'); window.dispatchEvent(new Event('cs-sensitive-change')); }, on);
+    }
+  };
+  const reader = (p: Page) => p.locator('dialog.cs-card-reader:modal');
+  const oneQuestion = async (p: Page, title: string, where: string) => {
+    const titles = reader(p).locator('.cs-card-slot-title');
+    await titles.filter({ hasText: title }).waitFor({ timeout: 8_000 });
+    if (await titles.count() !== 1) throw new Error(`${where}: ${await titles.count()} questions open`);
+    if (!(await reader(p).locator('.cs-card-own textarea').isVisible())) throw new Error(`${where}: "${title}" opened without its answer box`);
+    if (await p.locator('.cs-decision, .cs-open-question').count()) throw new Error(`${where}: an intermediate preview is back`);
+  };
+  // A hidden question owns no action: no option, answer box, Not now or Discuss while Hiding sensitive.
+  const noHiddenActions = async (p: Page, where: string) => {
+    if (await p.getByText(/Steve lantern confession|Hidden brief/).count()) throw new Error(`${where}: hidden private text on screen`);
+    if (await reader(p).locator('.cs-card-reveal').count()) throw new Error(`${where}: hidden reveal placeholder is back`);
+    const actions = await reader(p).locator('.cs-card-option:enabled, textarea:enabled, .cs-card-hide[title*="days"]:enabled, .cs-card-discuss:enabled').count();
+    if (actions) throw new Error(`${where}: ${actions} actions with no visible question`);
+  };
+  const closeCompass = async (p: Page) => {
+    await reader(p).locator('.cs-card-expand.is-active').click();
+    await p.locator('dialog.cs-card-reader').waitFor({ state: 'detached', timeout: 5_000 });
+  };
+  const wholeBrief = async (p: Page, where: string) => {
+    const m = await reader(p).locator('.cs-card-slot-why').evaluate((el) => ({ c: el.clientHeight, s: el.scrollHeight }));
+    if (m.c < m.s) throw new Error(`${where}: long brief clipped ${m.c}/${m.s}`);
+    if (await reader(p).locator('.cs-card-option').count() !== 3) throw new Error(`${where}: long question lost options`);
+  };
+  try {
+    for (const [width, height, label] of [[390, 844, 'phone'], [1440, 900, 'desktop']] as const) {
+      // Entry 1: the Sheet's Compass launcher.
+      const p = await open(width, height, iso.url);
+      const launcher = p.locator('.cs-compass-launcher');
+      await launcher.waitFor({ timeout: 15_000 });
+      if (!(await launcher.innerText()).includes('Compass') || (await p.locator('.cs-compass-open').getAttribute('aria-label')) !== 'Open Compass, 3 waiting') throw new Error(`${label}: launcher is not named Compass with its count`);
+      if (await launcher.locator('.cs-card-slot-title, textarea').count()) throw new Error(`${label}: launcher previews the question`);
+      await p.locator('.cs-compass-open').click();
+      await oneQuestion(p, 'Short Steve question', `${label} launcher short`);
+      if ((await reader(p).getAttribute('aria-label')) !== 'Short Steve question') throw new Error(`${label}: reader not labelled by its question`);
+      if (!(await p.locator(width < 700 ? '.csm-bar' : '.cs-hud-header').count())) throw new Error(`${label}: Sheet not under Compass`);
+      await reader(p).locator('.cs-card-own textarea').fill('Draft kept through collapse');
+      await reader(p).locator('.cs-card-hide:has-text("Hide")').click();
+      const collapsed = p.locator('.cs-card-slot-collapsed');
+      await collapsed.waitFor({ timeout: 5_000 });
+      if (await p.locator('.cs-compass-launcher, dialog.cs-card-reader').count() || !(await collapsed.innerText()).includes('Compass · 3 waiting')) throw new Error(`${label}: collapse left Compass showing`);
+      // Collapse is independent of the app-wide privacy control, both ways.
+      await setHidden(p, true);
+      await setHidden(p, false);
+      if (!(await collapsed.isVisible()) || (await p.evaluate(() => localStorage.getItem('cs-cards-collapsed'))) !== '1') throw new Error(`${label}: privacy toggle changed collapse`);
+      await collapsed.click();
+      await reader(p).waitFor({ timeout: 5_000 });
+      if (await reader(p).locator('.cs-card-own textarea').inputValue() !== 'Draft kept through collapse') throw new Error(`${label}: reopening lost the answer`);
+      await reader(p).locator('.cs-card-own textarea').fill('');
+      proved(`${label} collapse hides Compass and reopening keeps the answer`);
+      await reader(p).locator('.cs-card-quiet:has-text("Next")').click();
+      await oneQuestion(p, 'Long Steve question', `${label} launcher long`);
+      await wholeBrief(p, `${label} launcher long`);
+      await reader(p).locator('.cs-card-quiet:has-text("Next")').click();
+      await oneQuestion(p, 'Steve lantern confession', `${label} launcher private`);
+      if (await p.locator('.cs-card-reveal').count()) throw new Error(`${label}: Showing all still needs a tap`);
+      await reader(p).locator('.cs-card-own textarea').fill('Private Steve draft');
+      proved(`${label} launcher opens short and long questions directly; Showing all shows private without a tap`);
+      // Hiding sensitive selects the next visible question first, so the private draft and actions never show.
+      if (width >= 700) {
+        await closeCompass(p);
+        await setHidden(p, true);
+        await p.locator('.cs-compass-open').click();
+      } else await setHidden(p, true);
+      await oneQuestion(p, 'Short Steve question', `${label} launcher hidden`);
+      if (await reader(p).locator('.cs-card-own textarea').inputValue() !== '') throw new Error(`${label}: private draft crossed to a visible question`);
+      if (await p.getByText(/Steve lantern confession|Hidden brief/).count()) throw new Error(`${label}: hidden private title still on screen`);
+      await reader(p).locator('.cs-card-list-hidden:has-text("1 hidden while Hiding sensitive")').waitFor({ timeout: 5_000 });
+      // A filtered queue holding only the hidden question shows an inert empty state with Close.
+      await reader(p).locator('.cs-card-filters button:has-text("Inner")').click();
+      await reader(p).locator('.cs-card-empty:has-text("No visible questions in Inner while Hiding sensitive")').waitFor({ timeout: 5_000 });
+      await noHiddenActions(p, `${label} hidden-only Inner`);
+      await reader(p).locator('.cs-card-filters button:has-text("All")').click();
+      await reader(p).locator('.cs-card-list-hidden:has-text("1 hidden while Hiding sensitive")').waitFor({ timeout: 5_000 });
+      await oneQuestion(p, 'Short Steve question', `${label} All restored`);
+      if (!(await reader(p).locator('[aria-label="Compass navigation"]').innerText()).includes('1 of 2') || await p.getByText('Steve lantern confession').count()) throw new Error(`${label}: All lists the private question`);
+      // Close Compass first: its modal would intercept the dock click.
+      await closeCompass(p);
+      await setHidden(p, false);
+      await p.locator('.cs-compass-open').click();
+      // All stays in list mode and starts at the first question.
+      await oneQuestion(p, 'Short Steve question', `${label} All showing`);
+      await reader(p).locator('[aria-label="Next question"]').click();
+      await oneQuestion(p, 'Long Steve question', `${label} All second`);
+      await reader(p).locator('[aria-label="Next question"]').click();
+      await oneQuestion(p, 'Steve lantern confession', `${label} launcher shown again`);
+      if (await reader(p).locator('.cs-card-own textarea').inputValue() !== 'Private Steve draft') throw new Error(`${label}: showing all lost the private draft`);
+      await p.close();
+      proved(`${label} Hiding sensitive conceals the private question in Compass and All`);
+
+      // Entry 2: the companion link, ?cards=1.
+      const c = await open(width, height, `${iso.url}/?cards=1`);
+      await oneQuestion(c, 'Short Steve question', `${label} ?cards=1 short`);
+      await c.locator('.cs-sheet-backdrop[inert]').waitFor({ timeout: 5_000 });
+      if (await c.locator('.cs-card-expand:not(.is-active)').count()) throw new Error(`${label}: companion needs an expand step`);
+      await reader(c).locator('[aria-label="Next question"]').click();
+      await oneQuestion(c, 'Long Steve question', `${label} ?cards=1 long`);
+      await wholeBrief(c, `${label} ?cards=1 long`);
+      await reader(c).locator('[aria-label="Next question"]').click();
+      await oneQuestion(c, 'Steve lantern confession', `${label} ?cards=1 private`);
+      await reader(c).locator('.cs-card-own textarea').fill('Private companion draft');
+      await setHidden(c, true);
+      await reader(c).locator('.cs-card-list-hidden:has-text("1 hidden while Hiding sensitive")').waitFor({ timeout: 5_000 });
+      await oneQuestion(c, 'Long Steve question', `${label} ?cards=1 hidden`);
+      if (await c.getByText(/Steve lantern confession|Hidden brief/).count()) throw new Error(`${label}: companion shows private text while hidden`);
+      if (await reader(c).locator('.cs-card-own textarea').inputValue() !== '') throw new Error(`${label}: companion private draft crossed to a visible question`);
+      await reader(c).locator('.cs-card-filters button:has-text("Inner")').click();
+      await reader(c).locator('.cs-card-empty:has-text("No visible questions in Inner while Hiding sensitive")').waitFor({ timeout: 5_000 });
+      await noHiddenActions(c, `${label} ?cards=1 hidden-only Inner`);
+      await c.close();
+      proved(`${label} ?cards=1 opens short and long questions directly and hides private`);
+    }
+    if (posts) throw new Error(`Compass browsing posted ${posts} answers`);
+
+    // Check-in stays separate: it never opens Compass.
+    const d = await open(1440, 900, iso.url);
+    await d.locator('.cs-compass-launcher').waitFor({ timeout: 15_000 });
+    await d.locator('button', { hasText: /check-in/i }).first().click();
+    await d.waitForSelector('.cs-juicy-title', { timeout: 5_000 });
+    if (await d.locator('dialog.cs-card-reader, .cs-card-slot.is-fullscreen').count()) throw new Error('Check-in opened Compass');
+    await d.keyboard.press('Escape');
+    await d.close();
+    proved('Check-in never opens Compass');
+
+    // "This is off" on a Skill, Quest and Enemy reaches the real private bridge and the throwaway store.
+    const flag = async (p: Page, item: 'skill' | 'quest' | 'enemy', opener: string) => {
+      await p.locator(opener).first().click({ timeout: 8_000 });
+      const drawer = p.locator('.cs-modal-wide');
+      await drawer.getByRole('button', { name: 'This is off' }).click({ timeout: 5_000 });
+      await drawer.getByLabel('What is off').fill(`Fictional ${item} note: Steve stopped this in spring`);
+      const [res] = await Promise.all([
+        p.waitForResponse((r) => r.url().includes('/__cards') && r.request().method() === 'POST'),
+        drawer.getByRole('button', { name: 'Send to Compass' }).click(),
+      ]);
+      const body = (await res.json()) as { ok?: boolean; id?: string };
+      await drawer.getByRole('status').filter({ hasText: 'Sent to Compass' }).waitFor({ timeout: 5_000 });
+      const stored = cards(['show', body.id ?? ''], undefined, iso.vault) as { kind?: string; sources?: string[]; createdBy?: string };
+      if (!body.ok || stored.kind !== 'flag' || stored.createdBy !== 'cs-item-flag' || !stored.sources?.[0]?.startsWith(`cs-sheet:${item}/`)) throw new Error(`${item} flag did not reach the isolated queue: ${JSON.stringify(stored)}`);
+      await p.keyboard.press('Escape');
+      await drawer.waitFor({ state: 'detached', timeout: 5_000 });
+      proved(`${item} This is off reached the isolated private queue as ${body.id}`);
+    };
+    const phone = await open(390, 844, iso.url, false);
+    await flag(phone, 'skill', '.csm-skill');
+    await flag(phone, 'enemy', '.csm-enemy');
+    await phone.close();
+    const desk = await open(1440, 900, iso.url, false);
+    await desk.locator('.cs-quest-title-btn').first().waitFor({ timeout: 15_000 });
+    const questTitle = (await desk.locator('.cs-quest-title-btn').first().innerText()).trim();
+    await flag(desk, 'quest', '.cs-quest-title-btn');
+
+    // Hiding sensitive conceals a sensitive Quest in its list row and in its drawer.
+    // Close the marked drawer before the dock click (its modal intercepts it), then reopen the same Quest.
+    await desk.locator('.cs-quest-title-btn', { hasText: questTitle }).first().click();
+    await desk.locator('.cs-modal-wide [data-testid=sensitive-toggle]').click();
+    await desk.keyboard.press('Escape');
+    await desk.locator('.cs-modal-wide').waitFor({ state: 'detached', timeout: 5_000 });
+    await setHidden(desk, true);
+    await desk.waitForFunction((t) => [...document.querySelectorAll('.cs-quest-title-btn')].some((b) => b.textContent?.includes(t) && b.closest('.cs-redacted')), questTitle, { timeout: 5_000 });
+    await desk.locator('.cs-quest-title-btn', { hasText: questTitle }).first().click();
+    await desk.locator('.cs-quest-editor.cs-redacted').waitFor({ timeout: 5_000 });
+    await desk.keyboard.press('Escape');
+    await desk.locator('.cs-modal-wide').waitFor({ state: 'detached', timeout: 5_000 });
+    await setHidden(desk, false);
+    await desk.close();
+    proved('Hiding sensitive conceals a sensitive Quest in lists and its drawer');
+
+    if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`);
+    const want = 13;
+    if (seen.size !== want) throw new Error(`missing browser proof: saw ${seen.size} of ${want}`);
+  } finally {
+    await context.close();
+    iso.stop();
+  }
+});
+
 await step('two browsers sync through Drive, and a second tab steps aside', async () => {
   const drive = new FakeDriveHttp(); // Google is faked: nothing here reaches the real Drive
   const sync = desktopSync;
   const rename = (p: Page, title: string) => applyOps(p, [{ type: 'updateMainQuest', patch: { title } }]);
   const shows = (p: Page, title: string) =>
-    p.waitForFunction((t) => document.querySelector('.cs-hud-header')?.textContent?.includes(t), title, { timeout: 10_000 });
+    p.waitForFunction((t) => document.querySelector('[data-testid="main-quest-bar"]')?.textContent?.includes(t), title, { timeout: 10_000 });
   const a = await device(drive);
   await rename(a, 'Smoke from A');
   await sync(a);
@@ -609,8 +949,11 @@ await step('two browsers sync through Drive, and a second tab steps aside', asyn
   await shows(a, 'Smoke from B');
   const second = await a.context().newPage();
   await second.goto(BASE, { waitUntil: 'networkidle' });
-  await second.waitForSelector('.cs-hud-header');
+  await second.waitForSelector('.cs-other-tab', { timeout: 5_000 });
+  await shows(a, 'Smoke from B');
+  await second.getByRole('button', { name: 'Move editing here' }).click();
   await a.waitForSelector('.cs-other-tab', { timeout: 5_000 });
+  await shows(second, 'Smoke from B');
   await a.context().close();
   await b.context().close();
 });
@@ -671,7 +1014,14 @@ await step('the phone app joins the shared sheet, ticks a quest and adds to the 
   await phone.waitForSelector('.csm-sync.is-synced', { timeout: 10_000 });
   if (await phone.$('.csm-connect')) throw new Error('still asking to sign in after joining');
 
-  for (const tab of ['quests', 'checkin', 'skills', 'more', 'quests']) {
+  const sheetIcon = await phone.locator('.csm-bar [data-tab="sheet"] img').getAttribute('src');
+  if (sheetIcon !== '/assets/painted/logo.webp') throw new Error(`Unexpected Sheet icon: ${sheetIcon}`);
+  if (await phone.locator('.csm-checkin-bar').count() !== 4) throw new Error('Expected four readings on Sheet');
+  await phone.click('.csm-checkin');
+  const readings = await phone.locator('.cs-reading-label').allTextContents();
+  if (readings.join(',') !== 'Clarity,Energy,Mindset,Connection') throw new Error(`Unexpected readings: ${readings}`);
+
+  for (const tab of ['quests', 'checkin', 'skills', 'enemies', 'quests']) {
     await phone.click(`.csm-bar [data-tab="${tab}"]`);
     const over = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (over > 0) throw new Error(`${tab} is ${over}px too wide`);
@@ -707,7 +1057,7 @@ await step('pick a workout, log reps, brain dump on finish, and see it in Stats 
   await page.click('.cs-floating-dock button:has-text("Move")');
   await page.waitForSelector('.cs-wo-pick-btn', { timeout: 5_000 });
   await page.waitForSelector('.cs-wo-snippet .cs-wo-snippet-count', { timeout: 5_000 }); // CS-90 progress snippet
-  await page.click('.cs-wo-pick-btn:has-text("Pull")');
+  await page.locator('.cs-wo-pick-btn').first().click(); // day names are per sheet (Steve: "Upper body"), so pick by position
   const reps = page.locator('.cs-wo-inline-reps input').first();
   await reps.waitFor({ timeout: 5_000 });
   await reps.fill('7');
@@ -1099,76 +1449,88 @@ await step('Skill cards keep the art clear, and Check-in names the four class ro
   await page.waitForSelector('.cs-juicy-title', { timeout: 5000 });
   const titles = await page.locator('.cs-juicy-title').allTextContents();
   if (titles.join(',') !== 'Lead,DPS,Tank,Support') throw new Error(`Check-in titles were ${titles.join(',')}`);
+  const icons = page.locator('.cs-juicy-slider.is-minimal img');
+  if (await icons.count() !== 8) throw new Error('Missing role or element art');
+  await icons.evaluateAll(async images => {
+    await Promise.all(images.map(image => (image as HTMLImageElement).decode()));
+    for (const image of images) image.dispatchEvent(new Event('error'));
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.cs-juicy-slider .cs-checkin-fallback').length === 8);
+  if (!(await page.locator('.cs-juicy-thumb .cs-checkin-fallback').first().isVisible())) {
+    throw new Error('Image failure hid the slider position');
+  }
   await page.keyboard.press('Escape');
 });
 
-await step('CS-5: Escape keeps a typed Check-in note and Quest edit across reload; a back-dated Check-in lands on its date', async () => {
-  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const pastDay = new Date(MORNING);
-  pastDay.setDate(pastDay.getDate() - 3);
-  const past = iso(pastDay);
-  const openCheckIn = async () => {
-    await page.locator('button', { hasText: /check-in/i }).first().click();
-    await page.waitForSelector('[aria-label="Check-in note"]', { timeout: 5000 });
-  };
-  const closeWithEscape = async (sel: string) => {
-    await page.keyboard.press('Escape');
-    await page.waitForSelector(sel, { state: 'detached', timeout: 5000 });
-  };
+await step('CS-5: Quest edits survive Pin, save on Escape, X and outside-click across reload, with one Undo', async () => {
+  const drawer = '.cs-modal-wide';
+  const nextStep = () => page.getByLabel('Next Step');
   const openQuest = async () => {
-    await page.locator('button', { hasText: 'Smoke CS-5 quest' }).first().click({ timeout: 5000 });
-    await page.getByLabel('Next Step').waitFor({ timeout: 5000 });
+    const quest = page.locator('.cs-quest-title-btn', { hasText: 'Smoke CS-5 quest' }).first();
+    if (!await quest.isVisible()) {
+      const more = page.locator('section[aria-label="Quests"] .cs-link-action:has-text("more")').first();
+      if (await more.isVisible()) await more.click();
+    }
+    await quest.click({ timeout: 5000 });
+    await nextStep().waitFor({ timeout: 5000 });
   };
+  const closed = () => page.waitForSelector(drawer, { state: 'detached', timeout: 5000 });
   // After a reload the sheet hydrates a moment later, so wait for the value rather than read it once.
-  const valueOf = async (sel: string, want: string) => {
-    await page.waitForFunction(([q, v]) => (document.querySelector(q) as HTMLInputElement | null)?.value === v, [sel, want] as const, { timeout: 5000 }).catch(() => {});
-    return page.inputValue(sel);
-  };
-  const reload = async () => {
-    await page.waitForTimeout(800);
-    await page.reload({ waitUntil: 'networkidle' });
-    await page.keyboard.press('Escape');
+  const expectNextStep = async (want: string, when: string) => {
+    await page.waitForFunction((v) => [...document.querySelectorAll('.cs-modal-wide input')].some((i) => (i as HTMLInputElement).value === v), want, { timeout: 5000 }).catch(() => {});
+    const got = await nextStep().inputValue();
+    if (got !== want) throw new Error(`Next Step ${when} was "${got}", expected "${want}"`);
   };
 
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.keyboard.press('Escape');
   await page.evaluate(() =>
     (window as unknown as { __csApplyOperations: (ops: unknown[]) => void }).__csApplyOperations([
-      { type: 'addQuest', quest: { id: 'q-smoke-cs5', kind: 'side', title: 'Smoke CS-5 quest', priority: 1, xpReward: 0 } },
+      { type: 'addQuest', quest: { id: 'q-smoke-cs5', kind: 'side', title: 'Smoke CS-5 quest', priority: 1, xpReward: 0, nextStep: 'Smoke CS-5 saved step' } },
     ]),
   );
-  await openCheckIn();
-  await page.fill('[aria-label="Check-in note"]', 'Smoke CS-5 note');
-  await closeWithEscape('.cs-modal-checkin');
-  await openQuest();
-  await page.getByLabel('Next Step').fill('Smoke CS-5 next step');
-  await closeWithEscape('.cs-modal-wide');
 
-  await reload();
-  await openCheckIn();
-  const note = await valueOf('[aria-label="Check-in note"]', 'Smoke CS-5 note');
-  if (note !== 'Smoke CS-5 note') throw new Error(`Check-in note after Escape + reload was "${note}"`);
-  await closeWithEscape('.cs-modal-checkin');
+  // Pin is an unrelated store update while the drawer is open: the typed value must survive it.
   await openQuest();
-  await page.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'Smoke CS-5 next step'), null, { timeout: 5000 }).catch(() => {});
-  const nextStep = await page.getByLabel('Next Step').inputValue();
-  if (nextStep !== 'Smoke CS-5 next step') throw new Error(`Quest edit after Escape + reload was "${nextStep}"`);
-  await closeWithEscape('.cs-modal-wide');
+  await nextStep().fill('Smoke CS-5 typed step');
+  await page.locator(`${drawer} button:has-text("Pin to sheet")`).click();
+  await page.locator(`${drawer} button:has-text("Pinned")`).waitFor({ timeout: 5000 });
+  await expectNextStep('Smoke CS-5 typed step', 'after Pin while open');
+  await page.keyboard.press('Escape');
+  await closed();
 
-  await openCheckIn();
-  await page.fill('[aria-label="Check-in date"]', past);
-  await page.locator('.cs-juicy-range-a11y').first().focus();
-  await page.keyboard.press('ArrowLeft');
-  await page.fill('[aria-label="Check-in note"]', 'Smoke CS-5 past day');
-  await closeWithEscape('.cs-modal-checkin');
-  await reload();
-  await openCheckIn();
-  const todayNote = await valueOf('[aria-label="Check-in note"]', 'Smoke CS-5 note');
-  if (todayNote !== 'Smoke CS-5 note') throw new Error(`back-dating changed today's note to "${todayNote}"`);
-  await page.fill('[aria-label="Check-in date"]', past);
-  const pastNote = await valueOf('[aria-label="Check-in note"]', 'Smoke CS-5 past day');
-  if (pastNote !== 'Smoke CS-5 past day') throw new Error(`${past} note was "${pastNote}", expected the back-dated one`);
-  await closeWithEscape('.cs-modal-checkin');
+  await page.waitForTimeout(800);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.keyboard.press('Escape');
+  await openQuest();
+  await expectNextStep('Smoke CS-5 typed step', 'after Pin, Escape and reload');
+  if (!await page.locator(`${drawer} button:has-text("Pinned")`).isVisible()) throw new Error('Pin did not survive Escape and reload');
+
+  await nextStep().fill('Smoke CS-5 via X');
+  await page.locator(`${drawer} button:has-text("Close")`).click();
+  await closed();
+  await openQuest();
+  await expectNextStep('Smoke CS-5 via X', 'after closing with X');
+
+  await nextStep().fill('Smoke CS-5 via outside');
+  await page.locator('.cs-backdrop.is-center').click({ position: { x: 8, y: 8 } });
+  await closed();
+  await openQuest();
+  await expectNextStep('Smoke CS-5 via outside', 'after an outside click');
+
+  // Two fields typed in one sitting are one edit: a single Undo reverts both.
+  await nextStep().fill('Smoke CS-5 undo me');
+  await page.getByLabel('New step').fill('Smoke CS-5 undo step');
+  await page.getByLabel('New step').press('Enter');
+  await page.keyboard.press('Escape');
+  await closed();
+  await page.locator('.cs-floating-undo').click({ timeout: 5000 });
+  await openQuest();
+  await expectNextStep('Smoke CS-5 via outside', 'after one Undo');
+  if (await page.locator(`${drawer} input[aria-label="Step text"]`).count() !== 0) throw new Error('one Undo left the typed step behind');
+  if (!await page.locator(`${drawer} button:has-text("Pinned")`).isVisible()) throw new Error('one Undo reverted more than the last edit');
+  await page.keyboard.press('Escape');
+  await closed();
 });
 
 await step('no page errors', async () => {
@@ -1187,7 +1549,7 @@ if (failures.length && HAS_OVERLAY && process.argv.includes('--card')) {
       { label: 'Fix it in a CS thread', effect: 'Open a fix thread for the failing smoke checks' },
       { label: 'Ignore for now', effect: 'Dismiss this failure notice without changes' },
     ],
-    impact: 4, uncertainty: 2, leverage: 2, createdBy: 'cs-check',
+    impact: 4, uncertainty: 2, leverage: 2, createdBy: 'cs-check', audience: 'personal',
   }));
 }
 console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nall checks passed');

@@ -28,12 +28,12 @@ function createFixtureRepo(): {
   writeFileSync(join(root, 'LICENSE'), 'MIT License\n');
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0' }));
   writeFileSync(join(root, 'src', 'app.ts'), "export const greeting = 'hello world';\n");
-  writeFileSync(join(root, 'scripts', 'story-import.ts'), '// dirty file with ' + 'CP' + 'AI\n');
+  writeFileSync(join(root, 'scripts', 'story-import.ts'), '// dirty file with AcmeCore\n');
   writeFileSync(join(root, 'personal', 'secret', 'notes.txt'), 'never exported');
 
   writeFileSync(
     join(localDataDir, 'my-sheet.json'),
-    JSON.stringify({ name: 'Zora', allies: [{ name: 'Kitt' }], title: 'Private Canary Phrase Here' }),
+    JSON.stringify({ name: 'Zora', allies: [{ name: 'Nimblefox' }], title: 'Private Canary Phrase Here' }),
   );
   writeFileSync(birthdaysPath, JSON.stringify({ names: ['Milo Vance'] }));
   writeFileSync(
@@ -77,7 +77,7 @@ describe('CS-130 public export gate', () => {
   it('refuses export when a short private name is seeded into source', () => {
     const fx = createFixtureRepo();
     try {
-      writeFileSync(join(fx.root, 'src', 'leak.ts'), "export const pet = 'Kitt';\n");
+      writeFileSync(join(fx.root, 'src', 'leak.ts'), "export const pet = 'Nimblefox';\n");
       expect(() =>
         exportPublic({
           rootDir: fx.root,
@@ -88,7 +88,7 @@ describe('CS-130 public export gate', () => {
           skipTrufflehog: true,
           skipBuildCheck: true,
         }),
-      ).toThrow(/private-name:Kitt/);
+      ).toThrow(/private-name:Nimblefox/);
     } finally {
       rmSync(join(fx.root, '..'), { recursive: true, force: true });
     }

@@ -1,0 +1,23 @@
+/* CS-164: the sheet's own chat, on the shared chat and quickstart styles. */
+/* Shared pop-up frame, with the folio home's leather and gold inside it (mobile/folio.css). */
+.cs-sheet-chat { color: #f3e6cc; }
+.cs-sheet-chat .cs-journal-title, .cs-sheet-chat h3 { color: #e8c27a; font-family: var(--cs-font-display); font-variant: small-caps; }
+.cs-sheet-chat .cs-journal-msg.is-ai { background: #33231a; }
+.cs-sheet-chat .cs-btn { min-height: 44px; }
+.cs-sheet-chat-title { display: flex; align-items: center; gap: 0.6rem; }
+.cs-sheet-chat-title img { width: 32px; height: 32px; }
+.cs-sheet-chat-page { min-height: 0; overflow-y: auto; }
+.cs-sheet-chat-page > .cs-btn { margin: 0 0.5rem 0.6rem 0; }
+.cs-sheet-chat-page p { margin: 0 0 0.7rem; }
+.cs-sheet-chat a { display: inline-block; padding: 0.2rem 0; color: var(--cs-quest-gold); text-decoration: underline; }
+.cs-sheet-chat-options { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.6rem; }
+.cs-sheet-chat-offer { margin-top: 0.5rem; }
+.cs-sheet-chat-offer .cs-btn + .cs-btn { margin-left: 0.45rem; }
+.cs-sheet-chat-foot { margin: 0; font-size: 0.8rem; color: var(--cs-ink-muted, var(--cs-ink)); }
+.cs-sheet-chat-fact { display: grid; gap: 0.35rem; margin-bottom: 0.9rem; justify-items: start; }
+.cs-sheet-chat-fact textarea { width: 100%; padding: 0.5rem; font: inherit; color: var(--cs-ink); background: var(--cs-bg-deep); border: 1px solid var(--cs-border-strong); border-radius: 6px; }
+.cs-key-kinds { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.8rem; }
+.cs-key-setup ol { margin: 0 0 0.8rem; padding-left: 1.3rem; }
+.cs-key-setup li { margin-bottom: 0.4rem; }
+.cs-key-note { margin-bottom: 0.8rem; padding: 0.7rem; background: var(--cs-bg-deep); border: 1px solid var(--cs-border); border-radius: 6px; }
+.cs-key-note p { margin: 0.4rem 0 0; }

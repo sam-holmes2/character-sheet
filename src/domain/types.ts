@@ -122,6 +122,9 @@ export const MEASURE_META: readonly MeasureMeta[] = [
   },
 ] as const;
 
+// Gameplay measures remain in the history schema only.
+export const CHECKIN_MEASURES = MEASURE_META.filter((m) => m.group === 'vitals');
+
 export const MEASURE_IDS: readonly MeasureId[] = MEASURE_META.map((m) => m.id);
 
 /** One name per bar across CS: the 4 Check-in bars go by their class role; Gameplay keeps its label. */
@@ -149,7 +152,21 @@ export interface SkillMastery {
   dangers: string[];
   counterEnemyIds: string[];
   pinned?: boolean;
+  /** CS-166: marked in its pop-out; blurred while the app is Hiding sensitive. */
+  sensitive?: boolean;
+  /** CS-230: the player's own name and description, shown over the shared glossary text. */
+  playerText?: PlayerText;
+  /** CS-231: added by an approved replay; mastery is a placeholder until the player sets it. */
+  unplaced?: true;
 }
+
+/** CS-230: words the player chose for a row. The CS-219 glossary stays untouched beside them. */
+export interface PlayerText { name?: string; description?: string }
+
+/** CS-230: a new Skill, from scratch or a stock class. No score: mastery starts at 0. */
+export interface NewSkillInput { id?: string; classArtKey?: string; name: string; description?: string; unplaced?: true }
+/** CS-230: a new Enemy, from scratch or a chosen stock creature. No score: rank starts at 1. */
+export interface NewEnemyInput { id?: string; creatureKey?: string; name: string; description?: string; unplaced?: true }
 
 /** What a card answer may change: the words. Mastery, HP, rank and importance stay the user's to move. */
 export type SkillInfoPatch = Partial<Pick<SkillMastery, 'description' | 'motto' | 'benefits' | 'dangers'>>;
@@ -172,6 +189,12 @@ export interface Enemy {
   counter: string;
   counterSkillIds: string[];
   pinned?: boolean;
+  /** CS-166: marked in its pop-out; blurred while the app is Hiding sensitive. */
+  sensitive?: boolean;
+  /** CS-230: the player's own name and description, shown over the shared glossary text. */
+  playerText?: PlayerText;
+  /** CS-231: added by an approved replay; rank is a placeholder until the player sets it. */
+  unplaced?: true;
 }
 
 export type QuestKind = 'main' | 'side' | 'regular';
@@ -209,6 +232,8 @@ export interface Quest {
   /** Small concrete steps, edited in the quest pop-out. */
   steps?: QuestStep[];
   pinned?: boolean;
+  /** CS-166: marked in its pop-out; blurred while the app is Hiding sensitive. */
+  sensitive?: boolean;
   todoistId?: string;
   /** CS-28: repeat rule; with `nextDue` it replaces `daysOfWeek` for imported quests. */
   recurrence?: Recurrence;
@@ -317,6 +342,8 @@ export interface EarnedTitle {
 }
 
 export interface InventoryItem {
+  /** Optional armoury icon key, legacy axe/plate, or none. Omit for automatic matching. */
+  gearArt?: string;
   id: string;
   kind: InventoryKind;
   name: string;
@@ -345,7 +372,7 @@ export interface TimelineEvent {
   endDate?: string;
   title: string;
   category: TimelineCategory;
-  /** Life lane (People, Home, BJJ...); falls back to the category's lane. */
+  /** Life lane (People, Home, Sport...); falls back to the category's lane. */
   lane?: string;
   description?: string;
   importance?: number;
@@ -418,6 +445,8 @@ export interface HeaderConfig {
   backdropTheme?: BackdropTheme;
   /** Skill whose class animal is the header avatar; unset = most-focused skill. */
   avatarSkillId?: string;
+  headerEnemyId?: string;
+  headerItemId?: string;
   /** Work after this local time (HH:MM) on weekdays, or any time at weekends, is out of hours. */
   workdayEnd?: string;
   /** Section tabs scroll the dashboard (default) or show one section per page. */
@@ -529,6 +558,9 @@ export type SheetOperation =
   | { type: 'adjustSkillMastery'; skillId: string; mastery: number }
   | { type: 'updateSkillInfo'; skillId: string; patch: SkillInfoPatch }
   | { type: 'updateEnemyInfo'; enemyId: string; patch: EnemyInfoPatch }
+  | { type: 'addSkill'; skill: NewSkillInput }
+  | { type: 'addEnemy'; enemy: NewEnemyInput }
+  | { type: 'editRosterText'; targetKind: 'skill' | 'enemy'; id: string; text: PlayerText }
   /** User-approved score recalibration (CS-86): absolute values, so replaying is a no-op. */
   | { type: 'setScores'; skills: SkillScore[]; enemies: EnemyScore[] }
   | { type: 'hitEnemy'; enemyId: string; deltaHp: number }
@@ -539,6 +571,7 @@ export type SheetOperation =
   | { type: 'upsertTitle'; title: EarnedTitle }
   | { type: 'wearTitle'; titleId: string | null }
   | { type: 'togglePin'; targetKind: 'quest' | 'skill' | 'enemy'; id: string }
+  | { type: 'toggleSensitive'; targetKind: 'quest' | 'skill' | 'enemy'; id: string }
   | { type: 'markInboxStatus'; entryId: string; status: InboxEntry['status']; resolutionNote?: string }
   | { type: 'removeInboxEntry'; entryId: string }
   | { type: 'setFeaturedAchievement'; achievementId: string }

@@ -127,17 +127,17 @@ describe('CS-28 bulk import is idempotent and undoable', () => {
 describe('CS-28 merging imported duplicates into existing quests', () => {
   it('keeps the target history, unions schedules and appends steps', async () => {
     const { mergeQuests } = await import('./actions');
-    const bjj = quest({ id: 'bjj', title: 'BJJ', completedDates: ['2026-12-01'] });
-    const tue = quest({ id: 't', title: 'Go to BJJ, Tuesday 6 to 7pm', dueTime: '18:00', tracked: true, recurrence: rule('every Tuesday', '2026-12-01') });
-    const sat = quest({ id: 's', title: 'Go to BJJ, Saturday', dueTime: '10:00', recurrence: rule('every Saturday', '2026-12-05'), steps: [{ id: 'x', text: 'Drill', done: true }] });
-    const res = mergeQuests({ quests: [bjj, tue, sat] } as unknown as SheetV2, 'bjj', ['t', 's'], '2026-12-13');
-    expect(res.sheet.quests.map((q) => q.id)).toEqual(['bjj']);
+    const sport = quest({ id: 'sport', title: 'Sport', completedDates: ['2026-12-01'] });
+    const tue = quest({ id: 't', title: 'Go to Sport, Tuesday 6 to 7pm', dueTime: '18:00', tracked: true, recurrence: rule('every Tuesday', '2026-12-01') });
+    const sat = quest({ id: 's', title: 'Go to Sport, Saturday', dueTime: '10:00', recurrence: rule('every Saturday', '2026-12-05'), steps: [{ id: 'x', text: 'Drill', done: true }] });
+    const res = mergeQuests({ quests: [sport, tue, sat] } as unknown as SheetV2, 'sport', ['t', 's'], '2026-12-13');
+    expect(res.sheet.quests.map((q) => q.id)).toEqual(['sport']);
     const merged = res.sheet.quests[0];
     expect(merged.completedDates).toEqual(['2026-12-01']);
     expect(merged.recurrence?.weekdays).toEqual([2, 6]);
     expect(merged.nextDue).toBe('2026-12-15');
     expect(merged.tracked).toBe(true);
-    expect(merged.steps?.[0]).toMatchObject({ text: 'BJJ, Saturday: Drill', done: false });
+    expect(merged.steps?.[0]).toMatchObject({ text: 'Sport, Saturday: Drill', done: false });
   });
 });
 
@@ -165,11 +165,11 @@ describe('CS-29 Do now / Upcoming split', () => {
 });
 
 describe('CS-29 legacy habits in the split', () => {
-  it('never puts an unscheduled P1 habit like legacy BJJ in Do now', async () => {
+  it('never puts an unscheduled P1 habit like legacy Sport in Do now', async () => {
     const { splitDoNowUpcoming } = await import('./questSchedule');
-    const legacyBjj = quest({ id: 'bjj', title: 'Train BJJ', priority: 1, dueTime: '19:00' });
+    const legacySport = quest({ id: 'sport', title: 'Practice Sport', priority: 1, dueTime: '19:00' });
     const yoga = quest({ id: 'y', title: 'Yoga', daysOfWeek: [0], dueTime: '20:00' });
-    const sunday = splitDoNowUpcoming([legacyBjj, yoga], '2026-12-13T18:31');
+    const sunday = splitDoNowUpcoming([legacySport, yoga], '2026-12-13T18:31');
     expect(sunday.doNow.map((i) => i.quest.id)).toEqual(['y']);
   });
 });
@@ -222,20 +222,20 @@ describe('completing a quest from a pop-out', () => {
 describe('dueTimeByWeekday', () => {
   it('overrides dueTime on matching weekdays and falls back otherwise', async () => {
     const { dueTimeForDate, splitDoNowUpcoming } = await import('./questSchedule');
-    const bjj = quest({
-      id: 'bjj',
-      title: 'Train BJJ',
+    const sport = quest({
+      id: 'sport',
+      title: 'Practice Sport',
       dueTime: '18:00',
       dueTimeByWeekday: { 6: '09:45' },
       recurrence: { freq: 'weekly', interval: 1, anchor: '2026-12-01', weekdays: [2, 4, 6] },
       nextDue: '2026-12-19',
     });
     // Sat 2026-12-19 -> 09:45 (lead 90m -> 08:15); Tue 2026-12-22 -> 18:00 (lead 90m -> 16:30).
-    expect(dueTimeForDate(bjj, '2026-12-19')).toBe('09:45');
-    expect(dueTimeForDate(bjj, '2026-12-22')).toBe('18:00');
-    expect(showFromFor(bjj, '2026-12-19')).toBe('2026-12-19T08:15');
-    expect(showFromFor(bjj, '2026-12-22')).toBe('2026-12-22T16:30');
-    const satMorning = splitDoNowUpcoming([bjj], '2026-12-19T08:20');
-    expect(satMorning.doNow.map((i) => i.quest.id)).toEqual(['bjj']);
+    expect(dueTimeForDate(sport, '2026-12-19')).toBe('09:45');
+    expect(dueTimeForDate(sport, '2026-12-22')).toBe('18:00');
+    expect(showFromFor(sport, '2026-12-19')).toBe('2026-12-19T08:15');
+    expect(showFromFor(sport, '2026-12-22')).toBe('2026-12-22T16:30');
+    const satMorning = splitDoNowUpcoming([sport], '2026-12-19T08:20');
+    expect(satMorning.doNow.map((i) => i.quest.id)).toEqual(['sport']);
   });
 });

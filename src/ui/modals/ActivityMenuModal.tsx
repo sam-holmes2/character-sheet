@@ -1,7 +1,7 @@
 import type React from 'react';
-import { useMemo, useState } from 'react';
-import { isTimeInWindow } from '../../domain/activityMenu';
-import { MODES, MODE_META, MOVE_SUBS, XP_MODES, shownModes, shownMoveSubs, typicalDay, type MoveSub } from '../../domain/modeInference';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { getActiveActivityWindows } from '../../domain/activityMenu';
+import { MODES, MODE_META, XP_MODES, shownModes, shownMoveSubs, typicalDay, type MoveSub } from '../../domain/modeInference';
 import { MODE_ART } from '../modeArt';
 import { useSheetStore } from '../../state/useSheetStore';
 import { useCurrentMode } from '../useCurrentMode';
@@ -27,25 +27,31 @@ export function ActivityMenuModal({ open, initialWindowId, onClose }: ActivityMe
   const [moveOpen, setMoveOpen] = useState(false);
 
   // A time window (e.g. the 22:30 wind-down) only adds its few suggestions; editing windows lives in data.
-  const window = useMemo(
-    () =>
-      sheet.activityMenus.find((m) => m.id === initialWindowId) ??
-      sheet.activityMenus.find((m) => m.enabled && isTimeInWindow(new Date(), m.startTime, m.endTime, m.daysOfWeek)) ??
-      null,
-    [sheet.activityMenus, initialWindowId],
-  );
+  const active = getActiveActivityWindows(sheet.activityMenus, now);
+  const window = active.find((m) => m.id === initialWindowId) ?? active[0];
   const close = () => onClose(window?.id);
-  useEscapeClose(open, close);
+  // Welcome and an automatic Activity window can open in the same React commit.
+  // Check the mounted tour before painting or taking focus. Omitting the window
+  // id leaves the reminder undismissed for a later visit.
+  const [ready, setReady] = useState(false);
+  useLayoutEffect(() => {
+    if (open && document.querySelector('.cs-welcome-layer')) {
+      onClose();
+      return;
+    }
+    setReady(open);
+  }, [open, onClose]);
+  useEscapeClose(open && ready, close);
 
   const todayStart = useMemo(() => {
     const [y, m, d] = todayIso.split('-').map(Number);
     return new Date(y, m - 1, d).getTime();
   }, [todayIso]);
   const typical = useMemo(() => typicalDay(sheet.modeLog ?? [], todayStart), [sheet.modeLog, todayStart]);
-  const ranked = MODES.filter((m) => typical.mins[m]).sort((a, b) => (typical.mins[b] ?? 0) - (typical.mins[a] ?? 0));
+  const ranked = shownModes(sheet.modeLog).filter((m) => typical.mins[m]).sort((a, b) => (typical.mins[b] ?? 0) - (typical.mins[a] ?? 0));
   const logged = ranked.reduce((a, m) => a + (typical.mins[m] ?? 0), 0);
 
-  if (!open) return null;
+  if (!open || !ready) return null;
 
   const lastEntry = [...(sheet.modeLog ?? [])].reverse().find((e) => !e.gap);
   const sinceMins =
@@ -64,6 +70,28 @@ export function ActivityMenuModal({ open, initialWindowId, onClose }: ActivityMe
           ×
         </button>
 
+        {window && window.activities.length > 0 && (
+          <section aria-label="Recommended now">
+            <h2 className="cs-activity-title">Recommended now</h2>
+            <div className="cs-activity-ideas">
+              {window.activities.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className="cs-am-rec-btn"
+                  onClick={() => {
+                    logActivityChoice(window.id, a.title, todayIso);
+                    close();
+                  }}
+                >
+                  {a.title}
+                  {a.durationMins ? <span className="cs-am-rec-mins">{a.durationMins}m</span> : null}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section className="cs-activity-day" aria-label="Your typical day">
           <ModeDonut
             className="cs-activity-donut"
@@ -77,13 +105,13 @@ export function ActivityMenuModal({ open, initialWindowId, onClose }: ActivityMe
             {ranked.length ? (
               <ul>
                 {ranked.map((m) => (
-                  <li key={m} style={{ '--mode': MODE_ART[m].colour } as React.CSSProperties}>
-                    <img src={MODE_ART[m].icon} alt="" />
+                  <li key={m} style={{ '--mode': (MODE_ART[m] ?? MODE_ART.Create).colour } as React.CSSProperties}>
+                    <img src={(MODE_ART[m] ?? MODE_ART.Create).icon} alt="" />
                     <span>
                       {m}
                       {m === 'Move' && Object.keys(typical.subs).length ? (
                         <small className="cs-activity-subs">
-                          {MOVE_SUBS.filter((x) => typical.subs[x]).map((x) => `${x} ${formatMins(typical.subs[x] ?? 0)}`).join(' · ')}
+                          {shownMoveSubs(sheet.modeLog).filter((x) => typical.subs[x]).map((x) => `${x} ${formatMins(typical.subs[x] ?? 0)}`).join(' · ')}
                         </small>
                       ) : null}
                     </span>
@@ -120,37 +148,18 @@ export function ActivityMenuModal({ open, initialWindowId, onClose }: ActivityMe
               key={m}
               type="button"
               className={`cs-mode-tile ${mode?.mode === m ? 'is-current' : ''}`}
-              style={{ '--mode': MODE_ART[m].colour, '--scene': `url(/assets/scenes/${MODE_ART[m].scene}.svg)` } as React.CSSProperties}
-              title={MODE_META[m].hint}
+              style={{ '--mode': (MODE_ART[m] ?? MODE_ART.Create).colour, '--scene': `url(/assets/scenes/${(MODE_ART[m] ?? MODE_ART.Create).scene}.svg)` } as React.CSSProperties}
+              title={(MODE_META[m] ?? MODE_META.Create).hint}
               aria-pressed={mode?.mode === m}
               onClick={() => (m === 'Move' ? setMoveOpen((v) => !v) : pick(m))}
             >
-              <img className="cs-mode-tile-icon" src={MODE_ART[m].icon} alt="" />
+              <img className="cs-mode-tile-icon" src={(MODE_ART[m] ?? MODE_ART.Create).icon} alt="" />
               <span className="cs-mode-tile-name">{m}</span>
               {XP_MODES.includes(m) ? <span className="cs-mode-tile-xp" title="Earns XP while you're in it">+XP</span> : null}
-              <span className="cs-mode-tile-hint">{typical.mins[m] ? `${formatMins(typical.mins[m] ?? 0)} a day` : MODE_META[m].hint}</span>
+              <span className="cs-mode-tile-hint">{typical.mins[m] ? `${formatMins(typical.mins[m] ?? 0)} a day` : (MODE_META[m] ?? MODE_META.Create).hint}</span>
             </button>
           ))}
         </div>
-
-        {window && window.activities.length > 0 && (
-          <div className="cs-activity-ideas" aria-label={window.title}>
-            {window.activities.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                className="cs-am-rec-btn"
-                onClick={() => {
-                  logActivityChoice(window.id, a.title, todayIso);
-                  close();
-                }}
-              >
-                {a.title}
-                {a.durationMins ? <span className="cs-am-rec-mins">{a.durationMins}m</span> : null}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );

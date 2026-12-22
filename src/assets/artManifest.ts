@@ -38,7 +38,6 @@ export interface AllyArtEntry {
 
 export const EMBLEMS = {
   scrollLogo: '/assets/painted/logo.webp',
-  levelCrest: '/assets/emblems/warlock-flame-2.webp',
 } as const;
 
 export const PAINTED_ART = {
@@ -50,6 +49,12 @@ export const PAINTED_ART = {
   "elementFire": "/assets/painted/elementFire.webp",
   "elementWater": "/assets/painted/elementWater.webp",
   "fox": "/assets/painted/fox.webp",
+  "inventoryArmor": "/assets/painted/inventoryArmor.webp",
+  "inventoryArmorGroup": "/assets/painted/inventoryArmorGroup.webp",
+  "inventoryAxe": "/assets/painted/inventoryAxe.webp",
+  "inventoryPlate": "/assets/painted/inventoryPlate.webp",
+  "inventoryWeapon": "/assets/painted/inventoryWeapon.webp",
+  "inventoryWeaponsGroup": "/assets/painted/inventoryWeaponsGroup.webp",
   "inventorySatchel": "/assets/painted/inventorySatchel.webp",
   "library": "/assets/painted/library.webp",
   "logo": "/assets/painted/logo.webp",
@@ -1567,145 +1572,145 @@ export const CLASS_ANIMAL_ART: Record<string, AnimalClassArtEntry> = {
   "alchemist": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/bc081b713c2f19aa48fea1dd40de1b4ff6713a6e3e7265ee0bd4f8263370a999.webp",
-        "portrait": "/assets/classes/alchemist-r0-v3.webp",
-        "compact-portrait": "/assets/classes/alchemist-r0-v3.webp"
+        "full": "/assets/classes/alchemist-r0-8fc1d6cff08b01a7.webp",
+        "portrait": "/assets/classes/alchemist-r0-8fc1d6cff08b01a7.webp",
+        "compact-portrait": "/assets/classes/alchemist-r0-8fc1d6cff08b01a7.webp"
       },
       "1": {
-        "full": "/assets/stock/9a6a9ae2b13f024f492fdccbcb20a0df50cf5e289fd2f380f4dfbac205f86fd6.webp",
-        "portrait": "/assets/classes/alchemist-r1-v3.webp",
-        "compact-portrait": "/assets/classes/alchemist-r1-v3.webp"
+        "full": "/assets/classes/alchemist-r1-30eeca14ef3496a8.webp",
+        "portrait": "/assets/classes/alchemist-r1-30eeca14ef3496a8.webp",
+        "compact-portrait": "/assets/classes/alchemist-r1-30eeca14ef3496a8.webp"
       },
       "2": {
-        "full": "/assets/stock/520c190ad0c5e72e4d2969fa0e046726989e68d3b15f116b9bab687ffa580bb4.webp",
-        "portrait": "/assets/classes/alchemist-r2-v3.webp",
-        "compact-portrait": "/assets/classes/alchemist-r2-v3.webp"
+        "full": "/assets/classes/alchemist-r2-fd3d684bb60ebdab.webp",
+        "portrait": "/assets/classes/alchemist-r2-fd3d684bb60ebdab.webp",
+        "compact-portrait": "/assets/classes/alchemist-r2-fd3d684bb60ebdab.webp"
       },
       "3": {
-        "full": "/assets/stock/eb9e4dbd941d46103dde6f5335833d9f9da67c0f832541c4a1a7b464c95314a5.webp",
-        "portrait": "/assets/classes/alchemist-r3-v3.webp",
-        "compact-portrait": "/assets/classes/alchemist-r3-v3.webp"
+        "full": "/assets/classes/alchemist-r3-2e68955927be9509.webp",
+        "portrait": "/assets/classes/alchemist-r3-2e68955927be9509.webp",
+        "compact-portrait": "/assets/classes/alchemist-r3-2e68955927be9509.webp"
       },
       "4": {
-        "full": "/assets/stock/b7ba6b0a0a734cc7cddbe4ff2baf61c74a5dc87a40561a0f7195056e1a755235.webp",
-        "portrait": "/assets/classes/alchemist-r4-v3.webp",
-        "compact-portrait": "/assets/classes/alchemist-r4-v3.webp"
+        "full": "/assets/classes/alchemist-r4-e53ab2ccbc313140.webp",
+        "portrait": "/assets/classes/alchemist-r4-e53ab2ccbc313140.webp",
+        "compact-portrait": "/assets/classes/alchemist-r4-e53ab2ccbc313140.webp"
       }
     }
   },
   "artist": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/738f49d50018eacd16942c7097e4abb05a9a03b11aba508eff13f3c61d8f91ef.webp",
-        "portrait": "/assets/stock/d99f1751dee65cff95a1734f538b5efb6fb1a582715668858fa8aa930aa045ef.webp",
-        "compact-portrait": "/assets/stock/6585e0ee8aa8029d101fd85a72ff88bb38173cc0f81ba69caa514b9685419011.webp"
+        "full": "/assets/classes/artist-r0-5b1ab149d81495c2.webp",
+        "portrait": "/assets/classes/artist-r0-5b1ab149d81495c2.webp",
+        "compact-portrait": "/assets/classes/artist-r0-5b1ab149d81495c2.webp"
       },
       "1": {
-        "full": "/assets/stock/d8b18583fd660206def4c32deb75e78b5d09987f4a09867d002cd6483da1f6bb.webp",
-        "portrait": "/assets/stock/e866f8f94ed073bdcb15c010cbcc0cb98fedbad52ded5875a5e6b205a8cfa583.webp",
-        "compact-portrait": "/assets/stock/48bbc8ed9c23198a821b4421e8e4b721ff38d710b670f2b16f39904534decd39.webp"
+        "full": "/assets/classes/artist-r1-c79a63b61dc0059f.webp",
+        "portrait": "/assets/classes/artist-r1-c79a63b61dc0059f.webp",
+        "compact-portrait": "/assets/classes/artist-r1-c79a63b61dc0059f.webp"
       },
       "2": {
-        "full": "/assets/stock/62ce45f2206abf7e884f460c704322f40fdf553b30240dfc7989e5bc58fecff6.webp",
-        "portrait": "/assets/stock/034682355b1807a9317c1b72dc2cdb5d3df2553ee585483e941191dfd4655faf.webp",
-        "compact-portrait": "/assets/stock/312fc52f46194634a5e0aa6b01566f9bbe6bbe92970df18f3534bd40850a0475.webp"
+        "full": "/assets/classes/artist-r2-98cb60b30b0f0336.webp",
+        "portrait": "/assets/classes/artist-r2-98cb60b30b0f0336.webp",
+        "compact-portrait": "/assets/classes/artist-r2-98cb60b30b0f0336.webp"
       },
       "3": {
-        "full": "/assets/stock/87c339095c99c44d0b69145616083a2f9be7ee1115c241e2c61efdd30fcf6df4.webp",
-        "portrait": "/assets/stock/d0b4290dc33152d9ea54a0ec3f8f0b66712ed7c2aa4d10051a868215c6511a25.webp",
-        "compact-portrait": "/assets/stock/3e28c4ec94d3cfed494e2beccac58fb44684f179c475922321697191946af905.webp"
+        "full": "/assets/classes/artist-r3-688fdac589825e1e.webp",
+        "portrait": "/assets/classes/artist-r3-688fdac589825e1e.webp",
+        "compact-portrait": "/assets/classes/artist-r3-688fdac589825e1e.webp"
       },
       "4": {
-        "full": "/assets/stock/62a67535e3792951ee63c25faed6fdc759f33450792dcd5eb9fe62c11e259f39.webp",
-        "portrait": "/assets/stock/cb8fccdca820e8f70f967bec4df7b2bb27cb41d9a5363111c92aadcec6baee9a.webp",
-        "compact-portrait": "/assets/stock/800bb7c91950afcd35cc92a5de6879e1de757b5773b364d71e2cf9c4fe349ebe.webp"
+        "full": "/assets/classes/artist-r4-5cd0112632c05b80.webp",
+        "portrait": "/assets/classes/artist-r4-5cd0112632c05b80.webp",
+        "compact-portrait": "/assets/classes/artist-r4-5cd0112632c05b80.webp"
       }
     }
   },
   "barbarian": {
     "ranks": {
       "0": {
-        "portrait": "/assets/stock/ad2190788f4422fb77171f3b1b18374a3e5f7638079dca83ccc972df1e30f8d0.webp",
-        "compact-portrait": "/assets/stock/3a6a9901fc7e97463710110be1530820348a9f3c720cce83603fdb6aaecf0480.webp",
-        "full": "/assets/stock/89ad62f3abb8b108b4c53821fdddbe034f3c591483b71422b6fae91acb67d2b0.webp"
+        "portrait": "/assets/classes/barbarian-r0-90b042864b4c4a43.webp",
+        "compact-portrait": "/assets/classes/barbarian-r0-90b042864b4c4a43.webp",
+        "full": "/assets/classes/barbarian-r0-90b042864b4c4a43.webp"
       },
       "1": {
-        "portrait": "/assets/stock/aea7216588bdc12ad827fb5659b6ef8e556eb2e6353ebc560ca868a80d3f1bc4.webp",
-        "compact-portrait": "/assets/stock/e45678e91bb4f8f378fe812d3857e9b669fcee05509a729508946644c2f6f156.webp",
-        "full": "/assets/stock/82752b9c9adf0dae9a1fad035d41055bb346a8d21b5108b5da5d2fb4be0de180.webp"
+        "portrait": "/assets/classes/barbarian-r1-eb03862d6065344b.webp",
+        "compact-portrait": "/assets/classes/barbarian-r1-eb03862d6065344b.webp",
+        "full": "/assets/classes/barbarian-r1-eb03862d6065344b.webp"
       },
       "2": {
-        "portrait": "/assets/stock/ab41f6b8fe3b5366e0e6ebb9446f54a5bd5659810f1f61a4f713710e22fdc1ac.webp",
-        "compact-portrait": "/assets/stock/01b7be6113c0569472bc78fa060fec8dcc1501b513f0dff030b9864f5ac4ba9e.webp",
-        "full": "/assets/stock/8023a4f37278516935abcab6c443ea3b12543ea87c28ec180a43988ebde84e72.webp"
+        "portrait": "/assets/classes/barbarian-r2-1555ad5e8cd981c3.webp",
+        "compact-portrait": "/assets/classes/barbarian-r2-1555ad5e8cd981c3.webp",
+        "full": "/assets/classes/barbarian-r2-1555ad5e8cd981c3.webp"
       },
       "3": {
-        "portrait": "/assets/stock/827bdf95aaed4ccec3808db3990145de8e94a9bebf7f157631007b6d99184ad1.webp",
-        "compact-portrait": "/assets/stock/7c316b07b3439ad6a505cf6764c877db1dd0be73bfc429bda71af8325f5e9fc3.webp",
-        "full": "/assets/stock/c637941362bb66c5779599f133302b03f75a55a97e98403c9ae7c8b7677a9e62.webp"
+        "portrait": "/assets/classes/barbarian-r3-267270eb0d32cfa9.webp",
+        "compact-portrait": "/assets/classes/barbarian-r3-267270eb0d32cfa9.webp",
+        "full": "/assets/classes/barbarian-r3-267270eb0d32cfa9.webp"
       },
       "4": {
-        "portrait": "/assets/stock/05934d4c2ff1aff00621fe18bc73c0692b13805abb23c7035601200a97fc0f28.webp",
-        "compact-portrait": "/assets/stock/641dc4eb2b79ddfccbb7985ed6aea0c78b9155d1e39d256ab6a91a06030528f7.webp",
-        "full": "/assets/stock/be1a1aa7777f023df42742938f34822ca56d1a4b4bc7d77bd1257f81b44c5669.webp"
+        "portrait": "/assets/classes/barbarian-r4-5e739e8c9b0bf18c.webp",
+        "compact-portrait": "/assets/classes/barbarian-r4-5e739e8c9b0bf18c.webp",
+        "full": "/assets/classes/barbarian-r4-5e739e8c9b0bf18c.webp"
       }
     }
   },
   "bard": {
     "ranks": {
       "0": {
-        "portrait": "/assets/stock/bd6c4e5f962ca4b000d42dcb9e9e1542b416068ed0f7666af65c78dd719f2d2b.webp",
-        "compact-portrait": "/assets/stock/9f3b1fbf32b6ab8f64f7a475728db48719b22fd7b2c792b3ee96e3f2f9c85d41.webp",
-        "full": "/assets/stock/9e99268376a7bccf6ba111b06d8d9563a142deb5d363c81f4d82a60ea64125c3.webp"
+        "portrait": "/assets/classes/bard-r0-7726e608949c6407.webp",
+        "compact-portrait": "/assets/classes/bard-r0-7726e608949c6407.webp",
+        "full": "/assets/classes/bard-r0-7726e608949c6407.webp"
       },
       "1": {
-        "portrait": "/assets/stock/61ed401e9b60a207a5ef4829bb905eddf013336759341bffb16e3114668feabf.webp",
-        "compact-portrait": "/assets/stock/281d3f39564df456d1f9bff4bf3b0853f9580cff0ccc3a0a7b2bed244e3beb6d.webp",
-        "full": "/assets/stock/512265a792b15aad17dfd46e8d28e7d98710bf89cac4f87e387fab0c92298cee.webp"
+        "portrait": "/assets/classes/bard-r1-797ac4847ee97340.webp",
+        "compact-portrait": "/assets/classes/bard-r1-797ac4847ee97340.webp",
+        "full": "/assets/classes/bard-r1-797ac4847ee97340.webp"
       },
       "2": {
-        "portrait": "/assets/stock/4d5c5815201fbe3e24d0e98d8bb3a877232831d135257500c3ea7b64c7f625ba.webp",
-        "compact-portrait": "/assets/stock/04b66c2fce16e7c754c9069e423b328cb6373320f6697ccd5411d14d4bab500d.webp",
-        "full": "/assets/stock/1a0ff3de5e83f1af83ff72d233fbf039610a8ad076513bc29c982fd2f1a7d522.webp"
+        "portrait": "/assets/classes/bard-r2-1c0cd850cae2556a.webp",
+        "compact-portrait": "/assets/classes/bard-r2-1c0cd850cae2556a.webp",
+        "full": "/assets/classes/bard-r2-1c0cd850cae2556a.webp"
       },
       "3": {
-        "portrait": "/assets/stock/00f3f4d9eed6299d77847b09b8c73499bff5578887c4e13bde80a1fe86b31253.webp",
-        "compact-portrait": "/assets/stock/0dc1c9d46e37db723359d13d2df72c6bc2ce471acf3ed17b4f62919602fcdc89.webp",
-        "full": "/assets/stock/40c3a820d0dd3229ac53d5b3e9dac5f0f64f4252165ae517320afe1ea661f495.webp"
+        "portrait": "/assets/classes/bard-r3-2eeb3e5077f45dac.webp",
+        "compact-portrait": "/assets/classes/bard-r3-2eeb3e5077f45dac.webp",
+        "full": "/assets/classes/bard-r3-2eeb3e5077f45dac.webp"
       },
       "4": {
-        "portrait": "/assets/stock/4de336b7330faa9474a84b4c5fc83399e810c64a64adc7b435718ec3a3cb686a.webp",
-        "compact-portrait": "/assets/stock/d34093621237a04b739d4deed5e3aafb26a58e7002517e9dd503bf66c06f300d.webp",
-        "full": "/assets/stock/a5c3f77a91a173fe5721707fd3e524d609298069d63f9d6f9fc45454e28fa398.webp"
+        "portrait": "/assets/classes/bard-r4-10f132d871080fad.webp",
+        "compact-portrait": "/assets/classes/bard-r4-10f132d871080fad.webp",
+        "full": "/assets/classes/bard-r4-10f132d871080fad.webp"
       }
     }
   },
   "captain": {
     "ranks": {
       "0": {
-        "portrait": "/assets/classes/captain-r0-v3.webp",
-        "compact-portrait": "/assets/classes/captain-r0-v3.webp",
-        "full": "/assets/stock/7845827b83d562143b24c530d3a7752db83b274b3d6a47732d4c4f7867c6a968.webp"
+        "portrait": "/assets/classes/captain-r0-540a851219194117.webp",
+        "compact-portrait": "/assets/classes/captain-r0-540a851219194117.webp",
+        "full": "/assets/classes/captain-r0-540a851219194117.webp"
       },
       "1": {
-        "portrait": "/assets/classes/captain-r1-v3.webp",
-        "compact-portrait": "/assets/classes/captain-r1-v3.webp",
-        "full": "/assets/stock/cda37da4898a2741368e2342bee55f343b4c0c88b3c131c1d9428338cc01f97d.webp"
+        "portrait": "/assets/classes/captain-r1-c5c4ade934e5b9c6.webp",
+        "compact-portrait": "/assets/classes/captain-r1-c5c4ade934e5b9c6.webp",
+        "full": "/assets/classes/captain-r1-c5c4ade934e5b9c6.webp"
       },
       "2": {
-        "portrait": "/assets/classes/captain-r2-v3.webp",
-        "compact-portrait": "/assets/classes/captain-r2-v3.webp",
-        "full": "/assets/stock/c5c74f150ddafbbf67ce2b6dafb565e0ba12fb2106caeeabb4ccbb88828d0c0a.webp"
+        "portrait": "/assets/classes/captain-r2-80dde0a631c9497b.webp",
+        "compact-portrait": "/assets/classes/captain-r2-80dde0a631c9497b.webp",
+        "full": "/assets/classes/captain-r2-80dde0a631c9497b.webp"
       },
       "3": {
-        "portrait": "/assets/classes/captain-r3-v3.webp",
-        "compact-portrait": "/assets/classes/captain-r3-v3.webp",
-        "full": "/assets/stock/cf4d4faaaae278da40af501bba214db6ec94455a125223757a6b9dea1b4db607.webp"
+        "portrait": "/assets/classes/captain-r3-4ae377b592a5a2d7.webp",
+        "compact-portrait": "/assets/classes/captain-r3-4ae377b592a5a2d7.webp",
+        "full": "/assets/classes/captain-r3-4ae377b592a5a2d7.webp"
       },
       "4": {
-        "portrait": "/assets/classes/captain-r4-v3.webp",
-        "compact-portrait": "/assets/classes/captain-r4-v3.webp",
-        "full": "/assets/stock/17db0e69791f49f0ff3e1bfbcf8f6d5a92c269563c3511c9aeb4d9a032cfa757.webp"
+        "portrait": "/assets/classes/captain-r4-44a85f8b99d27dd8.webp",
+        "compact-portrait": "/assets/classes/captain-r4-44a85f8b99d27dd8.webp",
+        "full": "/assets/classes/captain-r4-44a85f8b99d27dd8.webp"
       }
     }
   },
@@ -1770,57 +1775,57 @@ export const CLASS_ANIMAL_ART: Record<string, AnimalClassArtEntry> = {
   "engineer": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/dbb3b353251d42325407512401764e46cba514c7159d7eedfaf92a3a913cd227.webp",
-        "portrait": "/assets/stock/ee51aa29056fd33fa9473ffba5afeda19622da8d181c8704d9c6b48b57110d56.webp",
-        "compact-portrait": "/assets/stock/4a831a53b514dbfd41c99275b9ce2721d915b33045d0f50927e583a7b999d03b.webp"
+        "full": "/assets/classes/engineer-r0-dabe8f83c97474c8.webp",
+        "portrait": "/assets/classes/engineer-r0-dabe8f83c97474c8.webp",
+        "compact-portrait": "/assets/classes/engineer-r0-dabe8f83c97474c8.webp"
       },
       "1": {
-        "full": "/assets/stock/caef0950c2162fadbe6c72be6a971e7e97911f3747ff53f07834e47fab7679cc.webp",
-        "portrait": "/assets/stock/cab944af5ef604aec7f11cc09e36a84ed3617a46a6345ab3681b67ed84d96620.webp",
-        "compact-portrait": "/assets/stock/f7d0c1f5701a4056265bab790c6bc1e6fdae7dd38b43f806f05ebdb751181d97.webp"
+        "full": "/assets/classes/engineer-r1-d8211be417bc2631.webp",
+        "portrait": "/assets/classes/engineer-r1-d8211be417bc2631.webp",
+        "compact-portrait": "/assets/classes/engineer-r1-d8211be417bc2631.webp"
       },
       "2": {
-        "full": "/assets/stock/c15f5bf715289e8a5ade9b3d6bd3db28d19c153bb8f8b21ce34ec8f4c230dbad.webp",
-        "portrait": "/assets/stock/b0ba80641eb183ee060725e32d3845d61326161b2584d093e3ac25ecd63d9caf.webp",
-        "compact-portrait": "/assets/stock/2dcdf4bf6a634e101362a2ddc1e7da3ac734f92b8937842dc68d7157c839d643.webp"
+        "full": "/assets/classes/engineer-r2-67bdbd2016b57111.webp",
+        "portrait": "/assets/classes/engineer-r2-67bdbd2016b57111.webp",
+        "compact-portrait": "/assets/classes/engineer-r2-67bdbd2016b57111.webp"
       },
       "3": {
-        "full": "/assets/stock/b3087ed6fccaf98abf216d99e2fea500c078aea495ab0d49919660527b9ba486.webp",
-        "portrait": "/assets/stock/f766d74090f41a8567cdfa566f74cb82db85ea6080771958f36cfe4e433697b1.webp",
-        "compact-portrait": "/assets/stock/27717b86c8f3b76a851072b1bbe6b9d243113d9612e7c39511eafade8b681f41.webp"
+        "full": "/assets/classes/engineer-r3-5bbe8cd4a71133f2.webp",
+        "portrait": "/assets/classes/engineer-r3-5bbe8cd4a71133f2.webp",
+        "compact-portrait": "/assets/classes/engineer-r3-5bbe8cd4a71133f2.webp"
       },
       "4": {
-        "full": "/assets/stock/39d79c44f2259480c2dfb13bd2de5e5b046985fc01d0c5c35627086c6ecccf6a.webp",
-        "portrait": "/assets/stock/bd54fbcd1cc3cdf583154cb6d3bb73dfdfc22677eb46824cc3d3b39fd7704431.webp",
-        "compact-portrait": "/assets/stock/48972b0b18614fd3f2124141eaf48c6b2b80bc03f2030d4efff6f1ac23132cfc.webp"
+        "full": "/assets/classes/engineer-r4-d813536ef4902dae.webp",
+        "portrait": "/assets/classes/engineer-r4-d813536ef4902dae.webp",
+        "compact-portrait": "/assets/classes/engineer-r4-d813536ef4902dae.webp"
       }
     }
   },
   "guardian": {
     "ranks": {
       "0": {
-        "portrait": "/assets/classes/guardian-r0-v3.webp",
-        "compact-portrait": "/assets/classes/guardian-r0-v3.webp",
+        "portrait": "/assets/stock/36d807b909f84540b816d1eb3111a5331617a3a595114728cbcc8598842dbac4.webp",
+        "compact-portrait": "/assets/stock/7dbe94960f5044d427800a8b7afc537d1bb2e10b0654e6440baf1407d59497fc.webp",
         "full": "/assets/stock/260a3722225f05ae3527b5b53b64d2feebad6056bb8466797f8d467186f0044b.webp"
       },
       "1": {
-        "portrait": "/assets/classes/guardian-r1-v3.webp",
-        "compact-portrait": "/assets/classes/guardian-r1-v3.webp",
+        "portrait": "/assets/stock/8ce418a464dfb8442855499054c521bef5b941d39b1ba5aeb67d7a646faef58a.webp",
+        "compact-portrait": "/assets/stock/0043b9cfec83df7d687f337418806c5bed8d0780416cbe7cc1826b11d3f01af1.webp",
         "full": "/assets/stock/b07721b8f3aad32b64588c3a07540476ccaaedcbdd5248b5b45140eeb488c116.webp"
       },
       "2": {
-        "portrait": "/assets/classes/guardian-r2-v3.webp",
-        "compact-portrait": "/assets/classes/guardian-r2-v3.webp",
+        "portrait": "/assets/stock/1f968f55d781d546271a2fa9c6928d3a7362d01bc5d85e816955975db6ef2ac6.webp",
+        "compact-portrait": "/assets/stock/c4ec0e9e27fe910de45e021f6791cc4f7ab9b81dcd941a3fb66c77798a418c52.webp",
         "full": "/assets/stock/7eb00e1e041af6c3e743b051df130bc0c3261a4b1fc25bc018a4b8e6f3cacd65.webp"
       },
       "3": {
-        "portrait": "/assets/classes/guardian-r3-v3.webp",
-        "compact-portrait": "/assets/classes/guardian-r3-v3.webp",
+        "portrait": "/assets/stock/2ec5880e453e87e710a9e87219acc4fad12a8d777587a991859873a075c650d0.webp",
+        "compact-portrait": "/assets/stock/5096595a69afe61ca0f8313fe8568695cfcad7f299446a19c77e85d2efad897f.webp",
         "full": "/assets/stock/ca8fa4c5eef8f9741453f331e6f1db6cb3a05d06c6c59f1a8bf20ac5a3147a92.webp"
       },
       "4": {
-        "portrait": "/assets/classes/guardian-r4-v3.webp",
-        "compact-portrait": "/assets/classes/guardian-r4-v3.webp",
+        "portrait": "/assets/stock/a7d5b4af45b95851559a0d2c34a8ebc38a48fdc62a2f70dfb404f5cd337e246d.webp",
+        "compact-portrait": "/assets/stock/982095a9fc942300c4b2e4b88a233945d39385776d507c2adbc76a159426c2f9.webp",
         "full": "/assets/stock/6e3dac443caf3f89ba88b5d6f0c1a96db4f433e34442a584e4791ec751ab8c9e.webp"
       }
     }
@@ -1857,261 +1862,261 @@ export const CLASS_ANIMAL_ART: Record<string, AnimalClassArtEntry> = {
   "hunter": {
     "ranks": {
       "0": {
-        "portrait": "/assets/stock/8e800a667d934f3becb64d45446c7bc11e092c02a39ad33fd90ab30c665113d1.webp",
-        "compact-portrait": "/assets/stock/7d08514409b23e36da084f5b6639e959cca33530980c2b65c4deddb5f02ed694.webp",
-        "full": "/assets/stock/ad0c6b9488a1000242dee759b2d820381789d3118908105d1d07dd737b0b5b44.webp"
+        "portrait": "/assets/classes/hunter-r0-34291ecfb7f10f99.webp",
+        "compact-portrait": "/assets/classes/hunter-r0-34291ecfb7f10f99.webp",
+        "full": "/assets/classes/hunter-r0-34291ecfb7f10f99.webp"
       },
       "1": {
-        "portrait": "/assets/stock/f4c12b54d65984f47574133ba0a0f8f805115bfbfbd409d7d8393076a42393fe.webp",
-        "compact-portrait": "/assets/stock/2775196656d4a02c07ef3a89facfbada6557e6453c42f05ed737bbfb6ae6a21a.webp",
-        "full": "/assets/stock/a20d6b6b984051a5bb9ea09b072d397b219781d4e40d7e1c90cff8acfbd7d060.webp"
+        "portrait": "/assets/classes/hunter-r1-2f2843940986e6a2.webp",
+        "compact-portrait": "/assets/classes/hunter-r1-2f2843940986e6a2.webp",
+        "full": "/assets/classes/hunter-r1-2f2843940986e6a2.webp"
       },
       "2": {
-        "portrait": "/assets/stock/a2f239cc4e2a8c2769259e3c3f3f12ed56450d821f7760b34a1437d4c1573fb1.webp",
-        "compact-portrait": "/assets/stock/c121b08b72252e60230d6135dcfd694f9d6e811f9c207c09ff937893d2b00fd8.webp",
-        "full": "/assets/stock/265c21fca8ec6b6a6a032c2b3421fc89f03a4c458127967bd65ad3822685cab7.webp"
+        "portrait": "/assets/classes/hunter-r2-4adcc919f57b33de.webp",
+        "compact-portrait": "/assets/classes/hunter-r2-4adcc919f57b33de.webp",
+        "full": "/assets/classes/hunter-r2-4adcc919f57b33de.webp"
       },
       "3": {
-        "portrait": "/assets/stock/37e56405cf2b6aa1aaeba405736e78735215c962fd5bd30d032f0f2fb6e6e527.webp",
-        "compact-portrait": "/assets/stock/17a929e5ca9669c8768cee3917cae2324ef70ea339776b04d2abfa5e9005c372.webp",
-        "full": "/assets/stock/4ba12bf721743672b02cd3b13ce045e8f82c8d10bc54f14da4b600d0cd367346.webp"
+        "portrait": "/assets/classes/hunter-r3-c7d832256de6b4c0.webp",
+        "compact-portrait": "/assets/classes/hunter-r3-c7d832256de6b4c0.webp",
+        "full": "/assets/classes/hunter-r3-c7d832256de6b4c0.webp"
       },
       "4": {
-        "portrait": "/assets/stock/52dc9eac8c927ade2f31eea532107d24af0d2d7c84c08c06616fd83a15612d70.webp",
-        "compact-portrait": "/assets/stock/aa554f1c73d66f121a58da66bf18861dc0eb5dc244385c08acf90f874ed2c980.webp",
-        "full": "/assets/stock/269ea2e1966fc0178877df6a07dcca0a3048421f831a6967cd2487e03209b8ab.webp"
+        "portrait": "/assets/classes/hunter-r4-74338001f996c5aa.webp",
+        "compact-portrait": "/assets/classes/hunter-r4-74338001f996c5aa.webp",
+        "full": "/assets/classes/hunter-r4-74338001f996c5aa.webp"
       }
     }
   },
   "illusionist": {
     "ranks": {
       "2": {
-        "full": "/assets/stock/ff660cf9674f946cae3ddbeed3b5be0eda65f5d45fc6c3ae151111c0b0b1f001.webp",
-        "portrait": "/assets/stock/70f7db89c15149c92028165cf96e34cf16ca4eb32a8a9ad9b70a8b3a89a47402.webp",
-        "compact-portrait": "/assets/stock/0932cb1e1036638b68d32e00e5b02b959826e16f9b93169fc02b234850c8a3f3.webp"
+        "full": "/assets/classes/illusionist-r2-429532e1dd6baeb5.webp",
+        "portrait": "/assets/classes/illusionist-r2-429532e1dd6baeb5.webp",
+        "compact-portrait": "/assets/classes/illusionist-r2-429532e1dd6baeb5.webp"
       },
       "0": {
-        "full": "/assets/stock/5396a3c7b16c86199d3aa6c3cc30fd7f1923e4ad8915401ed60dd0f699478bf0.webp",
-        "portrait": "/assets/stock/06fb91dd68e06c41b33d9784885064131d2508b61215f1fc56c7d81a1522b78b.webp",
-        "compact-portrait": "/assets/stock/dd8aa3314d00b7b3f3463e7f51ba52574572689a68af552e186cb545b137c218.webp"
+        "full": "/assets/classes/illusionist-r0-a292b4c1cb4d2dbe.webp",
+        "portrait": "/assets/classes/illusionist-r0-a292b4c1cb4d2dbe.webp",
+        "compact-portrait": "/assets/classes/illusionist-r0-a292b4c1cb4d2dbe.webp"
       },
       "1": {
-        "full": "/assets/stock/7fc96e74657dc3e05e8da2e9fe747a896411095d5e4e00480323d9e5ef4cc514.webp",
-        "portrait": "/assets/stock/f9995e3dab4f160de917fd350daabbb427f7a94b485c905e9f6d2a31dfb606ea.webp",
-        "compact-portrait": "/assets/stock/a63f81f5521cf1700e36fb39550183ec5281ca2cff30a31ee67f00142ec4499c.webp"
+        "full": "/assets/classes/illusionist-r1-94c6721e6b64574f.webp",
+        "portrait": "/assets/classes/illusionist-r1-94c6721e6b64574f.webp",
+        "compact-portrait": "/assets/classes/illusionist-r1-94c6721e6b64574f.webp"
       },
       "3": {
-        "full": "/assets/stock/171939e3ab5c95c9c21b2460d6ad5ac514b698d3ace5fc77130873a09a7f39ce.webp",
-        "portrait": "/assets/stock/4a518f2b995a3ec6bfc6d23dfa217fc2bb8ebc96242007e7a37008a73d5d3b3c.webp",
-        "compact-portrait": "/assets/stock/a1c670f4b74d5d580b4cbd178e45709147d4d3afe6909aa252a28145ee4d0f13.webp"
+        "full": "/assets/classes/illusionist-r3-0b00de3bbfb7566b.webp",
+        "portrait": "/assets/classes/illusionist-r3-0b00de3bbfb7566b.webp",
+        "compact-portrait": "/assets/classes/illusionist-r3-0b00de3bbfb7566b.webp"
       },
       "4": {
-        "full": "/assets/stock/e2809b8f74b48792203b36e8b7a336e2f947625f3e6d04b948d684194a70fd1a.webp",
-        "portrait": "/assets/stock/951809894b93de7b47bb94a4c241a9959969777d0cc0d64cffd96568c727c603.webp",
-        "compact-portrait": "/assets/stock/45b4d3940e5a52f5fa141b92c26cf023a2e48070bc1dcc830ac3291229bfd19c.webp"
+        "full": "/assets/classes/illusionist-r4-ca1d0f4869f98829.webp",
+        "portrait": "/assets/classes/illusionist-r4-ca1d0f4869f98829.webp",
+        "compact-portrait": "/assets/classes/illusionist-r4-ca1d0f4869f98829.webp"
       }
     }
   },
   "jester": {
     "ranks": {
       "0": {
-        "compact-portrait": "/assets/stock/d18fbb030588bdb70798f9fa5578dd19b137835e364c830b5c09e60bddeec843.webp",
-        "full": "/assets/stock/0ba2d16289629e5f1800570bc10cd5a3b3fc0f4a4d3b5bafbe0a2e7635b80b23.webp",
-        "portrait": "/assets/stock/df9b2af3242403ff0b60828ccd8962c7f8ee75c13e4720b2b6c1a9130d211bd0.webp"
+        "compact-portrait": "/assets/classes/jester-r0-400dffcad49e5e4a.webp",
+        "full": "/assets/classes/jester-r0-400dffcad49e5e4a.webp",
+        "portrait": "/assets/classes/jester-r0-400dffcad49e5e4a.webp"
       },
       "1": {
-        "compact-portrait": "/assets/stock/41996303616c9239d56c8316029746e4ed344b7364eb4b76b294b41323574179.webp",
-        "full": "/assets/stock/bdbe89e936dcb5560e3d3df4d224858d7b85871bf6b6ef6989db32a4b51708a4.webp",
-        "portrait": "/assets/stock/592ad5282bae1f67ee122c1bf73951d73eada22caf2fa63ec3b877a69e2330f0.webp"
+        "compact-portrait": "/assets/classes/jester-r1-455ccb0f6e1712f3.webp",
+        "full": "/assets/classes/jester-r1-455ccb0f6e1712f3.webp",
+        "portrait": "/assets/classes/jester-r1-455ccb0f6e1712f3.webp"
       },
       "2": {
-        "compact-portrait": "/assets/stock/11a897cc85f958357d1c7d2e700ea7b7342e6e16050959beb4a053a7ca875f51.webp",
-        "full": "/assets/stock/4ea5feb28cf3aa1c6a4c54477df202a3c9d39e69c44927edae2f18badbe483b7.webp",
-        "portrait": "/assets/stock/f19339ecb06614679b018223de8e18405b558c926106966b19ef7b1e3a2351ac.webp"
+        "compact-portrait": "/assets/classes/jester-r2-77b427da197376a3.webp",
+        "full": "/assets/classes/jester-r2-77b427da197376a3.webp",
+        "portrait": "/assets/classes/jester-r2-77b427da197376a3.webp"
       },
       "3": {
-        "compact-portrait": "/assets/stock/0441cd8f9cbc00e573a051f4ba9c9ae27e718b22cdb9b536ea612d9fe2e3e79c.webp",
-        "full": "/assets/stock/6d84ea2aff5933537e3d34a89c87ab20196c36154e27293a0555e54555c922aa.webp",
-        "portrait": "/assets/stock/3e7fbba45bb0d5eda4bf32162d43e64846ded145a1df2294a3cbbefc98f2b2dd.webp"
+        "compact-portrait": "/assets/classes/jester-r3-71afc5c5911ba07a.webp",
+        "full": "/assets/classes/jester-r3-71afc5c5911ba07a.webp",
+        "portrait": "/assets/classes/jester-r3-71afc5c5911ba07a.webp"
       },
       "4": {
-        "compact-portrait": "/assets/stock/47842f0474b68dc0b92ac8f88780f94cf7fa5cb0ac670ff03320a709a5dc03fe.webp",
-        "full": "/assets/stock/c70e15bc1a0aaf4a04bb27d89fdad87ad0f7cd065d1f6714330d75fb6ab824bf.webp",
-        "portrait": "/assets/stock/81ed9c4ee8e685d774176a4d3968198325b555ef6b855380f456b94ad49cec0c.webp"
+        "compact-portrait": "/assets/classes/jester-r4-d62deb796757cd8b.webp",
+        "full": "/assets/classes/jester-r4-d62deb796757cd8b.webp",
+        "portrait": "/assets/classes/jester-r4-d62deb796757cd8b.webp"
       }
     }
   },
   "knight": {
     "ranks": {
       "2": {
-        "full": "/assets/stock/f6dcc3bbba0d3462e82d0e9bc72b67197cf21df26d22f315921145e9312e28be.webp",
-        "portrait": "/assets/classes/knight-r2-v3.webp",
-        "compact-portrait": "/assets/classes/knight-r2-v3.webp"
+        "full": "/assets/classes/knight-r2-48c42b3c0ae595a0.webp",
+        "portrait": "/assets/classes/knight-r2-48c42b3c0ae595a0.webp",
+        "compact-portrait": "/assets/classes/knight-r2-48c42b3c0ae595a0.webp"
       },
       "0": {
-        "full": "/assets/stock/c34eb77950b139e4d2cedf3f2938f3849947449f9a065fc47f76b79a72f3dd06.webp",
-        "portrait": "/assets/classes/knight-r0-v3.webp",
-        "compact-portrait": "/assets/classes/knight-r0-v3.webp"
+        "full": "/assets/classes/knight-r0-bde775f16a13d5b1.webp",
+        "portrait": "/assets/classes/knight-r0-bde775f16a13d5b1.webp",
+        "compact-portrait": "/assets/classes/knight-r0-bde775f16a13d5b1.webp"
       },
       "1": {
-        "full": "/assets/stock/7824ebc5a598e8e11f5418dc465faa746e46f3e4263badd978040e4ed727cf24.webp",
-        "portrait": "/assets/classes/knight-r1-v3.webp",
-        "compact-portrait": "/assets/classes/knight-r1-v3.webp"
+        "full": "/assets/classes/knight-r1-b77151445f4fd5e1.webp",
+        "portrait": "/assets/classes/knight-r1-b77151445f4fd5e1.webp",
+        "compact-portrait": "/assets/classes/knight-r1-b77151445f4fd5e1.webp"
       },
       "3": {
-        "full": "/assets/stock/4465f2f5669f609a68b5d62493ecc26a2553d0014733589ef7dcd47b17019142.webp",
-        "portrait": "/assets/classes/knight-r3-v3.webp",
-        "compact-portrait": "/assets/classes/knight-r3-v3.webp"
+        "full": "/assets/classes/knight-r3-f82417918280baaa.webp",
+        "portrait": "/assets/classes/knight-r3-f82417918280baaa.webp",
+        "compact-portrait": "/assets/classes/knight-r3-f82417918280baaa.webp"
       },
       "4": {
-        "full": "/assets/stock/5106dfda04ac53972a5380d0863cb1fa95960f7c8deb1c98ca665354f4b9bd67.webp",
-        "portrait": "/assets/classes/knight-r4-v3.webp",
-        "compact-portrait": "/assets/classes/knight-r4-v3.webp"
+        "full": "/assets/classes/knight-r4-1dabc5c37bab634c.webp",
+        "portrait": "/assets/classes/knight-r4-1dabc5c37bab634c.webp",
+        "compact-portrait": "/assets/classes/knight-r4-1dabc5c37bab634c.webp"
       }
     }
   },
   "mediator": {
     "ranks": {
       "0": {
-        "compact-portrait": "/assets/classes/herald-r0-v3.webp",
-        "full": "/assets/stock/894a4f584aa282d17661e115a02f1ab229aa53a00eca55302554bd98482a5413.webp",
-        "portrait": "/assets/classes/herald-r0-v3.webp"
+        "compact-portrait": "/assets/classes/herald-r0-e3d6de36dde02fb3.webp",
+        "full": "/assets/classes/herald-r0-e3d6de36dde02fb3.webp",
+        "portrait": "/assets/classes/herald-r0-e3d6de36dde02fb3.webp"
       },
       "1": {
-        "compact-portrait": "/assets/classes/herald-r1-v3.webp",
-        "full": "/assets/stock/31bffd1e79cf9b015a0a39c409af546b5abc07c5eb2e02464490e16652fa63a9.webp",
-        "portrait": "/assets/classes/herald-r1-v3.webp"
+        "compact-portrait": "/assets/classes/herald-r1-86943a69e22e7dd9.webp",
+        "full": "/assets/classes/herald-r1-86943a69e22e7dd9.webp",
+        "portrait": "/assets/classes/herald-r1-86943a69e22e7dd9.webp"
       },
       "2": {
-        "compact-portrait": "/assets/classes/herald-r2-v3.webp",
-        "full": "/assets/stock/015369e98344f43512b02540848be0c506d7033d4e426d3349abb142a460f704.webp",
-        "portrait": "/assets/classes/herald-r2-v3.webp"
+        "compact-portrait": "/assets/classes/herald-r2-1b74cf0915ee39fa.webp",
+        "full": "/assets/classes/herald-r2-1b74cf0915ee39fa.webp",
+        "portrait": "/assets/classes/herald-r2-1b74cf0915ee39fa.webp"
       },
       "3": {
-        "compact-portrait": "/assets/classes/herald-r3-v3.webp",
-        "full": "/assets/stock/ba1d383be77c540f5e24dac649bbbb3a9e2a7a8164a0023fa7eadec76dd73524.webp",
-        "portrait": "/assets/classes/herald-r3-v3.webp"
+        "compact-portrait": "/assets/classes/herald-r3-b4ebd0b1abf16f3b.webp",
+        "full": "/assets/classes/herald-r3-b4ebd0b1abf16f3b.webp",
+        "portrait": "/assets/classes/herald-r3-b4ebd0b1abf16f3b.webp"
       },
       "4": {
-        "compact-portrait": "/assets/classes/herald-r4-v3.webp",
-        "full": "/assets/stock/e449f9690e4d4a7cbbe32d2bc5884b02829ea1e7accd3a98b1a204ef14e0ce81.webp",
-        "portrait": "/assets/classes/herald-r4-v3.webp"
+        "compact-portrait": "/assets/classes/herald-r4-9a9027d9f21e0f3b.webp",
+        "full": "/assets/classes/herald-r4-9a9027d9f21e0f3b.webp",
+        "portrait": "/assets/classes/herald-r4-9a9027d9f21e0f3b.webp"
       }
     }
   },
   "monk": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/42ee8996724f78c925136ba32a23276228d43e19aeb5913c739f2d66f1952d58.webp",
-        "portrait": "/assets/stock/d98a34afbdc914cec76c495d412e5a0e1f3f10f2eccf6e63986e65f18e568a39.webp",
-        "compact-portrait": "/assets/stock/737382d0d3b0fa40779455fb4d6f7d66f1f6c694332aacd92c7e8dd06bf2df4c.webp"
+        "full": "/assets/classes/monk-r0-3516f04668722ee2.webp",
+        "portrait": "/assets/classes/monk-r0-3516f04668722ee2.webp",
+        "compact-portrait": "/assets/classes/monk-r0-3516f04668722ee2.webp"
       },
       "1": {
-        "full": "/assets/stock/55a91f5debc710fbf1d11375eeb858496d610526446f8c929acf74dcf7aa6576.webp",
-        "portrait": "/assets/stock/3fded23d79ce3e17c63bde1136e0148db2d1e685c4ead2c80b11bc4fa7840219.webp",
-        "compact-portrait": "/assets/stock/4b07cc7c873fc2aebf836bc3ebfc8fa122d8d86b4804e095ef6c35630ceeba9e.webp"
+        "full": "/assets/classes/monk-r1-71fb42de380b8ce1.webp",
+        "portrait": "/assets/classes/monk-r1-71fb42de380b8ce1.webp",
+        "compact-portrait": "/assets/classes/monk-r1-71fb42de380b8ce1.webp"
       },
       "2": {
-        "full": "/assets/stock/1849f035b7fcbe17bd7f5f7d54476de49caa3e6c234f42915dca5834fcf55cda.webp",
-        "portrait": "/assets/stock/7b32e00ec3e0eadf41db41f1f468b8a9c6fe2d109d55e1b59d918743c24f09c7.webp",
-        "compact-portrait": "/assets/stock/30c7e2e72619667bf4bfa03af77b9be84f6a187c663b77b2e77da1368bfe318f.webp"
+        "full": "/assets/classes/monk-r2-bdaedc68e3b757f5.webp",
+        "portrait": "/assets/classes/monk-r2-bdaedc68e3b757f5.webp",
+        "compact-portrait": "/assets/classes/monk-r2-bdaedc68e3b757f5.webp"
       },
       "3": {
-        "full": "/assets/stock/63ce48bc8a70ce2660972554ae4ac17197e38c68a9636d592190ad0e619e1912.webp",
-        "portrait": "/assets/stock/99f9253326daaa60485be876e9f4c14c4c3c8d336f2a3eba1e2456ab501f1a8e.webp",
-        "compact-portrait": "/assets/stock/c35e8861964e401a67b56e4e599265c9d713e47c101eba81c326aa55ecb77622.webp"
+        "full": "/assets/classes/monk-r3-49efdadbb78a377c.webp",
+        "portrait": "/assets/classes/monk-r3-49efdadbb78a377c.webp",
+        "compact-portrait": "/assets/classes/monk-r3-49efdadbb78a377c.webp"
       },
       "4": {
-        "full": "/assets/stock/00417ed03ac7d8f19aad698f05dc29d1d13708c630ccee55d2dca2bbe3bea41e.webp",
-        "portrait": "/assets/stock/8a34ac30793425ed9491ee1e00911842c0c7f63d63579449998c912f71841226.webp",
-        "compact-portrait": "/assets/stock/fbd04930e75df4d6bf78ccde65d79bea9794bc85cd88ffd5e4054d3d7fd186c8.webp"
+        "full": "/assets/classes/monk-r4-d678b20077c5dd54.webp",
+        "portrait": "/assets/classes/monk-r4-d678b20077c5dd54.webp",
+        "compact-portrait": "/assets/classes/monk-r4-d678b20077c5dd54.webp"
       }
     }
   },
   "paladin": {
     "ranks": {
       "0": {
-        "portrait": "/assets/classes/paladin-r0-v3.webp",
-        "compact-portrait": "/assets/classes/paladin-r0-v3.webp",
-        "full": "/assets/stock/8f3d5a9905dde5fb9febbd339eda447f5d80ae603653f9af04bb5f662e574fe2.webp"
+        "portrait": "/assets/classes/paladin-r0-77d73dc1c8e8a365.webp",
+        "compact-portrait": "/assets/classes/paladin-r0-77d73dc1c8e8a365.webp",
+        "full": "/assets/classes/paladin-r0-77d73dc1c8e8a365.webp"
       },
       "1": {
-        "portrait": "/assets/classes/paladin-r1-v3.webp",
-        "compact-portrait": "/assets/classes/paladin-r1-v3.webp",
-        "full": "/assets/stock/32e62ef67eda139aaffe87f5fb52cb8b477f288d47fb663cdb8ce589574d724f.webp"
+        "portrait": "/assets/classes/paladin-r1-9f10be6b2cded38b.webp",
+        "compact-portrait": "/assets/classes/paladin-r1-9f10be6b2cded38b.webp",
+        "full": "/assets/classes/paladin-r1-9f10be6b2cded38b.webp"
       },
       "2": {
-        "portrait": "/assets/classes/paladin-r2-v3.webp",
-        "compact-portrait": "/assets/classes/paladin-r2-v3.webp",
-        "full": "/assets/stock/7f7a45929fb3ab1a19749c575433f8d558f6be31c36616d3d7477e4be79ae52e.webp"
+        "portrait": "/assets/classes/paladin-r2-bc0a52c8cb76cf54.webp",
+        "compact-portrait": "/assets/classes/paladin-r2-bc0a52c8cb76cf54.webp",
+        "full": "/assets/classes/paladin-r2-bc0a52c8cb76cf54.webp"
       },
       "3": {
-        "portrait": "/assets/classes/paladin-r3-v3.webp",
-        "compact-portrait": "/assets/classes/paladin-r3-v3.webp",
-        "full": "/assets/stock/db0e93b993595652516dc008766cbfdf93ed1a1b871fe817bdf45def21388091.webp"
+        "portrait": "/assets/classes/paladin-r3-2fac24736442a9cb.webp",
+        "compact-portrait": "/assets/classes/paladin-r3-2fac24736442a9cb.webp",
+        "full": "/assets/classes/paladin-r3-2fac24736442a9cb.webp"
       },
       "4": {
-        "portrait": "/assets/classes/paladin-r4-v3.webp",
-        "compact-portrait": "/assets/classes/paladin-r4-v3.webp",
-        "full": "/assets/stock/df80115c00ddf774d1e803b2e1546a45fc2a0c8c610d60ac185a24df294c37bb.webp"
+        "portrait": "/assets/classes/paladin-r4-65fef2f0654c559d.webp",
+        "compact-portrait": "/assets/classes/paladin-r4-65fef2f0654c559d.webp",
+        "full": "/assets/classes/paladin-r4-65fef2f0654c559d.webp"
       }
     }
   },
   "pathfinder": {
     "ranks": {
       "0": {
-        "portrait": "/assets/stock/1640c2440cf050bb60a9716228e31cee0d71205646af47e52a807dca35c80f96.webp",
-        "compact-portrait": "/assets/stock/2ebfbc87e073853caece4b7f04ed492dcf569a569517f187eed71e5d8d305fb2.webp",
-        "full": "/assets/stock/3e1bed9ca7e0764911f9b5693ff7d356c1697052f06c019f7cd5f1674fb4bb64.webp"
+        "portrait": "/assets/classes/pathfinder-r0-4aff58020f307e1f.webp",
+        "compact-portrait": "/assets/classes/pathfinder-r0-4aff58020f307e1f.webp",
+        "full": "/assets/classes/pathfinder-r0-4aff58020f307e1f.webp"
       },
       "1": {
-        "portrait": "/assets/stock/101786a4c71ca459ad994baecd7b977a3273886347266400ad1493e358b76c3f.webp",
-        "compact-portrait": "/assets/stock/03d02f8c8a3fd3ee07bdc34904aac1eaccd8ae685543f35ce5209402de71c44a.webp",
-        "full": "/assets/stock/b31fba7df7c5f0f3bff49ebc7d642b79b04a6f08f18f7b72a4f8b8d9715e768e.webp"
+        "portrait": "/assets/classes/pathfinder-r1-ad52bf78d4c8be9c.webp",
+        "compact-portrait": "/assets/classes/pathfinder-r1-ad52bf78d4c8be9c.webp",
+        "full": "/assets/classes/pathfinder-r1-ad52bf78d4c8be9c.webp"
       },
       "2": {
-        "portrait": "/assets/stock/2a154784de457518f52f3c342ed894549e740f42e316a61a649a7a17a35066fd.webp",
-        "compact-portrait": "/assets/stock/5de4cc274c760ae046be0b7673ec0d519db0327595ee579095529a955f1ed0d6.webp",
-        "full": "/assets/stock/d270cfbc06ebaaf9e41d4dbaff14ed79fa351b955b3c26298f7554219df946f6.webp"
+        "portrait": "/assets/classes/pathfinder-r2-c763c220bf7ff435.webp",
+        "compact-portrait": "/assets/classes/pathfinder-r2-c763c220bf7ff435.webp",
+        "full": "/assets/classes/pathfinder-r2-c763c220bf7ff435.webp"
       },
       "3": {
-        "portrait": "/assets/stock/df0ee291b63a6c41fcb51512f7167837e8c5f11200a11828c0290a4bd0ccbc17.webp",
-        "compact-portrait": "/assets/stock/d06ad38868fd9e751edc3e9c77ab429e6b8623c6a5c8381a220c2a890b275a0f.webp",
-        "full": "/assets/stock/fc1674d361332fca1705102f78488478fb6a7ad04ac415ba9d61f9c33dcd0f07.webp"
+        "portrait": "/assets/classes/pathfinder-r3-7cad94917d1bb1f8.webp",
+        "compact-portrait": "/assets/classes/pathfinder-r3-7cad94917d1bb1f8.webp",
+        "full": "/assets/classes/pathfinder-r3-7cad94917d1bb1f8.webp"
       },
       "4": {
-        "portrait": "/assets/stock/c609d4007a9870c7fd7f2dbbe688b6c936e32ab65fc20fa76145d328f81eebcf.webp",
-        "compact-portrait": "/assets/stock/77392520032bfa6cd87c1363b35e976703c81b024423ae05b57f2b1b2861aeca.webp",
-        "full": "/assets/stock/27c4cf2392446c190b5b5cfcd671c28db29832b895e04a8b9847d6ffeb3a53e8.webp"
+        "portrait": "/assets/classes/pathfinder-r4-541f3e96de8c9cdf.webp",
+        "compact-portrait": "/assets/classes/pathfinder-r4-541f3e96de8c9cdf.webp",
+        "full": "/assets/classes/pathfinder-r4-541f3e96de8c9cdf.webp"
       }
     }
   },
   "rogue": {
     "ranks": {
       "2": {
-        "full": "/assets/stock/dc172e375ea65101b6b804afd7f582885b7b8179754830b4bb4fc0957af3405f.webp",
-        "portrait": "/assets/stock/8e78253dcbbe22331fdbc9ce573e002eeabc62cdca9000f8e47aecd053317ab9.webp",
-        "compact-portrait": "/assets/stock/ad94e7ef90bcba53e9232ad7cd910873ae02cf955bf2ae69983052d8aa0f0e65.webp"
+        "full": "/assets/classes/rogue-r2-c40dd6cc620d4e07.webp",
+        "portrait": "/assets/classes/rogue-r2-c40dd6cc620d4e07.webp",
+        "compact-portrait": "/assets/classes/rogue-r2-c40dd6cc620d4e07.webp"
       },
       "0": {
-        "full": "/assets/stock/17de5bbe32f781d185a0afb217fd9c0be09a88e1ddb7d3374447545658d61217.webp",
-        "portrait": "/assets/stock/b8f78ff89c8aa2b44a7ef86d178769bed1a3eee752de872f538b1c93b83afcf2.webp",
-        "compact-portrait": "/assets/stock/12893dd9f46afe2a52295202fc5e5cd7774d217b8cf461170e9f51be9525743a.webp"
+        "full": "/assets/classes/rogue-r0-8fdad4a53c4f7286.webp",
+        "portrait": "/assets/classes/rogue-r0-8fdad4a53c4f7286.webp",
+        "compact-portrait": "/assets/classes/rogue-r0-8fdad4a53c4f7286.webp"
       },
       "1": {
-        "full": "/assets/stock/46aa406e209c58f8f2f850325f82a7dafea16afbd89ef7ac0dc25a65e0c53648.webp",
-        "portrait": "/assets/stock/40290d2af700bd4cf37f7ff3ada23cef9fd07dcba66fd598341f7be0874051ac.webp",
-        "compact-portrait": "/assets/stock/e9f1f801a4f945f02bdb0c029970bae84c115ed4905184bfcb093730db35f619.webp"
+        "full": "/assets/classes/rogue-r1-9e96b32ab68dd0e9.webp",
+        "portrait": "/assets/classes/rogue-r1-9e96b32ab68dd0e9.webp",
+        "compact-portrait": "/assets/classes/rogue-r1-9e96b32ab68dd0e9.webp"
       },
       "3": {
-        "full": "/assets/stock/1339390fb3fa5e5c11d6907b92bff5a8d2467aba232f110b65721c6a52d51128.webp",
-        "portrait": "/assets/stock/43f19f718abf2aeda537e648861d873aa991dad7ce9d7e0e3f3c143f102f92bf.webp",
-        "compact-portrait": "/assets/stock/97edc94e070bdf8e35fd6280a1226a68e86cd019f940f1c184b01c662b6ab2b7.webp"
+        "full": "/assets/classes/rogue-r3-1f2d16450cfcf68d.webp",
+        "portrait": "/assets/classes/rogue-r3-1f2d16450cfcf68d.webp",
+        "compact-portrait": "/assets/classes/rogue-r3-1f2d16450cfcf68d.webp"
       },
       "4": {
-        "full": "/assets/stock/791a8f172a4bb3dd8b77e1a4e2b8a660d0dcf6aeb8c088440047d3c523f47fa2.webp",
-        "portrait": "/assets/stock/48efc749972215a7f44ebb2e915d6cea78d1c563cd65aab8cfbe48a75e5aa744.webp",
-        "compact-portrait": "/assets/stock/831e46aabdb3a4b52d078e9b02774a8e07c6efd9475c80af9b7f2199877c363f.webp"
+        "full": "/assets/classes/rogue-r4-866694050cd20dbf.webp",
+        "portrait": "/assets/classes/rogue-r4-866694050cd20dbf.webp",
+        "compact-portrait": "/assets/classes/rogue-r4-866694050cd20dbf.webp"
       }
     }
   },
@@ -2176,29 +2181,29 @@ export const CLASS_ANIMAL_ART: Record<string, AnimalClassArtEntry> = {
   "shaman": {
     "ranks": {
       "0": {
-        "compact-portrait": "/assets/stock/9c4e48a4554a2df94ce9362ee9edab7f0572ef60a2c0b4561b2f172df4cb532f.webp",
-        "full": "/assets/stock/823a485a62d94efb92c01a1c91efbfaba229fbe1403fe4da6649694dccf4a61f.webp",
-        "portrait": "/assets/stock/605eecbd57804da17b50156c0042f23f27274113891181509e861939d9956168.webp"
+        "compact-portrait": "/assets/classes/shaman-r0-a1c3608025c86575.webp",
+        "full": "/assets/classes/shaman-r0-a1c3608025c86575.webp",
+        "portrait": "/assets/classes/shaman-r0-a1c3608025c86575.webp"
       },
       "1": {
-        "compact-portrait": "/assets/stock/a8de811e2a0523fb08d1685f15dc6693f75c9d8ef4912ec6097499666ce57593.webp",
-        "full": "/assets/stock/d6f1a9841daf13a20bda1f8f1628745c12ce9ba0dd99673cef3c2ba845d27f06.webp",
-        "portrait": "/assets/stock/7158b66c3fbb8c3ab4b55bc6d3918acf6d52ee42e4113051e19633bcaacd526b.webp"
+        "compact-portrait": "/assets/classes/shaman-r1-c27b59febb694755.webp",
+        "full": "/assets/classes/shaman-r1-c27b59febb694755.webp",
+        "portrait": "/assets/classes/shaman-r1-c27b59febb694755.webp"
       },
       "2": {
-        "compact-portrait": "/assets/stock/b582d65863a6cd099d53e55bba389cf1501c111bec9516a3b6a149ae7b2352c5.webp",
-        "full": "/assets/stock/172ce182e8b37524d6c6ce67b84e5ee7b80c141c771409d3cd916b3f71f8d508.webp",
-        "portrait": "/assets/stock/0866d1cca7671c9570385d6626e85d6f6f94beeae776017fe246634dbeecf8be.webp"
+        "compact-portrait": "/assets/classes/shaman-r2-a2013dcc23abe38f.webp",
+        "full": "/assets/classes/shaman-r2-a2013dcc23abe38f.webp",
+        "portrait": "/assets/classes/shaman-r2-a2013dcc23abe38f.webp"
       },
       "3": {
-        "compact-portrait": "/assets/stock/39b95ff054a3720d79f0dfa2ccfe40f78c0d2af7bbd3905a78f9f334e52e848c.webp",
-        "full": "/assets/stock/d1c58adfb2ba1432cb062cfd6d20b3c2289b924bcad372b52edb3f6659cb6589.webp",
-        "portrait": "/assets/stock/420151b2c88b38f53c12668d2ccc0e49d3afee6fcda5d18c13791840bac9f7c4.webp"
+        "compact-portrait": "/assets/classes/shaman-r3-80290ece5e697b93.webp",
+        "full": "/assets/classes/shaman-r3-80290ece5e697b93.webp",
+        "portrait": "/assets/classes/shaman-r3-80290ece5e697b93.webp"
       },
       "4": {
-        "compact-portrait": "/assets/stock/0e7a887be202728c23a59a39119c79684354537e630696c5f72ebced307d2b74.webp",
-        "full": "/assets/stock/4a98652e05c630cceb811db351f30122466ed57afa12f64f919c0e87d1213aa3.webp",
-        "portrait": "/assets/stock/b9929c4253cb0f814f4c30dbaef02dd352d4608b1082efaae7890473919dfe9b.webp"
+        "compact-portrait": "/assets/classes/shaman-r4-724500fd8e337440.webp",
+        "full": "/assets/classes/shaman-r4-724500fd8e337440.webp",
+        "portrait": "/assets/classes/shaman-r4-724500fd8e337440.webp"
       }
     }
   },
@@ -2234,58 +2239,58 @@ export const CLASS_ANIMAL_ART: Record<string, AnimalClassArtEntry> = {
   "summoner": {
     "ranks": {
       "0": {
-        "compact-portrait": "/assets/stock/4bba0e02ecbd60054e7bf061215dea0c6a5e790b01a20f9f02f3bb8fe2c7adf6.webp",
-        "full": "/assets/stock/9380d671a84babd0ce85f91355e984048cb13c2aa331b3005c78f944da8dc7e1.webp",
-        "portrait": "/assets/stock/d66573663f9ba860cf3df5138698ca68c4ce46dc2bd7f17211d5aab19e1f840f.webp"
+        "compact-portrait": "/assets/classes/summoner-r0-0a0223fb2891887c.webp",
+        "full": "/assets/classes/summoner-r0-0a0223fb2891887c.webp",
+        "portrait": "/assets/classes/summoner-r0-0a0223fb2891887c.webp"
       },
       "1": {
-        "compact-portrait": "/assets/stock/ea04d74312d8071453f6aa436dd511821e88ab94732ea424b7c50f30fa09420b.webp",
-        "full": "/assets/stock/036675220e7af49b09e94f5c3063d32e20694622906021a43242217525ff9df3.webp",
-        "portrait": "/assets/stock/c071233c8961762f0242722957b72d1dc11b2188a6d947202f942e0fcefc78a5.webp"
+        "compact-portrait": "/assets/classes/summoner-r1-6ae48bed242700b9.webp",
+        "full": "/assets/classes/summoner-r1-6ae48bed242700b9.webp",
+        "portrait": "/assets/classes/summoner-r1-6ae48bed242700b9.webp"
       },
       "2": {
-        "compact-portrait": "/assets/stock/a5d20dc4293fcbe76bf97b2e1ffe2dec92606d408476360bba5da5765abdeaf2.webp",
-        "full": "/assets/stock/72a4b355a6ef5dd2f613d7d129dd5ab21fedafa7171e6c24e61d3d7758d38543.webp",
-        "portrait": "/assets/stock/fddceb1a1fec7b02f576ba523d3621d3f83ec2d9dd27f6766bab6226a61eb9a9.webp"
+        "compact-portrait": "/assets/classes/summoner-r2-756f475d1b8b411f.webp",
+        "full": "/assets/classes/summoner-r2-756f475d1b8b411f.webp",
+        "portrait": "/assets/classes/summoner-r2-756f475d1b8b411f.webp"
       },
       "3": {
-        "compact-portrait": "/assets/stock/d7ae1a83ffaee0600d9ca9400ba61e00bb8cea3358e2e06051e967ecbd17926f.webp",
-        "full": "/assets/stock/b7b739a6f9271eac6f6938528eabe02e33f773db096e6e88f18e7394d64cd232.webp",
-        "portrait": "/assets/stock/c17f95d1fd568d91959a4a857a460281b650e0b9406ed7dd710ae2628b30c08b.webp"
+        "compact-portrait": "/assets/classes/summoner-r3-39fd774b4d70e8ee.webp",
+        "full": "/assets/classes/summoner-r3-39fd774b4d70e8ee.webp",
+        "portrait": "/assets/classes/summoner-r3-39fd774b4d70e8ee.webp"
       },
       "4": {
-        "compact-portrait": "/assets/stock/83cff338640671dbee1d8e7e12bee75f3eaca76ab3a592d8178a503d9cfac62c.webp",
-        "full": "/assets/stock/3f06fa2fc92aa8f1a222b6fb24d6afc486689edecc08d89fac4d5e773e8f7332.webp",
-        "portrait": "/assets/stock/f42c1096422d5d76eaf41a17def4124e5c4f82bb4e6a3ef8802fbab397db69e5.webp"
+        "compact-portrait": "/assets/classes/summoner-r4-95fe7a7a2038c49a.webp",
+        "full": "/assets/classes/summoner-r4-95fe7a7a2038c49a.webp",
+        "portrait": "/assets/classes/summoner-r4-95fe7a7a2038c49a.webp"
       }
     }
   },
   "warlock": {
     "ranks": {
       "0": {
-        "portrait": "/assets/classes/warlock-r0-v3.webp",
-        "compact-portrait": "/assets/classes/warlock-r0-v3.webp",
-        "full": "/assets/stock/d1d57b83fe4b469eb156b9cfd81e7f2da6e90429f9618929edb8ec474018b286.webp"
+        "portrait": "/assets/classes/warlock-r0-a87ad5ceeea5325f.webp",
+        "compact-portrait": "/assets/classes/warlock-r0-a87ad5ceeea5325f.webp",
+        "full": "/assets/classes/warlock-r0-a87ad5ceeea5325f.webp"
       },
       "1": {
-        "portrait": "/assets/classes/warlock-r1-v3.webp",
-        "compact-portrait": "/assets/classes/warlock-r1-v3.webp",
-        "full": "/assets/stock/d226bbae1f7caa4be1d5c92c39f4aad5eb287bb37eafd6afa5638990dc256753.webp"
+        "portrait": "/assets/classes/warlock-r1-f07519377aec50d7.webp",
+        "compact-portrait": "/assets/classes/warlock-r1-f07519377aec50d7.webp",
+        "full": "/assets/classes/warlock-r1-f07519377aec50d7.webp"
       },
       "2": {
-        "portrait": "/assets/classes/warlock-r2-v3.webp",
-        "compact-portrait": "/assets/classes/warlock-r2-v3.webp",
-        "full": "/assets/stock/993f38d5ce2629b7b7bed0126b54193912ddbd6a33e4c75f55b85bd9d0623e11.webp"
+        "portrait": "/assets/classes/warlock-r2-4b176d92561fe3e7.webp",
+        "compact-portrait": "/assets/classes/warlock-r2-4b176d92561fe3e7.webp",
+        "full": "/assets/classes/warlock-r2-4b176d92561fe3e7.webp"
       },
       "3": {
-        "portrait": "/assets/classes/warlock-r3-v3.webp",
-        "compact-portrait": "/assets/classes/warlock-r3-v3.webp",
-        "full": "/assets/stock/53b0c10199a5d1c0713a0087ca90aa78b6ac0152612a66bfb4cdc3c6d7fe33be.webp"
+        "portrait": "/assets/classes/warlock-r3-82625fe932f01d0a.webp",
+        "compact-portrait": "/assets/classes/warlock-r3-82625fe932f01d0a.webp",
+        "full": "/assets/classes/warlock-r3-82625fe932f01d0a.webp"
       },
       "4": {
-        "portrait": "/assets/classes/warlock-r4-v3.webp",
-        "compact-portrait": "/assets/classes/warlock-r4-v3.webp",
-        "full": "/assets/stock/d1e10c76552a492f6a375baa041c2f5cf4542c1552dfb7158b774975c921cd78.webp"
+        "portrait": "/assets/classes/warlock-r4-7232ca7ecc09b48f.webp",
+        "compact-portrait": "/assets/classes/warlock-r4-7232ca7ecc09b48f.webp",
+        "full": "/assets/classes/warlock-r4-7232ca7ecc09b48f.webp"
       }
     }
   },
@@ -2321,29 +2326,29 @@ export const CLASS_ANIMAL_ART: Record<string, AnimalClassArtEntry> = {
   "wizard": {
     "ranks": {
       "0": {
-        "compact-portrait": "/assets/stock/6709f7f5b5af326f3f5e1b24d28bcc4e9ea568110184a8f38bbeac6178c79eb8.webp",
-        "full": "/assets/stock/3877aec63f4456ef03c01e4094e4e453c0304a81739c555e62f487f5f13fbd3c.webp",
-        "portrait": "/assets/stock/d0860c5fc8a617dc231b6534a3ab6eec0a5e35b7dd68683fbbc578e24c34cb04.webp"
+        "compact-portrait": "/assets/classes/wizard-r0-c8b66a6c682a5b76.webp",
+        "full": "/assets/classes/wizard-r0-c8b66a6c682a5b76.webp",
+        "portrait": "/assets/classes/wizard-r0-c8b66a6c682a5b76.webp"
       },
       "1": {
-        "compact-portrait": "/assets/stock/29b89451a2f8013c0e8a5f4c044d4ea3c9a17ed4861d7b055a896242aeda239c.webp",
-        "full": "/assets/stock/8efae02b46dd3b21cebfc072951c1220fd6657e8f08f0d589a3980b7fe57634d.webp",
-        "portrait": "/assets/stock/ada76cc966c0f1f36a8e524bd0ad7b2878c98aa8aebeb008c1dcb1f92def5516.webp"
+        "compact-portrait": "/assets/classes/wizard-r1-84b7603ee8e51e26.webp",
+        "full": "/assets/classes/wizard-r1-84b7603ee8e51e26.webp",
+        "portrait": "/assets/classes/wizard-r1-84b7603ee8e51e26.webp"
       },
       "2": {
-        "compact-portrait": "/assets/stock/31e159406e3ff3530fad860a74d5e9ca5ecc2c542409ede02d899ee525016bc8.webp",
-        "full": "/assets/stock/095812c986f60c63b2ecbb8f19ee7cb2f4d9dfbcfe214997084fb644d23b8b80.webp",
-        "portrait": "/assets/stock/11f9d48608d189401e99fb9883e332e6bde5283e1acab4e585faf2fef71d3f56.webp"
+        "compact-portrait": "/assets/classes/wizard-r2-b43d3ae495ade2fa.webp",
+        "full": "/assets/classes/wizard-r2-b43d3ae495ade2fa.webp",
+        "portrait": "/assets/classes/wizard-r2-b43d3ae495ade2fa.webp"
       },
       "3": {
-        "compact-portrait": "/assets/stock/5762c9deb226c2e089bb041fdf7ee75a2cf5c5f2071bbc45e4757fa785736688.webp",
-        "full": "/assets/stock/6ad1b99c477abd755b910e922a2a557b552c577bfa48fe151e7d4f7a3d6a25c6.webp",
-        "portrait": "/assets/stock/852b82df2ab0b8ff9b98f26a4b07061e40e2dab8437a4d279be3adcfc6e6b26d.webp"
+        "compact-portrait": "/assets/classes/wizard-r3-46f8c40f0092c162.webp",
+        "full": "/assets/classes/wizard-r3-46f8c40f0092c162.webp",
+        "portrait": "/assets/classes/wizard-r3-46f8c40f0092c162.webp"
       },
       "4": {
-        "compact-portrait": "/assets/stock/e36bb8d23b10cd86b55c58c7293bca389a3382689c1e23d071d5bbe43fc7da6d.webp",
-        "full": "/assets/stock/8ff57f75df1f669bec3ff40bcad56eccd1cd39ba82c3a41c9df3f5bd0a98cbc3.webp",
-        "portrait": "/assets/stock/6be2a3ce52e33b1352e860559d467eb2185d9392f022a5450915e2f15d333535.webp"
+        "compact-portrait": "/assets/classes/wizard-r4-4e0b5f1595f435ea.webp",
+        "full": "/assets/classes/wizard-r4-4e0b5f1595f435ea.webp",
+        "portrait": "/assets/classes/wizard-r4-4e0b5f1595f435ea.webp"
       }
     }
   }
@@ -2353,452 +2358,452 @@ export const CREATURE_ART: Record<string, CreatureArtEntry> = {
   "basilisk": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/ba8d38e1e6154d545dc6660ac3fffa00f2605842108b05c4edc687ca67a80d5f.webp",
-        "portrait": "/assets/stock/c080ff967cd6c2537b9f7293e7f1622bbd3eba4cd07a16c0ca301b81d7446aac.webp"
+        "full": "/assets/enemies/basilisk-r0-66b505c0ea4cf29e.webp",
+        "portrait": "/assets/enemies/basilisk-r0-66b505c0ea4cf29e.webp"
       },
       "1": {
-        "full": "/assets/stock/a3ed03e9b65e609f9bbe14ead137809d62d0c6a9626c8002419d02787426bc2c.webp",
-        "portrait": "/assets/stock/8e73edd9343d907cc46ee50d821ccd3bd9834705fa5a557246c6c117989f1a7a.webp"
+        "full": "/assets/enemies/basilisk-r1-df32732240f1f3a0.webp",
+        "portrait": "/assets/enemies/basilisk-r1-df32732240f1f3a0.webp"
       },
       "2": {
-        "full": "/assets/stock/ac6aa1f8a430e1bd59416429c0d33d21f1f295029b7a1b2324985199a2de2dae.webp",
-        "portrait": "/assets/stock/906d0b46d2505f4f0f95ba4f85fa8aa8ac9b97993c83de8a9b27ecabe1d29317.webp"
+        "full": "/assets/enemies/basilisk-r2-691fefd40a77fe93.webp",
+        "portrait": "/assets/enemies/basilisk-r2-691fefd40a77fe93.webp"
       },
       "3": {
-        "full": "/assets/stock/e1e8d7bb7a751c17f561ae8e4b06f93f998780b82e117b20e0abc1f332a080d9.webp",
-        "portrait": "/assets/stock/fde3378301a272be58446d36d67d0d6ce310e30ba9fb902b49738da657697327.webp"
+        "full": "/assets/enemies/basilisk-r3-44d19dbcad595112.webp",
+        "portrait": "/assets/enemies/basilisk-r3-44d19dbcad595112.webp"
       },
       "4": {
-        "full": "/assets/stock/e6cfa7a80255a60f6aeddfb64d668208282736b376dd2d3ffc094e1a9f54908b.webp",
-        "portrait": "/assets/stock/8e411494b5e9a752aa143d2b5311b56896f8d29cb8a03f10c1dab007536f929b.webp"
+        "full": "/assets/enemies/basilisk-r4-61344dfe2d6bed37.webp",
+        "portrait": "/assets/enemies/basilisk-r4-61344dfe2d6bed37.webp"
       }
     },
-    "icon": "/assets/stock/2764ddfd5f3ce8de4a5e8e86f91ce65081464bd9b2a9893c6a3d8ad86258319e.webp"
+    "icon": "/assets/enemies/basilisk-r0-66b505c0ea4cf29e.webp"
   },
   "beholder": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/8b1175cd97b4d7163f4152296d336713ba328f273342beffdfac63b530043654.webp",
-        "portrait": "/assets/stock/74c1d0b7a63adc3c464104fde94dff7e47b1241852feb2dec8201c6182164bd6.webp"
+        "full": "/assets/enemies/beholder-r0-ccaf3e16d201f076.webp",
+        "portrait": "/assets/enemies/beholder-r0-ccaf3e16d201f076.webp"
       },
       "1": {
-        "full": "/assets/stock/b41015f7d1bf8314875212cc6bd965e481c1b5d734f322682fa577593a6b66dc.webp",
-        "portrait": "/assets/stock/42cf9a42e3ae443334636f56a90db78b63589fc735cce7aa264cfc86cc0cf222.webp"
+        "full": "/assets/enemies/beholder-r1-a91ee0e29f38f344.webp",
+        "portrait": "/assets/enemies/beholder-r1-a91ee0e29f38f344.webp"
       },
       "2": {
-        "full": "/assets/stock/d311b1626976eb00a8ce75cb57d1527bf38869cc186575d3c1d6467dd05db1da.webp",
-        "portrait": "/assets/stock/c1b5fc6ef9b0458e3d180f2cd381676b21faf04f7456836fda5e36cc1284ae0f.webp"
+        "full": "/assets/enemies/beholder-r2-a1b58b733d5dea28.webp",
+        "portrait": "/assets/enemies/beholder-r2-a1b58b733d5dea28.webp"
       },
       "3": {
-        "full": "/assets/stock/5525364d7a015448a2b3edc0e12fcf3988bfca928c7d62fb7965b03d0ebf1fa4.webp",
-        "portrait": "/assets/stock/6acde4208ffd885eaa57d2f48121fb7d768fe01d9f54c9ed76c299859793f0a0.webp"
+        "full": "/assets/enemies/beholder-r3-97ba2a8514e86e31.webp",
+        "portrait": "/assets/enemies/beholder-r3-97ba2a8514e86e31.webp"
       },
       "4": {
-        "full": "/assets/stock/05b03e8f4db1eff671b71c7090994b2e85fac89c4701fdf6b8023e897cf65539.webp",
-        "portrait": "/assets/stock/1482525448cc6d701d63f2ffcbb5c13faf5a656cd4d3cb09852b8e742e61ed71.webp"
+        "full": "/assets/enemies/beholder-r4-32604f5601889d93.webp",
+        "portrait": "/assets/enemies/beholder-r4-32604f5601889d93.webp"
       }
     },
-    "icon": "/assets/stock/003b3911d1b7e81241e38758f3561e80b79a67f61270f45155e85a5148feaafd.webp"
+    "icon": "/assets/enemies/beholder-r0-ccaf3e16d201f076.webp"
   },
   "demon": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/431d27d8c36aa9555762c53f320e4729e284c0d2c49a2e0871b12f0dcb4c8f56.webp",
-        "portrait": "/assets/stock/4737d6eacce0aa943919a8116b01d947b928ff2811be451e48260b5a34278310.webp"
+        "full": "/assets/enemies/demon-r0-7131c7749e21d353.webp",
+        "portrait": "/assets/enemies/demon-r0-7131c7749e21d353.webp"
       },
       "1": {
-        "full": "/assets/stock/ca61063d7f2882473bca9b14d81e02a6ef118b5d42b1f7324791296ff25b2408.webp",
-        "portrait": "/assets/stock/67dfedbcc559d44acef0eba7d96e79c29437bf1fa033e9db117a8c41f86acab1.webp"
+        "full": "/assets/enemies/demon-r1-986df9bd7dfe794d.webp",
+        "portrait": "/assets/enemies/demon-r1-986df9bd7dfe794d.webp"
       },
       "2": {
-        "full": "/assets/stock/2755bdfdee27dac6a4e1d14bfa131e637ace09f222749de5fb93ed19a2c68ae9.webp",
-        "portrait": "/assets/stock/f1f329d4f8196a6b6d54a0f0c393b2b85c3e17d366746b76bc26c83cc97abd76.webp"
+        "full": "/assets/enemies/demon-r2-aa666315f9fb19d3.webp",
+        "portrait": "/assets/enemies/demon-r2-aa666315f9fb19d3.webp"
       },
       "3": {
-        "full": "/assets/stock/bdbfc024531c06447b9396ecec5138bcc614636abc51cb48d1e0a7f756f5aa12.webp",
-        "portrait": "/assets/stock/4673a32e7e75dc36f04daa11a3cdc132183d4e15ced387724bc629e7779de528.webp"
+        "full": "/assets/enemies/demon-r3-5822476385b60682.webp",
+        "portrait": "/assets/enemies/demon-r3-5822476385b60682.webp"
       },
       "4": {
-        "full": "/assets/stock/6e0331e7db22f176521baa3e5928cace8611c8c394e2f2bbcb5323769d6c65ce.webp",
-        "portrait": "/assets/stock/09d75e7209a390de6292b33dc3557f57347985cd3be99bf48e307b0a789bcaff.webp"
+        "full": "/assets/enemies/demon-r4-915c133113633571.webp",
+        "portrait": "/assets/enemies/demon-r4-915c133113633571.webp"
       }
     },
-    "icon": "/assets/stock/f04b31a67e0af27d1eea9851b0e2ca79e61da042c340d9bf08362addc49aba54.webp"
+    "icon": "/assets/enemies/demon-r0-7131c7749e21d353.webp"
   },
   "dragon": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/1fe1844a6f3396afd7470331da3d9ae207eebee004c6abce8f157dd9011a1637.webp",
-        "portrait": "/assets/stock/baf1af7c65c799dfd81716b3996639df7a757634ffa5e26278300c36c5a0a674.webp"
+        "full": "/assets/enemies/dragon-r0-9b89c7a3b8080adc.webp",
+        "portrait": "/assets/enemies/dragon-r0-9b89c7a3b8080adc.webp"
       },
       "1": {
-        "full": "/assets/stock/19f6d6ad07448ff1cb0648a6182cef100b4343183170e54674db8f7d53034bcd.webp",
-        "portrait": "/assets/stock/f2507017a51bde86bb6d9db5b5e1b8c626f0f812bebb894c19d81396683ebba5.webp"
+        "full": "/assets/enemies/dragon-r1-0c8755f7701fa8c3.webp",
+        "portrait": "/assets/enemies/dragon-r1-0c8755f7701fa8c3.webp"
       },
       "2": {
-        "full": "/assets/stock/1dd35de78bbfce20d95244091bcb57502bab673311dbfc3c8b6944ea46a46f71.webp",
-        "portrait": "/assets/stock/dede7db425916350a455edcd59ac2ea7c9ecb14d86c4d98daa606a5d953be88f.webp"
+        "full": "/assets/enemies/dragon-r2-7b89780d60c058d1.webp",
+        "portrait": "/assets/enemies/dragon-r2-7b89780d60c058d1.webp"
       },
       "3": {
-        "full": "/assets/stock/311f002785347bf733452f90707e134a6bab5489396fe014df330aaff30e18cc.webp",
-        "portrait": "/assets/stock/4e67006791305ae8dd09e08012324fadc503d5ef08e6fc7f13771fde4359e76f.webp"
+        "full": "/assets/enemies/dragon-r3-13e9876b959c3c9e.webp",
+        "portrait": "/assets/enemies/dragon-r3-13e9876b959c3c9e.webp"
       },
       "4": {
-        "full": "/assets/stock/fbad1cbc776b6bd4e0ad730dbcef8069365f1a7aa9aa93bd4e789f3ad1dd1d6c.webp",
-        "portrait": "/assets/stock/32af7b606e939320f44a95cfe9b6093404894fab0d2740e6171ac6dab58c37d1.webp"
+        "full": "/assets/enemies/dragon-r4-35e648d66051f8ea.webp",
+        "portrait": "/assets/enemies/dragon-r4-35e648d66051f8ea.webp"
       }
     },
-    "icon": "/assets/stock/b3d84503c85d234138fcbc52ef8d6f6780d5758c6f74da1ad4bb0e7320acb75b.webp"
+    "icon": "/assets/enemies/dragon-r0-9b89c7a3b8080adc.webp"
   },
   "gargoyle": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/a7de95df2f3c65acbed88cc7af554046271ae864d7f26d72193af3caf3b00012.webp",
-        "portrait": "/assets/stock/fad2d9cb08838c4b95de3ff2dac2f166217f915194a56b8ededa34898f13ac67.webp"
+        "full": "/assets/enemies/gargoyle-r0-e25daba6d0175b5f.webp",
+        "portrait": "/assets/enemies/gargoyle-r0-e25daba6d0175b5f.webp"
       },
       "1": {
-        "full": "/assets/stock/9c60ba3232c041d346b90533c341e343a3b9d53dc51cbb1638ecaf5866156fb4.webp",
-        "portrait": "/assets/stock/855881defd5c6e60825461196203a4696002605dfcffc569be8a8649f2f6e092.webp"
+        "full": "/assets/enemies/gargoyle-r1-2a737ccb46339282.webp",
+        "portrait": "/assets/enemies/gargoyle-r1-2a737ccb46339282.webp"
       },
       "2": {
-        "full": "/assets/stock/ad5c16e4828e52ae5223aaeda146182801e9bb8bf87198dc5dde52b82a82a43d.webp",
-        "portrait": "/assets/stock/2d5163df981e64b661fddee24c900ea3e54a25d392c9a95d4ff2597f92965b85.webp"
+        "full": "/assets/enemies/gargoyle-r2-55f09a7842c2ab31.webp",
+        "portrait": "/assets/enemies/gargoyle-r2-55f09a7842c2ab31.webp"
       },
       "3": {
-        "full": "/assets/stock/6293f3983e1e158564966b0848b43a87e2a191f64a713531b2e94ff389a2168d.webp",
-        "portrait": "/assets/stock/a7ad50136387741d3d199a7b638413f3665fe95f8abae48497974371ae2a9eb1.webp"
+        "full": "/assets/enemies/gargoyle-r3-c9f1734b9a882de3.webp",
+        "portrait": "/assets/enemies/gargoyle-r3-c9f1734b9a882de3.webp"
       },
       "4": {
-        "full": "/assets/stock/2042681c9b3e58a27838353c165a6cf7f78b6ae0204da12c42f322f7b3c9fe28.webp",
-        "portrait": "/assets/stock/af79e686c04fde2a3c9b9c233e966d8cdc0bb86c879d53d1be2d5c6e87cfb891.webp"
+        "full": "/assets/enemies/gargoyle-r4-24f2876d6cf7c2c3.webp",
+        "portrait": "/assets/enemies/gargoyle-r4-24f2876d6cf7c2c3.webp"
       }
     },
-    "icon": "/assets/stock/c55fb6290447846285799f8cc72802d39f7da0856954f4a901c341de0e707133.webp"
+    "icon": "/assets/enemies/gargoyle-r0-e25daba6d0175b5f.webp"
   },
   "ghost": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/1393b6a8ad0571d06a265ab2c2eda9457f717e07745f6e8601685b844f84961e.webp",
-        "portrait": "/assets/stock/48a7a99531275543c41ed43f8ba0303ce7d5f678c71c295a44b45829093b202f.webp"
+        "full": "/assets/enemies/ghost-r0-e30b528c9c0eceb0.webp",
+        "portrait": "/assets/enemies/ghost-r0-e30b528c9c0eceb0.webp"
       },
       "1": {
-        "full": "/assets/stock/8739b4c2bae425b2d19444d6fcf9595a6203749456590617a20e5a3289392cbc.webp",
-        "portrait": "/assets/stock/ddf391196b254c625a8e97503eedf6118b568230ecfd1564abb67e71969bf43a.webp"
+        "full": "/assets/enemies/ghost-r1-f9d40659552c063e.webp",
+        "portrait": "/assets/enemies/ghost-r1-f9d40659552c063e.webp"
       },
       "2": {
-        "full": "/assets/stock/c3d65c49f596483ed5e872a35602415b304bddcd2aae9b42b47d6cda82db946c.webp",
-        "portrait": "/assets/stock/d4528648a8acc1b0f19074602a6b02dcc73836934e3430eca8711f8f976b2619.webp"
+        "full": "/assets/enemies/ghost-r2-c6091bb831faabbf.webp",
+        "portrait": "/assets/enemies/ghost-r2-c6091bb831faabbf.webp"
       },
       "3": {
-        "full": "/assets/stock/1f492085c7294e1b1c7f536e1c2b6b34c87477447c207026ba07ec39a4428366.webp",
-        "portrait": "/assets/stock/99f655833867dc45d94a07aff51f1141a2ee69756edc9ac0abf45efb448d38cd.webp"
+        "full": "/assets/enemies/ghost-r3-135f17cf1cf62615.webp",
+        "portrait": "/assets/enemies/ghost-r3-135f17cf1cf62615.webp"
       },
       "4": {
-        "full": "/assets/stock/80baca43178418f945af6d9deeb273893dc01a67113b13116b25594f6054474e.webp",
-        "portrait": "/assets/stock/1cd0e47a5e46ca7aaad588605876791a92507684b15ab5e283abd191a2595f59.webp"
+        "full": "/assets/enemies/ghost-r4-3a0cedad1fd898fe.webp",
+        "portrait": "/assets/enemies/ghost-r4-3a0cedad1fd898fe.webp"
       }
     },
-    "icon": "/assets/stock/016c22a93b5deb90bb0d9d90de814eb414df9bc0b65500619dbfb82ce1566cbc.webp"
+    "icon": "/assets/enemies/ghost-r0-e30b528c9c0eceb0.webp"
   },
   "golem": {
     "ranks": {
       "2": {
-        "full": "/assets/stock/781f0f4627aa7965486e27460495d236bf2c9fcb22c1f6e69f910077ef4edebe.webp",
-        "portrait": "/assets/stock/6c8b2c9d5a49c555204ea10451d6899fa38514344448df2dce60d5dc574e8ced.webp"
+        "full": "/assets/enemies/golem-r2-51d86add9874423b.webp",
+        "portrait": "/assets/enemies/golem-r2-51d86add9874423b.webp"
       },
       "0": {
-        "full": "/assets/stock/1e91068c25e3321289441355e0af58fcc7704a3583fedd271f83e5a736023c8c.webp",
-        "portrait": "/assets/stock/f57be2b678ae0cd3f0afaa6916898ad0b685076f8ee4960c60cc5c0abf818d32.webp"
+        "full": "/assets/enemies/golem-r0-222fdfd99900da13.webp",
+        "portrait": "/assets/enemies/golem-r0-222fdfd99900da13.webp"
       },
       "1": {
-        "full": "/assets/stock/4b7e9193b15d4986af5c86a62199e2d54050694fad3ca0293b3e37f50836d6eb.webp",
-        "portrait": "/assets/stock/b255cd2c80344c19207060ef546a64626ceb53f1962552f514f6abefe06fe1d8.webp"
+        "full": "/assets/enemies/golem-r1-b12a0b7c6117b2b9.webp",
+        "portrait": "/assets/enemies/golem-r1-b12a0b7c6117b2b9.webp"
       },
       "3": {
-        "full": "/assets/stock/c03f894b4c9f507e49c07a39e5972bc3ce900f2463880bd92ea862d8593e9a2a.webp",
-        "portrait": "/assets/stock/8e86fb0b2b00e47392e4f38e3d2d60299cb70e8c844cdc5c57728a70382cc606.webp"
+        "full": "/assets/enemies/golem-r3-9f18fdf432914bb6.webp",
+        "portrait": "/assets/enemies/golem-r3-9f18fdf432914bb6.webp"
       },
       "4": {
-        "full": "/assets/stock/271b96cd71bc6e8c360f18d7b9fb9a2204e8ce7b6f544ffc97e9e69fe39457ae.webp",
-        "portrait": "/assets/stock/090746373b4a8a2bb2b4949ff24f299b54d20f306923cdbffe3dbd94dc1617d8.webp"
+        "full": "/assets/enemies/golem-r4-51549060032ee328.webp",
+        "portrait": "/assets/enemies/golem-r4-51549060032ee328.webp"
       }
     },
-    "icon": "/assets/stock/7c050a1fed676f5d32d29e9b2b3452c75e32da2e69250396d425658bd5dc4c02.webp"
+    "icon": "/assets/enemies/golem-r0-222fdfd99900da13.webp"
   },
   "hydra": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/e23385f3384b5fbd23cda41312f04da59fb4d1f94031153127eeccdd9f2eaea5.webp",
-        "portrait": "/assets/stock/f33d11c36715567438dd8ad2ab3caa7eb47aad11882f2c9329d1fa594ad7a456.webp"
+        "full": "/assets/enemies/hydra-r0-b9c3c5c6d64ef046.webp",
+        "portrait": "/assets/enemies/hydra-r0-b9c3c5c6d64ef046.webp"
       },
       "1": {
-        "full": "/assets/stock/1c562b600bf91fd0e1025c659ac8f56daf7f988d7e60988b7ea2ec95fa766bf9.webp",
-        "portrait": "/assets/stock/09ce47218ed1e74a3bfe2e50c8f3568f4e50a196e0777a9cd9e365ec836136a0.webp"
+        "full": "/assets/enemies/hydra-r1-6709a0ab13f0e3ab.webp",
+        "portrait": "/assets/enemies/hydra-r1-6709a0ab13f0e3ab.webp"
       },
       "2": {
-        "full": "/assets/stock/5a39aa83e9e32d26b043b0c29eea9ebb33d44a49c7118d6488212084f344e4d3.webp",
-        "portrait": "/assets/stock/d9a908039d89a6eaf284e43d65c09aa5f69c2c1005422bb47fac896135c4b6b4.webp"
+        "full": "/assets/enemies/hydra-r2-7548b83be4b20de3.webp",
+        "portrait": "/assets/enemies/hydra-r2-7548b83be4b20de3.webp"
       },
       "3": {
-        "full": "/assets/stock/c79ea73efb0d5e39b149d91cc2202b777b9e2c1af5c3f21128435f269a04891c.webp",
-        "portrait": "/assets/stock/cdc1e322e7996cace590c48fc1d06c9e3986ccd90bcfa4a708eb5d4566dac425.webp"
+        "full": "/assets/enemies/hydra-r3-6b7b0175dcfeff10.webp",
+        "portrait": "/assets/enemies/hydra-r3-6b7b0175dcfeff10.webp"
       },
       "4": {
-        "full": "/assets/stock/5a653804922be499c4925aa37b9e40180d1a2b8717e8a0d8b6f3436ef1e37c9a.webp",
-        "portrait": "/assets/stock/33406b7c63cd2432b31b34e3ba56ee18fbd871090a180913b30992902b25d4df.webp"
+        "full": "/assets/enemies/hydra-r4-2ccadad317591cf3.webp",
+        "portrait": "/assets/enemies/hydra-r4-2ccadad317591cf3.webp"
       }
     },
-    "icon": "/assets/stock/56231644236e9c165da70dd298d9a0dbeff2a29ffb8b3c4027f1413b0f48d529.webp"
+    "icon": "/assets/enemies/hydra-r0-b9c3c5c6d64ef046.webp"
   },
   "lich": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/504094218e2ce51e21165f61337de142500f85d755050dffe02ea05fbc3c3d6e.webp",
-        "portrait": "/assets/stock/09fcbefa2cc307d00ccffd4534b14a686de46f6f880ba350610bf8fa329917fb.webp"
+        "full": "/assets/enemies/lich-r0-19625ca8227dde92.webp",
+        "portrait": "/assets/enemies/lich-r0-19625ca8227dde92.webp"
       },
       "1": {
-        "full": "/assets/stock/46d426b17b600e9866eb988d0e42ceed1b245476836b91f36d70f23766afee73.webp",
-        "portrait": "/assets/stock/78c1b51b07f6a543598c77597620ad8b210112ed6bb29210577a8e91b42976c7.webp"
+        "full": "/assets/enemies/lich-r1-fadb023a8b83c6fe.webp",
+        "portrait": "/assets/enemies/lich-r1-fadb023a8b83c6fe.webp"
       },
       "2": {
-        "full": "/assets/stock/27f9e11c6b19c4f4eb2d0398547add8a15258117aef7c9710d4854795ecb22d7.webp",
-        "portrait": "/assets/stock/95aedd646dc9de015d8d9483f18ce7d882531e09920f683d9ae5bb3c28e5c3ed.webp"
+        "full": "/assets/enemies/lich-r2-89e4646d304263b5.webp",
+        "portrait": "/assets/enemies/lich-r2-89e4646d304263b5.webp"
       },
       "3": {
-        "full": "/assets/stock/9e954f9938c06d43701e560ad61ab550a6cfa8235ccdb7bcdfa71f735a68bd4d.webp",
-        "portrait": "/assets/stock/114d5d156389f7581797e45cf88c56646b1e7a00420d4bec25d4971b5d38481d.webp"
+        "full": "/assets/enemies/lich-r3-d897d6eb8aceccdc.webp",
+        "portrait": "/assets/enemies/lich-r3-d897d6eb8aceccdc.webp"
       },
       "4": {
-        "full": "/assets/stock/c9a8d9e29220dd102f3b9f802be4c5ad4309523b18a7aba21d7df13af798bb1a.webp",
-        "portrait": "/assets/stock/260277244f60c344a7c2aee1edaf5830209d5ce3781ddbd3b3cd881ff959cbbb.webp"
+        "full": "/assets/enemies/lich-r4-ba68a56c85f6bf9e.webp",
+        "portrait": "/assets/enemies/lich-r4-ba68a56c85f6bf9e.webp"
       }
     },
-    "icon": "/assets/stock/ad527dfe7699fcb0be641ae5bfc56dc1039b0c09a023c29a72628216c0e01ff0.webp"
+    "icon": "/assets/enemies/lich-r0-19625ca8227dde92.webp"
   },
   "mimic": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/22aaffb69b9a12bea4bb80f07c53308a1197b2f3698063bb256248eefe93b66b.webp",
-        "portrait": "/assets/stock/78e8f0a25b7ec73d1578eb43e6746309a3ff27db89dc564804970b5013d09020.webp"
+        "full": "/assets/enemies/mimic-r0-f730049bfea842b8.webp",
+        "portrait": "/assets/enemies/mimic-r0-f730049bfea842b8.webp"
       },
       "1": {
-        "full": "/assets/stock/ddf280464c2e6c315d50c48e1e5d2310491c79eed9f12715ed880266eb4a0222.webp",
-        "portrait": "/assets/stock/f624075521ba3b1d495a69b7143c2b18091a313face89103336a010622556b60.webp"
+        "full": "/assets/enemies/mimic-r1-b812b8da96867e95.webp",
+        "portrait": "/assets/enemies/mimic-r1-b812b8da96867e95.webp"
       },
       "2": {
-        "full": "/assets/stock/aaf3bebe5ec55a0c18038124e675a54ff2eaddd7a60803138b86674d945d6292.webp",
-        "portrait": "/assets/stock/3bbfa48f1a77d3b73a232f0f2086dbf0a8682d1a927e055cd03da6e0a5ed0d78.webp"
+        "full": "/assets/enemies/mimic-r2-16e7784ea23ff81d.webp",
+        "portrait": "/assets/enemies/mimic-r2-16e7784ea23ff81d.webp"
       },
       "3": {
-        "full": "/assets/stock/75cacb916355284fc970f1be95c0f7903e11ebd419a5316b08214892f7a81d81.webp",
-        "portrait": "/assets/stock/e088e99147136effac006e38f1e8d6d5e47d03db1181aac26fcae3dd05be2277.webp"
+        "full": "/assets/enemies/mimic-r3-f5bfeb7a47c73436.webp",
+        "portrait": "/assets/enemies/mimic-r3-f5bfeb7a47c73436.webp"
       },
       "4": {
-        "full": "/assets/stock/1645f21c68ef0473845494978b3d85c2f446b39f226915cf7554fbd5262714ab.webp",
-        "portrait": "/assets/stock/56d7e278b4a19f47cf3f288cf62d6186f25018b1017b21fa75c24754a9cd02b4.webp"
+        "full": "/assets/enemies/mimic-r4-117d477e544b6e9a.webp",
+        "portrait": "/assets/enemies/mimic-r4-117d477e544b6e9a.webp"
       }
     },
-    "icon": "/assets/stock/d76840c44730634ca4dc5d9c86ad44f600df7b32cd1649435e8eeaaa33acd1b1.webp"
+    "icon": "/assets/enemies/mimic-r0-f730049bfea842b8.webp"
   },
   "mind-flayer": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/6de218c13394a2d424fb9e3879237cd1976298a5ebc3e1299fc1068fa3b3c3f8.webp",
-        "portrait": "/assets/stock/c8b0b81d90e39525ce0f2d4745f66860c2a7bbcf49a1e255ce7511d5436794c7.webp"
+        "full": "/assets/enemies/mind-flayer-r0-b7fbb81ffc53a0be.webp",
+        "portrait": "/assets/enemies/mind-flayer-r0-b7fbb81ffc53a0be.webp"
       },
       "1": {
-        "full": "/assets/stock/0cf2faaf165ef2f106d55b2dad1a4d9ca11e79a4e446798cf281a8e226f01815.webp",
-        "portrait": "/assets/stock/2ac722fc4bda4d954460dfe88c59cfa8b1870f233d461f051658811bbd6923bf.webp"
+        "full": "/assets/enemies/mind-flayer-r1-194dd371e054e96d.webp",
+        "portrait": "/assets/enemies/mind-flayer-r1-194dd371e054e96d.webp"
       },
       "2": {
-        "full": "/assets/stock/7a81d0ba1e0423a25db1c06fbc0ebdaef2988038d5e244ed0e845435f5f17646.webp",
-        "portrait": "/assets/stock/1d5db4086a6f79aee5ce4a5252c46a1eb06030ed505b4d250a5baea6576b84d1.webp"
+        "full": "/assets/enemies/mind-flayer-r2-d8926485a66b5483.webp",
+        "portrait": "/assets/enemies/mind-flayer-r2-d8926485a66b5483.webp"
       },
       "3": {
-        "full": "/assets/stock/996d9265939d3b835ee6f81b36b9e9de3fe3810f35d3ec276522936d5e716df7.webp",
-        "portrait": "/assets/stock/3e69258a7f457d94c68830ffd527fc14cfbe142fc442e844e23f3a8725975e66.webp"
+        "full": "/assets/enemies/mind-flayer-r3-698e7c9b8f39dca9.webp",
+        "portrait": "/assets/enemies/mind-flayer-r3-698e7c9b8f39dca9.webp"
       },
       "4": {
-        "full": "/assets/stock/7ea25a472613d1cdfb9c46629a7c19f6a60108fb4192bcc24bdd3d4f4a6e99f4.webp",
-        "portrait": "/assets/stock/22cf7671c85e7214678a49d3e8d7b225526b97708882ae808b5e2042d4e35a33.webp"
+        "full": "/assets/enemies/mind-flayer-r4-0e56bc9f99a3c342.webp",
+        "portrait": "/assets/enemies/mind-flayer-r4-0e56bc9f99a3c342.webp"
       }
     },
-    "icon": "/assets/stock/58ed475711dd2ab013df934bbb41e3b7281f63931ccfac5f9ec32aec530064fe.webp"
+    "icon": "/assets/enemies/mind-flayer-r0-b7fbb81ffc53a0be.webp"
   },
   "siren": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/27d1467169742ca055909e8ae2420c7e5fcdab1a1d0e51062fc4279e7dbe6b72.webp",
-        "portrait": "/assets/stock/bf1772caf4d6ec5c7299f88acada95f32fd7ced1560429f603a0a445c2a74e66.webp"
+        "full": "/assets/enemies/siren-r0-3fda01650584dc40.webp",
+        "portrait": "/assets/enemies/siren-r0-3fda01650584dc40.webp"
       },
       "1": {
-        "full": "/assets/stock/75719a6ed01d6ae3034c0a69db20ea86504538aa5b7ff3c1d7bddbeb38ce8358.webp",
-        "portrait": "/assets/stock/a2504f6ad84cbfbd3610ac2ee1f925be1eaedb2511a2b86133307630c4f37a4b.webp"
+        "full": "/assets/enemies/siren-r1-de8a7b04eaf3837a.webp",
+        "portrait": "/assets/enemies/siren-r1-de8a7b04eaf3837a.webp"
       },
       "2": {
-        "full": "/assets/stock/1ff3fbf166ef92f8665db70d94c7c027f205263975b2ab3630c400c5378b8e36.webp",
-        "portrait": "/assets/stock/d1582de820a1e85070de4487473e37d8a32c98c07f09d717a5653a9530eb4604.webp"
+        "full": "/assets/enemies/siren-r2-387c542ce31f0d62.webp",
+        "portrait": "/assets/enemies/siren-r2-387c542ce31f0d62.webp"
       },
       "3": {
-        "full": "/assets/stock/1473230abd401243254d3061154dbfd353400db46ed5bebd1c4a617abd24190e.webp",
-        "portrait": "/assets/stock/a992b6ba81cfb4ebf015b3baeb33b69d3842b41c9bbd0065c75d18099b202b99.webp"
+        "full": "/assets/enemies/siren-r3-cd6c319b32eb978d.webp",
+        "portrait": "/assets/enemies/siren-r3-cd6c319b32eb978d.webp"
       },
       "4": {
-        "full": "/assets/stock/e4396e07607855b10559f2aefd587a9ae07b639ce1b89470a6844061663fabbc.webp",
-        "portrait": "/assets/stock/74a85aa11a67592403bec52a9834d3955d777c9381927dedee6e85c1f46c731d.webp"
+        "full": "/assets/enemies/siren-r4-19f890ee2cb33b9c.webp",
+        "portrait": "/assets/enemies/siren-r4-19f890ee2cb33b9c.webp"
       }
     },
-    "icon": "/assets/stock/880edf9a38879aa5a160a7d1b06b4b651bcf9e6cfd5be869d970b75711df9b3d.webp"
+    "icon": "/assets/enemies/siren-r0-3fda01650584dc40.webp"
   },
   "skeleton": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/f6ee756290ac84fe27fce30c714cc377eff227cae33bac3513ec6ab6cd0a340a.webp",
-        "portrait": "/assets/stock/8f1c6db2de5136360fd3f985c5bea713b78e5aeeed95cbae5a8a4084c6c47895.webp"
+        "full": "/assets/enemies/skeleton-r0-9a5bfe8ec390a3f0.webp",
+        "portrait": "/assets/enemies/skeleton-r0-9a5bfe8ec390a3f0.webp"
       },
       "1": {
-        "full": "/assets/stock/d794be33e84cc8a89027b98cc8fa46b45ab3162b2efe119eaa0a02d5a23f5b43.webp",
-        "portrait": "/assets/stock/134b5be4f6ce411f5d9b9ad2a54eb35c5ab81cd5c3ccda24c080bbf6b8af96b0.webp"
+        "full": "/assets/enemies/skeleton-r1-4f7c981903050f1d.webp",
+        "portrait": "/assets/enemies/skeleton-r1-4f7c981903050f1d.webp"
       },
       "2": {
-        "full": "/assets/stock/1905f0ac919aa7b7ded8069ff072b93b982e4dfc51155e317d7b3e7bee4aad38.webp",
-        "portrait": "/assets/stock/a23de7af1f4f223822f00f2b5621d1ff9bf59e403db1a0fea2c1a3515ff64456.webp"
+        "full": "/assets/enemies/skeleton-r2-ba91d88208d544c1.webp",
+        "portrait": "/assets/enemies/skeleton-r2-ba91d88208d544c1.webp"
       },
       "3": {
-        "full": "/assets/stock/fdf294cfa7d013af7566cfad9049d69fc3f89741d568e6d969205fbf10101827.webp",
-        "portrait": "/assets/stock/39256a65aba6dafc983b25ffdaaf990260d505ac9c140003f6010d9941117356.webp"
+        "full": "/assets/enemies/skeleton-r3-5a837662a9a24152.webp",
+        "portrait": "/assets/enemies/skeleton-r3-5a837662a9a24152.webp"
       },
       "4": {
-        "full": "/assets/stock/da5886e471fe8a412fea6d8b2c27702d184bf588bb11339f6706b93f5c0aef42.webp",
-        "portrait": "/assets/stock/c31f9b1fcbbbb9cd31cadba04bbce5d6ba37ca73d68552aa8bdcc604f644d05b.webp"
+        "full": "/assets/enemies/skeleton-r4-d5bce8f3110e943a.webp",
+        "portrait": "/assets/enemies/skeleton-r4-d5bce8f3110e943a.webp"
       }
     },
-    "icon": "/assets/stock/85ed2dfa6f4fc4471772f1fd44993cf4eca2888124f53c8f7e105508d35a4c74.webp"
+    "icon": "/assets/enemies/skeleton-r0-9a5bfe8ec390a3f0.webp"
   },
   "troll": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/bfe357310b1777a1a653ef00576ad8c0958e0f336e00e78885675e3c04b4d56c.webp",
-        "portrait": "/assets/stock/124df9b380a0adc79d0845b4c8fe38d05222604b6d3fa72fe49043472808e91a.webp"
+        "full": "/assets/enemies/troll-r0-6a653be510e02423.webp",
+        "portrait": "/assets/enemies/troll-r0-6a653be510e02423.webp"
       },
       "1": {
-        "full": "/assets/stock/11a85792790dd7260f4eedbcd14c076f983dc678b0f544409dcbfae807642236.webp",
-        "portrait": "/assets/stock/af0a5c7ae46f32eb2bbcb2a0c4a5376630972839f68001b2fdb9faf42388ce8a.webp"
+        "full": "/assets/enemies/troll-r1-8e521e2423fa4ce8.webp",
+        "portrait": "/assets/enemies/troll-r1-8e521e2423fa4ce8.webp"
       },
       "2": {
-        "full": "/assets/stock/636b16390e588fb1d2a23aacb76d754bafa5f54772f640ed0e8e6054d5100905.webp",
-        "portrait": "/assets/stock/344af30c2f33017e097ebd37e12355517f665d4a03672973dd5d4d94d76d3693.webp"
+        "full": "/assets/enemies/troll-r2-2b672774827e4022.webp",
+        "portrait": "/assets/enemies/troll-r2-2b672774827e4022.webp"
       },
       "3": {
-        "full": "/assets/stock/0481824701af9438b91eb38b93f73c6f28d604adc39090d2abca41f9e11ce4c6.webp",
-        "portrait": "/assets/stock/28494968dcd7bb7673fc36c88f2230b78229d2b526ebc6ca14d91d36c7548b26.webp"
+        "full": "/assets/enemies/troll-r3-c63a8104c5ef2d8d.webp",
+        "portrait": "/assets/enemies/troll-r3-c63a8104c5ef2d8d.webp"
       },
       "4": {
-        "full": "/assets/stock/9ceb1763cb151fcb126da8dbdd6496809d7579561dc9984ffe8df870f403e677.webp",
-        "portrait": "/assets/stock/4f2b123ef97ea5d64809236d7b23862f325a7dac7b1bcd92a8c557b020b7f8de.webp"
+        "full": "/assets/enemies/troll-r4-8d84ef2bce6bc476.webp",
+        "portrait": "/assets/enemies/troll-r4-8d84ef2bce6bc476.webp"
       }
     },
-    "icon": "/assets/stock/30d551d58afaff1b7f277782b3519edaecc063dca5ada52443a1dd5ad441f26c.webp"
+    "icon": "/assets/enemies/troll-r0-6a653be510e02423.webp"
   },
   "vampire": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/9172c582113104e516aec498ae6467cb68b3566fdde802d8fb8de3b090cf9c35.webp",
-        "portrait": "/assets/stock/bce7be1538e191ae532cbf79e4fcdc46877ce2ec222d5d3b91361bf95187acc4.webp"
+        "full": "/assets/enemies/vampire-r0-af0ba7054ac6e9d9.webp",
+        "portrait": "/assets/enemies/vampire-r0-af0ba7054ac6e9d9.webp"
       },
       "1": {
-        "full": "/assets/stock/83ccdbc685dedd669af98af8101363a819f3d6b4fd6f939380c1510d789970ab.webp",
-        "portrait": "/assets/stock/f72113eef4e43fcd3acfc32d466ca146916a7999cdba693ffab702f29b902d5e.webp"
+        "full": "/assets/enemies/vampire-r1-1f7c224adf20ba9e.webp",
+        "portrait": "/assets/enemies/vampire-r1-1f7c224adf20ba9e.webp"
       },
       "2": {
-        "full": "/assets/stock/17aaadbd365586a58065b3818c24f39248d42a502c6563a2c03a0e186fa4ce46.webp",
-        "portrait": "/assets/stock/73b16c6a186e64636a23937af8fa9df8c6268124024dd2dbbcb4bbd39daccfc4.webp"
+        "full": "/assets/enemies/vampire-r2-75eb66aa336378af.webp",
+        "portrait": "/assets/enemies/vampire-r2-75eb66aa336378af.webp"
       },
       "3": {
-        "full": "/assets/stock/25126203fc000b97ab22ad27f71f229787b95f1c4c17a9d7d3eb85e506e52613.webp",
-        "portrait": "/assets/stock/9723265263bc6ea96a26b0ae3935e68b45b665c02a568653acd2445c512319dc.webp"
+        "full": "/assets/enemies/vampire-r3-2d1036b40dea2bce.webp",
+        "portrait": "/assets/enemies/vampire-r3-2d1036b40dea2bce.webp"
       },
       "4": {
-        "full": "/assets/stock/923910c370a7c0c44cbb912d1c0a629cb7f0a50362a523ecffc952afbb693a93.webp",
-        "portrait": "/assets/stock/8ee6d632f64e650fae59089b81c80138f61def8510726607ccf950dc6eaa14e7.webp"
+        "full": "/assets/enemies/vampire-r4-a38fc879ec4c1c8b.webp",
+        "portrait": "/assets/enemies/vampire-r4-a38fc879ec4c1c8b.webp"
       }
     },
-    "icon": "/assets/stock/f394d713e5885acf1073705e8c85492d820dd61c283732cf16cb871b1e7c45c6.webp"
+    "icon": "/assets/enemies/vampire-r0-af0ba7054ac6e9d9.webp"
   },
   "werewolf": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/f5a0b2c1c27b98b7eec534483fa87fd7a6c16d3cafa8f759f6c4bf5e9c0d0ae3.webp",
-        "portrait": "/assets/stock/a0c5661ae5bb77ecf98c4bc8fae6d668be494b93d8ebfdbd8864811110d31455.webp"
+        "full": "/assets/enemies/werewolf-r0-9ea07d3c77e89b59.webp",
+        "portrait": "/assets/enemies/werewolf-r0-9ea07d3c77e89b59.webp"
       },
       "1": {
-        "full": "/assets/stock/5d68b717912b45c104ded5d7570c9a72650f204c1f5cc53aa723d9ee43fb7722.webp",
-        "portrait": "/assets/stock/05543bd449a0e850c49fe390a0cb891e077c55fca6d42357437e7928a0cf31a5.webp"
+        "full": "/assets/enemies/werewolf-r1-0c02ff350e15e398.webp",
+        "portrait": "/assets/enemies/werewolf-r1-0c02ff350e15e398.webp"
       },
       "2": {
-        "full": "/assets/stock/5f5f2cc706df6bcf4477500353814e7549abb4b3329e85f0c85d9d5e117f5828.webp",
-        "portrait": "/assets/stock/38c4953c61d93ad76a6685e200b21c0eef98cbdf5dfeda4b52b6697f410e6389.webp"
+        "full": "/assets/enemies/werewolf-r2-a2d8b3fda57a5b30.webp",
+        "portrait": "/assets/enemies/werewolf-r2-a2d8b3fda57a5b30.webp"
       },
       "3": {
-        "full": "/assets/stock/88785628f927017f8bad08571f2e98d4e2631227c151cc141c8d1e862e123fb3.webp",
-        "portrait": "/assets/stock/1bc58b0cba0f995ff547971edc9e40fe1f026db4f92bd32f19a8e35f2cf8acb1.webp"
+        "full": "/assets/enemies/werewolf-r3-f9da32f65fa97f90.webp",
+        "portrait": "/assets/enemies/werewolf-r3-f9da32f65fa97f90.webp"
       },
       "4": {
-        "full": "/assets/stock/7d304cf8d3d622821a0031f78bbdeefa0cbc849990870b0c1a0b5652aa46ca69.webp",
-        "portrait": "/assets/stock/879f9bbf4dab381a16f71420ef5ed46f9068b7b68ca5f957d64456f33f782a58.webp"
+        "full": "/assets/enemies/werewolf-r4-86364804778f016a.webp",
+        "portrait": "/assets/enemies/werewolf-r4-86364804778f016a.webp"
       }
     },
-    "icon": "/assets/stock/c62b9fbe98a47037214d7aa52cbdaf01192bbbababb5aac2b4006486998c18dc.webp"
+    "icon": "/assets/enemies/werewolf-r0-9ea07d3c77e89b59.webp"
   },
   "wraith": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/dc29be53aba31137e1b730e2a474bc9104ffc96b74c9980d080de4265d93f390.webp",
-        "portrait": "/assets/stock/cc153631b96b46cb2388ff82698c8462888816fd197707af2c9fe7738ebf709a.webp"
+        "full": "/assets/enemies/wraith-r0-d24af76f79ccaf23.webp",
+        "portrait": "/assets/enemies/wraith-r0-d24af76f79ccaf23.webp"
       },
       "1": {
-        "full": "/assets/stock/af22abcf2c212b87cd2e6ee1424f5ebff0ccc386a2b981c915759f5fca8cb887.webp",
-        "portrait": "/assets/stock/1807449be49924f4350fa1b4f16608b445a04e4a9d09fbf546b433e94e1998c9.webp"
+        "full": "/assets/enemies/wraith-r1-d959662420e2eb56.webp",
+        "portrait": "/assets/enemies/wraith-r1-d959662420e2eb56.webp"
       },
       "2": {
-        "full": "/assets/stock/b96b2294532b27f43472712e6798eb9ca59b433596677c43f8124600b8af620c.webp",
-        "portrait": "/assets/stock/08c5fae9a9ef559bbf8167756db1a3d33b8d6648ff68bed52f79fee656fc59d4.webp"
+        "full": "/assets/enemies/wraith-r2-dd157e3850c7c8ec.webp",
+        "portrait": "/assets/enemies/wraith-r2-dd157e3850c7c8ec.webp"
       },
       "3": {
-        "full": "/assets/stock/339786d257e647cffe8531fd427f8d16775dc04651c36779b594eb29898051b6.webp",
-        "portrait": "/assets/stock/5da2ed407ac76cec86768ba90b59974c5f5c90fb5b6bd3ff4a69f32e1a24fe74.webp"
+        "full": "/assets/enemies/wraith-r3-27b8eb97c93331c5.webp",
+        "portrait": "/assets/enemies/wraith-r3-27b8eb97c93331c5.webp"
       },
       "4": {
-        "full": "/assets/stock/f6d648e5de513e566641663d505bbee54ff83ed36dbdc38c595b0fac69b60e6e.webp",
-        "portrait": "/assets/stock/59b868d5b75d13362d114f15c17647ddb9f0d0fdf6b6b6c94617b1f99bef50d8.webp"
+        "full": "/assets/enemies/wraith-r4-14f1d2c3cd4548ba.webp",
+        "portrait": "/assets/enemies/wraith-r4-14f1d2c3cd4548ba.webp"
       }
     },
-    "icon": "/assets/stock/c60b8f55a78b124179c18bef8dda457cd44586e84de5d8786fd2646837e513a4.webp"
+    "icon": "/assets/enemies/wraith-r0-d24af76f79ccaf23.webp"
   },
   "zombie": {
     "ranks": {
       "0": {
-        "full": "/assets/stock/e91881644270fe1c0ffe8797b6fb47d9803087221d434add23a21e3fedf1908a.webp",
-        "portrait": "/assets/stock/d818955e91305abf53d850bec482159a24b6131072a7b8cae921f8525b6137f8.webp"
+        "full": "/assets/enemies/zombie-r0-b138e51fa857860a.webp",
+        "portrait": "/assets/enemies/zombie-r0-b138e51fa857860a.webp"
       },
       "1": {
-        "full": "/assets/stock/62e1a6ee3de8d6902103ee93bc414a24fafc28188c62cce79bbdf3f9abca836f.webp",
-        "portrait": "/assets/stock/a16d66328706b94f44a87043bc833f6cb5b3a20a1e0865a07ba62ed73f6f2c79.webp"
+        "full": "/assets/enemies/zombie-r1-e19d2360f8efbb42.webp",
+        "portrait": "/assets/enemies/zombie-r1-e19d2360f8efbb42.webp"
       },
       "2": {
-        "full": "/assets/stock/335ec41baf4657b70a348695a4b065169f11ac7b6690d888f1796f9adafde856.webp",
-        "portrait": "/assets/stock/867a67035a9f34d0f152160f4d176d27d7ebf2fc95c584be17b9906612be4b24.webp"
+        "full": "/assets/enemies/zombie-r2-686ba3935f95f88c.webp",
+        "portrait": "/assets/enemies/zombie-r2-686ba3935f95f88c.webp"
       },
       "3": {
-        "full": "/assets/stock/689d3fb1722b6c809c50ee2afd10a203fc233f2fdeeea51788d6b46dcec4d546.webp",
-        "portrait": "/assets/stock/ea7b767ae6dd195038a5d8efb045f626b8a403806becee3f4e4df1ba852b5838.webp"
+        "full": "/assets/enemies/zombie-r3-055c8654352983df.webp",
+        "portrait": "/assets/enemies/zombie-r3-055c8654352983df.webp"
       },
       "4": {
-        "full": "/assets/stock/69043456860583cf0a6b24eb970007a9393e8254224cd75ed1dc553dfa02c437.webp",
-        "portrait": "/assets/stock/ed21f1182f0fcec58df6dc070609793ede8f65c6e24437b1a3878192a0b861ec.webp"
+        "full": "/assets/enemies/zombie-r4-4432c4ab480c08b4.webp",
+        "portrait": "/assets/enemies/zombie-r4-4432c4ab480c08b4.webp"
       }
     },
-    "icon": "/assets/stock/86f12819843032d83c8391c31f9fb595a62910791a1cad3474545a144feec5c6.webp"
+    "icon": "/assets/enemies/zombie-r0-b138e51fa857860a.webp"
   }
 };
 
@@ -3098,6 +3103,26 @@ function pickFromPair(
   return pair[framing] ?? pair.portrait ?? pair['compact-portrait'] ?? pair.full;
 }
 
+// Steve still has legacy skills without a current portrait. Use an illustrated
+// object that expresses the skill, keeping his saved class and counters intact.
+const STEVE_SKILL_EMBLEMS = new Map(Object.entries({
+  sentinel: 'cloak-of-free-time',
+  conjurer: 'sword-of-courage',
+  sorcerer: 'lute-of-connection',
+  seeker: 'lantern-of-curiosity',
+  druid: 'cowl-of-sleep',
+  watcher: 'lantern-of-curiosity',
+}));
+
+export function showingSteveArt(): boolean {
+  if (import.meta.env.VITE_DEFAULT_SHEET !== 'steve') return false;
+  try {
+    return typeof localStorage === 'undefined' || localStorage.getItem('cs-own-sheet') !== '1';
+  } catch {
+    return true;
+  }
+}
+
 export function getClassArt(
   key: string,
   rank: number = 0,
@@ -3109,6 +3134,8 @@ export function getClassArt(
   const rankCandidates: ClassRank[] = [targetRank, 0, 1, 2, 3, 4];
 
   if (style === 'animal') {
+    const emblem = STEVE_SKILL_EMBLEMS.get(key);
+    if (emblem && showingSteveArt()) return `/assets/gear/${emblem}.webp`;
     const animalEntry = CLASS_ANIMAL_ART[key];
     if (animalEntry) {
       if (framing === 'icon') {
@@ -3147,7 +3174,7 @@ export function getClassArt(
 }
 
 export function getSkillCardArt(key: string, rank: number = 0): string | undefined {
-  return getClassArt(key, rank, 'portrait');
+  return getClassArt(key, rank, ['healer', 'monk', 'hunter', 'guardian'].includes(key) ? 'full' : 'portrait');
 }
 
 export function getCreatureArt(

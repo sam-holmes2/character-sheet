@@ -1,0 +1,30 @@
+.cs-btn.cs-history-open,
+.cs-history-panel .cs-btn {
+  min-height: 44px;
+  max-width: 100%;
+  font-size: 1rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+dialog.cs-history-panel {
+  box-sizing: border-box;
+  width: min(40rem, 92vw);
+  max-height: 85dvh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--cs-brass);
+  border-radius: 12px;
+  color: var(--cs-ink);
+  background: var(--cs-surface-2);
+  font: 1.125rem/1.45 var(--cs-font-body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+dialog.cs-history-panel[open] { display: flex; flex-direction: column; }
+dialog.cs-history-panel::backdrop { background: #09060599; }
+.cs-history-panel > header { text-align: right; padding: 8px 12px; }
+.cs-history-content { overflow: auto; overscroll-behavior: contain; padding: 0 1em 1em; }
+.cs-history-content:focus-visible { outline: 2px solid var(--cs-brass); outline-offset: -2px; }
+.cs-history-content h3 { margin-top: 0; color: var(--cs-brass); }
+.cs-history-content li + li { margin-top: .75em; }

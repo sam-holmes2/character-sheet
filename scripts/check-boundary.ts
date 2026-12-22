@@ -1,10 +1,10 @@
 /**
  * Three-layer boundary (CS-178): the public core never imports the private overlay or its data.
- * The only bridge is the plugin loader in vite.config.ts, which loads an overlay by path when one is present.
+ * The only bridge is the plugin loader in vite.config.ts, which loads an explicitly selected overlay on the loopback development server.
  *
  *   npm run check:boundary
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, lstatSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const SCAN = ['src', 'tests', 'scripts', 'vite.config.ts'];
@@ -16,10 +16,11 @@ function files(root: string, rel: string): string[] {
   const abs = join(root, rel);
   let st;
   try {
-    st = statSync(abs);
+    st = lstatSync(abs);
   } catch {
     return [];
   }
+  if (st.isSymbolicLink()) throw Error('Linked source is outside the core boundary: ' + rel);
   if (st.isFile()) return /\.[cm]?[jt]sx?$/.test(rel) ? [abs] : [];
   return readdirSync(abs).flatMap((name) => (SKIP.has(name) ? [] : files(root, join(rel, name))));
 }

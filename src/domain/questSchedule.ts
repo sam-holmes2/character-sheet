@@ -146,7 +146,7 @@ export function completionDate(quest: Pick<Quest, 'recurrence' | 'nextDue'>, tod
 }
 
 /**
- * CS-97: a habit that repeats more often than weekly (daily mobility, BJJ three days a
+ * CS-97: a habit that repeats more often than weekly (daily mobility, Sport three days a
  * week, shave every 5 days). It shows in Now on its day and on the Tomorrow view, but
  * never in Later, where it would crowd out the one-offs and weekly-or-rarer chores.
  */

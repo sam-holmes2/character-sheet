@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 interface TooltipProps {
@@ -53,6 +54,19 @@ export function Tooltip({ content, children, className }: TooltipProps) {
     return <>{children}</>;
   }
 
+  // The illustrated header clips its scenery. Render its fixed tips outside that clip.
+  const bubble = open && (
+    <div
+      ref={bubbleRef}
+      id={tipId}
+      role="tooltip"
+      className={`cs-tooltip ${coords.placeBelow ? 'is-below' : 'is-above'}`}
+      style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
+    >
+      {content}
+    </div>
+  );
+
   return (
     <span
       ref={wrapRef}
@@ -64,17 +78,9 @@ export function Tooltip({ content, children, className }: TooltipProps) {
       onBlur={() => setOpen(false)}
     >
       {children}
-      {open && (
-        <div
-          ref={bubbleRef}
-          id={tipId}
-          role="tooltip"
-          className={`cs-tooltip ${coords.placeBelow ? 'is-below' : 'is-above'}`}
-          style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
-        >
-          {content}
-        </div>
-      )}
+      {bubble && (wrapRef.current?.closest('.cs-hud-header, .csm-header')
+        ? createPortal(bubble, document.body)
+        : bubble)}
     </span>
   );
 }

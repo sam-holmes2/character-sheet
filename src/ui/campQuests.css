@@ -1,0 +1,75 @@
+.cs-app .cs-main-quest-full,#cs-section-quests .cs-main-quest-full {
+  padding:12px 16px; margin-bottom:8px; min-height:78px; border:1px solid #a77d45;
+  background:linear-gradient(95deg,#211c19 5%,#211d1bfa 42%,#191616bb 58%,transparent 84%),url('/assets/painted/castle.webp') right 68%/cover;
+  border-radius:5px; box-shadow:inset 0 0 18px #0d0b0a80;
+}
+.cs-main-quest-full .cs-main-quest-row,.cs-main-quest-full .cs-gold-track { width:60%; gap:10px }
+.cs-app .cs-main-quest-full .cs-main-quest-title { color:#ffe4ae; font-size:clamp(1.02rem,1.3vw,1.35rem); line-height:1.18; white-space:normal; text-align:left }
+.cs-main-quest-full .cs-main-quest-next { display:block; color:#faebd2; font-size:.95rem; font-style:italic; margin-top:3px }
+.cs-app .cs-quest-list .cs-quest-row,.cs-app .cs-later-list .cs-later-item {
+  background:transparent; border-radius:0; border-width:0 0 1px 2px; border-bottom-color:#b9986040;
+}
+.cs-app .cs-quest-list .cs-quest-row:hover,.cs-app .cs-later-list .cs-later-item:hover { background:#e2bb7010 }
+.cs-app .cs-quest-row .cs-quest-icon-btn:not(.is-done,.is-missed) { background:none; border-color:transparent; box-shadow:none }
+.cs-app .cs-quest-icon-btn img { width:100%; height:100%; object-fit:contain }
+@media(max-width:900px) {
+ .cs-app .cs-main-quest-full,#cs-section-quests .cs-main-quest-full { padding:9px; background-image:linear-gradient(95deg,#171416fa,#171416de 56%,#17141644),url('/assets/painted/castle.webp') }
+ .cs-main-quest-full .cs-main-quest-row,.cs-main-quest-full .cs-gold-track { width:82% }
+ .cs-app.is-phone .cs-main-quest-full .cs-main-quest-row { width:100%; text-shadow:0 1px 4px black }
+}
+.cs-app .cs-quest-list .cs-quest-icon-btn { width:clamp(52px,5vw,78px); height:clamp(52px,5vw,78px) }
+.cs-app .cs-quest-row .cs-quest-actions:not(:hover,:focus-within) { opacity:.78 }
+.cs-app .cs-quest-col-head { display:flex; align-items:center; gap:7px; font-size:1rem; color:var(--cs-brass) }
+.cs-app .cs-quest-col-head::after { content:''; height:1px; background:linear-gradient(90deg,#ad845b99,transparent); flex:1 }
+@media(min-width:601px) and (max-width:735px) {
+  .cs-app .cs-quest-row { grid-template-columns:auto minmax(0,1fr) auto }
+  .cs-app .cs-quest-row .cs-quest-side { grid-column:auto; gap:2px }
+  .cs-app .cs-quest-list .cs-quest-row .cs-quest-side .cs-quest-actions { width:5.2rem }
+  .cs-app .cs-panel[aria-label=Quests] .cs-panel-title { flex-wrap:wrap; gap:6px }
+  .cs-app .cs-quest-toggles { gap:3px }
+  .cs-app .cs-quest-toggles button { font-size:.69rem; padding-inline:5px }
+}
+.cs-app .cs-quest-ribbon {
+  display:inline-block; background:var(--camp-foil); color:#281504; padding:5px 16px;
+  clip-path:polygon(0 0,100% 0,95% 50%,100% 100%,0 100%,5% 50%);
+  text-shadow:none; font-size:.82rem; font-weight:800; font-style:normal; text-transform:uppercase;
+}
+.cs-app .cs-main-quest-full .cs-main-quest-title { font-style:italic; color:#ffedcb }
+.cs-app .cs-main-quest-full .cs-gold-track { height:9px; margin-top:6px; border:1px solid #d8a65b; background:#100d0c }
+.cs-app .cs-quest-col-head { color:#ffe6bc; font-size:1.16rem; font-weight:700 }
+.cs-app .cs-quest-col-head::after { background:linear-gradient(90deg,#c29560bb,#76533444) }
+.cs-app .cs-quest-list .cs-quest-row,.cs-app .cs-later-list .cs-later-item { border-bottom-color:#af89585c }
+.cs-app :is(.cs-quest-countdown,.csm-due).is-urgent { background:#573411; border:1px solid #eaa747; color:#ffdc8b; animation:none }
+.cs-app :is(.cs-quest-countdown,.csm-due).is-overdue {
+  display:inline-block; padding:3px 7px; background:linear-gradient(#a83724,#712115); border:1px solid #ff9678;
+  color:#fff2e4; font-size:.84rem; font-weight:700; text-shadow:0 1px 2px #360700; border-radius:4px;
+}
+.cs-app :is(.cs-quest-list .cs-quest-row,.csm-quest):has(.is-overdue) {
+  background:linear-gradient(90deg,#842e2066,transparent 85%); border-left:4px solid #ff7050; animation:none;
+}
+.cs-app .cs-quest-row:has(.is-overdue) .cs-quest-actions { opacity:1 }
+@media(max-width:600px) {
+ .cs-app .cs-quest-ribbon { font-size:.68rem; padding:3px 9px }
+ .cs-app .csm-due.is-overdue { font-size:.76rem; padding:3px 4px }
+}
+.cs-app .cs-quest-row.is-urgent { animation:none }
+.cs-app .cs-main-quest-full .cs-gold-track { border-radius:8px; overflow:hidden }
+.cs-app .cs-main-quest-full .cs-gold-fill { background:linear-gradient(#ffe7a5,#d9902d); border-radius:8px }
+@media(min-width:1000px) {
+  .cs-app .cs-main-quest-full .cs-main-quest-title { font-size:clamp(1.2rem,1.56vw,1.65rem)!important; font-weight:700 }
+  .cs-app .cs-main-quest-next { font-weight:400 }
+  .cs-app .cs-quest-list .cs-quest-icon-btn { width:clamp(64px,5.9vw,92px); height:clamp(64px,5.9vw,92px) }
+  .cs-app .cs-quest-list .cs-quest-icon-btn img { max-width:none; max-height:none }
+}
+/* CS-469 grouped Quests pop-out: headings, counts, titles, XP, dates, countdowns and chips read at 16px or more.
+   Scoped to .cs-quest-group so the dashboard rows and their due cues keep their own sizes. */
+.cs-app .cs-quest-group .cs-quest-group-head { font-size:1.125rem; line-height:1.3 }
+.cs-app .cs-quest-group .cs-quest-group-head span { font-size:1rem }
+.cs-app .cs-quest-group .cs-quest-title-btn {
+  display:inline-flex; align-items:center; min-height:44px; max-width:100%;
+  font-size:1.0625rem; line-height:1.3; white-space:normal; overflow-wrap:anywhere; text-align:left;
+}
+.cs-app .cs-quest-group .cs-quest-meta { font-size:1rem; gap:6px; align-items:center }
+.cs-app .cs-quest-group .cs-quest-row :is(.cs-xp-pill,.cs-chip,.cs-quest-countdown,.cs-due-text) { font-size:1rem; line-height:1.3 }
+.cs-app .cs-quest-group .cs-quest-meta .cs-quest-countdown.is-overdue { font-size:1rem; padding:3px 8px }
+.cs-app .cs-quest-group .cs-quest-meta .cs-due-input { min-height:44px }

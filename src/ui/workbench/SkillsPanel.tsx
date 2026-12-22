@@ -1,10 +1,10 @@
+import { useCatalogueView } from '../../state/useCatalogueView';
 import { ClassCard } from '../components/ClassCard';
 import {
   getBeltProgress,
   getSkillFocusScore,
   sortSkillsByFocusPriority,
 } from '../../domain/belts';
-import { useSheetStore } from '../../state/useSheetStore';
 import { Tooltip } from '../components/Tooltip';
 import { SECTION_EMBLEMS, resolveSkillArt } from '../format';
 
@@ -16,7 +16,7 @@ interface SkillsPanelProps {
 const DEFAULT_VISIBLE = 3;
 
 export function SkillsPanel({ onSelectSkill, onOpenDomain }: SkillsPanelProps) {
-  const { sheet } = useSheetStore();
+  const { sheet } = useCatalogueView();
 
   const sortedSkills = sortSkillsByFocusPriority(sheet.skills);
   const visibleSkills = sortedSkills.slice(0, DEFAULT_VISIBLE);
@@ -75,7 +75,7 @@ export function SkillsPanel({ onSelectSkill, onOpenDomain }: SkillsPanelProps) {
                   title={skill.className}
                   subtitle={skill.name}
                   accent={belt.trim ?? belt.fill}
-                  progress={skill.mastery}
+                  rank={{ tier: belt.index + 1, within: prog.pctInTier, label: `Rank ${belt.roman} of V` }}
                   badge={
                     <span className="cs-belt-badge" style={{ background: belt.fill, color: belt.text, border: belt.trim ? `1px solid ${belt.trim}` : '1px solid rgba(0,0,0,0.35)' }}>
                       {belt.roman} · {skill.mastery}%

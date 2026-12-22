@@ -1,23 +1,24 @@
+import { useCatalogueView } from '../../state/useCatalogueView';
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatEventCountdown } from '../../adapters/calendar';
-import { EMBLEMS, PAINTED_ART, getCreatureArt } from '../../assets/artManifest';
+import { PAINTED_ART, getCreatureArt } from '../../assets/artManifest';
+import { inventoryLabel, inventoryPinArt } from '../../assets/inventoryArt';
 import { getAllyArt } from '../../assets/allyArt';
 import { getCurrentActivity, getRecommendedActivities } from '../../domain/activityMenu';
-import { getXpSegments, sortEnemiesByThreatPriority } from '../../domain/belts';
+import { usePinChoices } from './PinChoices';
+import { getXpSegments } from '../../domain/belts';
 import { isOutOfHours, MODE_META } from '../../domain/modeInference';
 import { modeIcon, sceneFor, timeOfDay } from '../modeArt';
 import { REST_LABELS, getRunningRest } from '../../domain/restTimers';
 import { useCurrentMode } from '../useCurrentMode';
-import { formatCreatureLabel, rankToRoman, resolveEnemyArt } from '../format';
+import { enemyLabel, formatCreatureLabel, rankToRoman, resolveEnemyArt } from '../format';
 import { HeaderAvatar } from './HeaderAvatar';
-import { useSheetStore } from '../../state/useSheetStore';
 import { Tooltip } from '../components/Tooltip';
 
 interface HudHeaderProps {
   onOpenCheckIn: () => void;
   onOpenAchievements: () => void;
-  onOpenMainQuest: () => void;
   onOpenActivityMenu?: () => void;
   onSelectEnemy?: (enemyId: string) => void;
   onOpenInventory?: () => void;
@@ -120,13 +121,12 @@ function SceneFx({ scene }: { scene: string }) {
 export function HudHeader({
   onOpenCheckIn,
   onOpenAchievements,
-  onOpenMainQuest,
   onOpenActivityMenu,
   onSelectEnemy,
   onOpenInventory,
   onOpenAllies,
 }: HudHeaderProps) {
-  const { sheet, todayIso } = useSheetStore();
+  const { sheet, todayIso } = useCatalogueView();
   const [now, setNow] = useState(() => new Date());
   const [bubbleBurstKey, setBubbleBurstKey] = useState(0);
   const prevXpRef = useRef(sheet.xpTotal);
@@ -155,20 +155,9 @@ export function HudHeader({
       .sort((a, b) => a.startIso.localeCompare(b.startIso))[0];
   }, [sheet.calendarEvents, now]);
 
-  const headerEnemy = useMemo(() => {
-    const pinned = sheet.enemies.find((e) => (e as { pinnedToHeader?: boolean }).pinnedToHeader);
-    return pinned ?? sortEnemiesByThreatPriority(sheet.enemies)[0];
-  }, [sheet.enemies]);
-
-  const headerItem = useMemo(() => {
-    if (sheet.inventory.length === 0) return undefined;
-    return [...sheet.inventory].sort(
-      (a, b) =>
-        a.priority - b.priority ||
-        (b.alignment ?? -1) - (a.alignment ?? -1) ||
-        a.name.localeCompare(b.name),
-    )[0];
-  }, [sheet.inventory]);
+  const pins = usePinChoices();
+  const { enemy: headerEnemy, item: headerItem, ally: pinnedAlly } = pins;
+  const pinArt = inventoryPinArt(headerItem);
 
   const timeText = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const dateText = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
@@ -221,14 +210,7 @@ export function HudHeader({
     'Your title. Click to change.'
   );
 
-  const pinnedAlly =
-    sheet.allies.find((a) => a.pinnedToHeader) ??
-    (cfg.showAlly ? sheet.allies.find((a) => a.kind !== 'scene') : undefined);
-  const pinnedAllyArt = pinnedAlly
-    ? (getAllyArt(pinnedAlly.artKey, 'portrait') ??
-        getAllyArt(pinnedAlly.artKey, 'thumbnail') ??
-        getAllyArt(pinnedAlly.artKey, 'full'))
-    : undefined;
+  const pinnedAllyArt = getAllyArt(pinnedAlly?.artKey ?? 'DogGolden');
 
   const equippedScene = sheet.allies.find((a) => a.kind === 'scene' && a.equippedScene);
   const equippedSceneArt = equippedScene
@@ -253,6 +235,7 @@ export function HudHeader({
     <header
       className={`cs-panel cs-hud-header ${equippedScene ? 'has-scene' : ''} ${sceneSkin ? 'cs-skin-scene' : ''}`}
       data-scene={sceneSkin ? sceneKey : undefined}
+      data-mode={sceneSkin ? (runningRest ? 'Rest' : currentMode?.mode) : undefined}
       data-tod={sceneSkin ? tod : undefined}
       style={
         equippedSceneArt
@@ -266,9 +249,9 @@ export function HudHeader({
     >
       {sceneSkin ? <SceneFx scene={sceneKey} /> : null}
       <div className="cs-header-top">
+        {sceneSkin && <HeaderAvatar />}
         <div className="cs-identity-block">
           <div className="cs-identity-row">
-            <img className="cs-header-logo" src={EMBLEMS.scrollLogo} alt="Character Sheet" />
             <h1 className="cs-char-name">{sheet.name}</h1>
           </div>
 
@@ -290,7 +273,11 @@ export function HudHeader({
 
         {sceneSkin ? (
           <div className="cs-header-slots">
-            <HeaderAvatar />
+            {pins.dialog({
+              enemy: onSelectEnemy && headerEnemy ? { label: 'View enemy details', open: () => onSelectEnemy(headerEnemy.id) } : undefined,
+              item: onOpenInventory && { label: 'Open Inventory', open: onOpenInventory },
+              ally: onOpenAllies && { label: 'Open Allies', open: onOpenAllies },
+            })}
 
             {headerEnemy ? (
               <Tooltip
@@ -306,7 +293,7 @@ export function HudHeader({
                       <div style={{ color: 'var(--cs-ink-muted)', marginTop: '0.2rem' }}>{headerEnemy.desc}</div>
                     ) : null}
                     <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: '0.74rem' }}>
-                      Click to view enemy details &amp; counters
+                      Choose an enemy to pin
                     </div>
                   </div>
                 }
@@ -315,14 +302,14 @@ export function HudHeader({
                   type="button"
                   className="cs-header-slot is-enemy"
                   aria-label={`${headerEnemy.name} (Rank ${enemyRoman})`}
-                  onClick={() => onSelectEnemy?.(headerEnemy.id)}
+                  aria-haspopup="dialog" onClick={e => pins.open('enemy', e.currentTarget)}
                 >
                   <span className="cs-header-slot-art is-enemy-art">
                     <img src={enemyHeaderArt} alt={`${headerEnemy.name} portrait`} />
                   </span>
                   <span className="cs-header-slot-plate">
                     <strong className="cs-header-slot-name">
-                      {formatCreatureLabel(headerEnemy.creatureKey)}
+                      {enemyLabel(headerEnemy)}
                     </strong>
                     <span className="cs-header-slot-bar">
                       <span
@@ -342,7 +329,7 @@ export function HudHeader({
               content={
                 headerItem ? (
                   <div>
-                    <strong>{headerItem.name}</strong>
+                    <strong>{inventoryLabel(headerItem)}</strong>
                     <div>
                       {headerItem.kind === 'loot' ? 'Weapon · Value' : 'Armor · Need'}
                       {headerItem.alignment !== undefined ? ` · ${headerItem.alignment}%` : ''}
@@ -351,7 +338,7 @@ export function HudHeader({
                       <div style={{ color: 'var(--cs-ink-muted)', marginTop: '0.2rem' }}>{headerItem.description}</div>
                     ) : null}
                     <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: '0.74rem' }}>
-                      Click to open Inventory
+                      Choose an item to pin
                     </div>
                   </div>
                 ) : (
@@ -365,15 +352,14 @@ export function HudHeader({
               <button
                 type="button"
                 className="cs-header-slot is-item"
-                aria-label={headerItem ? `Inventory: ${headerItem.name}` : 'Open Inventory'}
-                onClick={onOpenInventory}
+                aria-label={headerItem ? `Inventory: ${inventoryLabel(headerItem)}` : 'Open Inventory'}
+                aria-haspopup="dialog" onClick={e => headerItem ? pins.open('item', e.currentTarget) : onOpenInventory?.()}
               >
-                <span className="cs-header-slot-art">
-                  {/* Items carry no art of their own yet (CS-14 P2), so the slot shows the satchel. */}
-                  <img src={PAINTED_ART.inventorySatchel} alt={headerItem?.name ?? 'Inventory'} />
-                </span>
+                {pinArt && <span className="cs-header-slot-art">
+                  <img src={pinArt} alt="" />
+                </span>}
                 <span className="cs-header-slot-plate">
-                  <strong className="cs-header-slot-name">{headerItem?.name ?? 'Inventory'}</strong>
+                  <strong className="cs-header-slot-name">{headerItem ? inventoryLabel(headerItem) : 'Inventory'}</strong>
                 </span>
               </button>
             </Tooltip>
@@ -387,7 +373,7 @@ export function HudHeader({
                       <div style={{ color: 'var(--cs-ink-muted)', marginTop: '0.2rem' }}>{pinnedAlly.description}</div>
                     ) : null}
                     <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: '0.74rem' }}>
-                      Click to open Allies
+                      Choose an ally to pin
                     </div>
                   </div>
                 ) : (
@@ -402,10 +388,10 @@ export function HudHeader({
                 type="button"
                 className="cs-header-slot is-ally"
                 aria-label={pinnedAlly ? `Ally: ${pinnedAlly.name}` : 'Open Allies'}
-                onClick={onOpenAllies}
+                aria-haspopup="dialog" onClick={e => pins.hasAllies ? pins.open('ally', e.currentTarget) : onOpenAllies?.()}
               >
                 <span className="cs-header-slot-art">
-                  <img src={pinnedAllyArt ?? PAINTED_ART.fox} alt={pinnedAlly?.name ?? 'Allies'} />
+                  <img src={pinnedAllyArt} alt={pinnedAlly?.name ?? 'Allies'} />
                 </span>
                 <span className="cs-header-slot-plate">
                   <strong className="cs-header-slot-name">{pinnedAlly?.name ?? 'Allies'}</strong>
@@ -419,9 +405,9 @@ export function HudHeader({
           {cfg.showTimer && (
             <div className="cs-big-clock-block">
               <div className="cs-datetime-line">
-                <span className="cs-big-date">{dateText}</span>
-                <span className="cs-datetime-sep" aria-hidden="true">·</span>
                 <span className="cs-big-time">{timeText}</span>
+                <span className="cs-datetime-sep" aria-hidden="true">·</span>
+                <span className="cs-big-date">{dateText}</span>
               </div>
               {nextEvent && (
                 <Tooltip content={nextEvent.location ? `${nextEvent.title} · ${nextEvent.location}` : nextEvent.title}>
@@ -461,7 +447,7 @@ export function HudHeader({
                   (runningRest ? `☾ ${REST_LABELS.rest} ${restMins}m` : undefined) ??
                   currentActivity?.title ??
                   (workLate ? 'Work · out of hours' : undefined) ??
-                  (currentMode ? `${MODE_META[currentMode.mode].glyph} ${currentMode.mode}` : undefined) ??
+                  (currentMode ? `${(MODE_META[currentMode.mode] ?? MODE_META.Create).glyph} ${currentMode.mode}` : undefined) ??
                   topPick?.item.title ??
                   'What now?'
                 }
@@ -473,7 +459,7 @@ export function HudHeader({
               <RingIconButton
                 img={PAINTED_ART.uiTimer}
                 ariaLabel={checkInTimer.label}
-                caption={checkInTimer.shortLabel}
+                caption="Check-in"
                 remainingFraction={checkInTimer.remainingFraction}
                 state={checkInTimer.isDue ? 'due' : 'active'}
                 isCheckIn
@@ -531,60 +517,24 @@ export function HudHeader({
               aria-valuenow={xpSeg.xpIntoLevel}
               aria-valuetext={`${xpSeg.xpIntoLevel} of ${xpSeg.levelSpan} XP`}
             >
-              <div className="cs-xp-seg earlier" style={{ width: `${xpSeg.pctEarlier}%` }} />
-              <div className="cs-xp-seg week" style={{ width: `${xpSeg.pctThisWeek}%` }} />
-              <div className="cs-xp-seg today" style={{ width: `${xpSeg.pctToday}%` }} />
-
-              {bubbleBurstKey > 0 && (
-                <div key={bubbleBurstKey} className="cs-xp-bubbles" aria-hidden="true">
-                  {BUBBLE_OFFSETS.map((pct, i) => (
-                    <span
-                      key={pct}
-                      className="cs-xp-bubble"
-                      style={{ left: `${pct}%`, animationDelay: `${i * 75}ms` }}
-                    />
-                  ))}
-                </div>
-              )}
+              <div className="cs-xp-seg" style={{ width: `${(xpSeg.xpIntoLevel / xpSeg.levelSpan) * 100}%` }}>
+                {bubbleBurstKey > 0 && (
+                  <div key={bubbleBurstKey} className="cs-xp-bubbles" aria-hidden="true">
+                    {BUBBLE_OFFSETS.map((pct, i) => (
+                      <span
+                        key={pct}
+                        className="cs-xp-bubble"
+                        style={{ left: `${pct}%`, animationDelay: `${i * 75}ms` }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </Tooltip>
         </div>
       </div>
 
-      <Tooltip
-        className="cs-tip-full"
-        content={
-          <div>
-            <div>Main Quest: {sheet.mainQuest.title.trim() || 'Set a Main Quest'} ({sheet.mainQuest.progress}%)</div>
-            {sheet.mainQuest.nextStep ? <div style={{ color: 'var(--cs-ink-muted)' }}>Next: {sheet.mainQuest.nextStep}</div> : null}
-            <div style={{ color: 'var(--cs-brass)', fontSize: '0.74rem', marginTop: '0.15rem' }}>
-              Click to edit Main Quest progress, next step, and done-when criteria
-            </div>
-          </div>
-        }
-      >
-        <button
-          type="button"
-          className="cs-main-quest-bar cs-main-quest-full"
-          onClick={onOpenMainQuest}
-        >
-          <div className="cs-main-quest-row">
-            <span className="cs-main-quest-title">
-              Main Quest: {sheet.mainQuest.title.trim() || 'Set a Main Quest'}
-              {sheet.mainQuest.nextStep ? (
-                <span className="cs-main-quest-next"> · Next: {sheet.mainQuest.nextStep}</span>
-              ) : null}
-            </span>
-            <span className="cs-main-quest-pct">{sheet.mainQuest.progress}%</span>
-          </div>
-          <div className="cs-gold-track" aria-label="Main Quest Progress">
-            <div
-              className="cs-gold-fill"
-              style={{ width: `${sheet.mainQuest.progress}%` }}
-            />
-          </div>
-        </button>
-      </Tooltip>
     </header>
   );
 }

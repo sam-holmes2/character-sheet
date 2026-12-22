@@ -2,10 +2,10 @@
 .cs-app.is-phone { display: block; min-height: 100vh; min-height: 100dvh; background: var(--cs-bg); max-width: 600px; margin: 0 auto; padding: 0 0.7rem calc(5.4rem + env(safe-area-inset-bottom)); -webkit-tap-highlight-color: transparent; }
 .is-phone button { touch-action: manipulation; }
 
-.csm-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 0.5rem; margin: 0 -0.7rem 0.5rem; padding: calc(0.45rem + env(safe-area-inset-top)) 0.7rem 0.45rem; background: rgba(27, 20, 15, 0.97); border-bottom: 1px solid var(--cs-border); }
+.csm-header { --phone-avatar: clamp(54px, 17vw, 76px); position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 0.5rem; margin: 0 -0.7rem 0.5rem; padding: calc(0.45rem + env(safe-area-inset-top)) 0.7rem 0.45rem; background: rgba(27, 20, 15, 0.97); border-bottom: 1px solid var(--cs-border); }
 .csm-header .cs-avatar-plate { display: none; }
-.csm-header .cs-avatar-btn { padding: 0; min-width: 0; width: 52px; height: 52px; background: none; border: 0; }
-.csm-header .cs-avatar-frame { width: 52px !important; height: 52px !important; flex-shrink: 0; border-radius: 50%; overflow: hidden; display: block; border: 1px solid var(--cs-border-strong); }
+.csm-header .cs-avatar-btn { padding: 0; min-width: 0; width: var(--phone-avatar); height: var(--phone-avatar); background: none; border: 0; }
+.csm-header .cs-avatar-frame { width: var(--phone-avatar) !important; height: var(--phone-avatar) !important; flex-shrink: 0; border-radius: 50%; overflow: hidden; display: block; border: 1px solid var(--cs-border-strong); }
 .csm-header .cs-avatar-frame .cs-skin-hero { width: 100%; height: 100%; margin: 0; object-fit: cover; object-position: top; filter: none; transform: none; }
 .cs-avatar-picker { max-width: calc(100vw - 1rem); }
 @media (max-width: 600px) { .cs-avatar-picker { left: 0.5rem !important; } .cs-avatar-grid { grid-template-columns: repeat(3, 1fr); } }
@@ -20,7 +20,7 @@
 .csm-xp { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.15rem; }
 .csm-xp .cs-xp-bar { flex: 1; height: 9px; }
 .csm-level { display: grid; place-content: center; min-width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--cs-xp-today); background: var(--cs-xp-earlier); font: 600 0.75rem/1 var(--cs-font-display); }
-.csm-icon-btn { width: 44px; height: 44px; padding: 4px; background: none; border: 0; flex-shrink: 0; }
+.csm-icon-btn { width: clamp(44px, 12vw, 60px); height: auto; aspect-ratio: 1; padding: 0; background: none; border: 0; flex-shrink: 0; }
 .csm-icon-btn img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 
 .csm-sheet, .csm-page { display: flex; flex-direction: column; gap: 0.45rem; }
@@ -35,12 +35,12 @@
 
 .csm-checkin { display: flex; align-items: center; gap: 0.8rem; width: 100%; padding: 0.45rem 0.7rem; background: var(--cs-surface); border: 1px solid var(--cs-border); border-radius: 8px; }
 .csm-checkin.is-due { border-color: var(--cs-quest-gold); box-shadow: 0 0 12px rgba(240, 200, 64, 0.35); }
-.csm-checkin-bars { display: flex; gap: 5px; flex: 1; height: 34px; }
+.csm-checkin-bars { display: flex; gap: 5px; flex: 1; max-width: 13rem; margin-right: auto; height: 34px; }
 .csm-checkin-bar { position: relative; flex: 1; background: #120c08; border-radius: 3px; overflow: hidden; }
 .csm-checkin-bar > span { position: absolute; inset: auto 0 0; border-radius: 3px; }
-.csm-checkin-label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: var(--cs-ink-muted); }
+.csm-checkin-label { max-width: 58%; display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: var(--cs-ink-muted); }
 .csm-checkin.is-due .csm-checkin-label { color: var(--cs-quest-gold); }
-.csm-checkin-label img { width: 22px; height: 22px; object-fit: contain; }
+.csm-checkin-label img { width: 36px; height: 36px; object-fit: contain; }
 
 .csm-quest { display: flex; align-items: stretch; background: var(--cs-surface); border: 1px solid var(--cs-border); border-left: 3px solid var(--cs-ink-dim); border-radius: 8px; transition: background 200ms ease; }
 .csm-quest.prio-1 { border-left-color: var(--cs-danger-ember); }
@@ -48,7 +48,7 @@
 .csm-quest.is-burst { background: rgba(56, 183, 100, 0.3); border-color: var(--cs-complete-emerald); }
 .csm-quest.is-done { opacity: 0.7; }
 .csm-quest-tick { flex: 1; min-width: 0; min-height: 50px; display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.2rem 0.35rem 0.5rem; background: none; border: 0; text-align: left; user-select: none; -webkit-touch-callout: none; }
-.csm-quest-icon { position: relative; width: 34px; height: 34px; flex-shrink: 0; }
+.csm-quest-icon { position: relative; width: 42px; height: 42px; flex-shrink: 0; }
 .csm-quest-icon img { width: 100%; height: 100%; object-fit: contain; }
 .csm-quest-check { position: absolute; inset: 0; display: grid; place-content: center; border-radius: 50%; background: var(--cs-complete-emerald); color: #fff; font-weight: 700; }
 .csm-quest-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -64,10 +64,10 @@
 .csm-skill-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
 .csm-skill { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.3rem; background: var(--cs-surface); border: 1px solid var(--cs-border); border-radius: 8px; font-size: 0.78rem; line-height: 1.15; text-align: center; }
 .csm-skill > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.csm-skill img { width: 100%; height: 58px; object-fit: cover; object-position: top; border-radius: 5px; }
+.csm-skill img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; object-position: top; border-radius: 5px; }
 .csm-enemy-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
 .csm-enemy { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.45rem; background: var(--cs-surface); border: 1px solid var(--cs-border); border-radius: 8px; text-align: left; }
-.csm-enemy img { width: 44px; height: 44px; object-fit: cover; object-position: top; border-radius: 5px; }
+.csm-enemy img { width: 38%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: 5px; }
 .csm-enemy-text { flex: 1; min-width: 0; }
 
 .csm-slot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; padding: 0.5rem 0.7rem; background: var(--cs-surface); border: 1px solid var(--cs-border-strong); border-radius: 8px; text-align: left; }
@@ -78,14 +78,38 @@
 .csm-slot .cs-gold-track { display: block; margin-top: 0.3rem; }
 
 .csm-card { display: flex; align-items: center; gap: 0.7rem; width: 100%; padding: 0.5rem; background: var(--cs-surface); border: 1px solid var(--cs-border); border-radius: 10px; text-align: left; }
-.csm-card > img { width: 64px; height: 64px; object-fit: cover; object-position: top; border-radius: 8px; }
+.csm-card > img { width: 28%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: 8px; }
 .csm-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
 .csm-card-text strong { font-family: var(--cs-font-display); }
 .csm-card-text small { color: var(--cs-ink-muted); font-size: 0.86rem; line-height: 1.2; }
 
-.csm-more { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
-.csm-more button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; min-height: 104px; background: var(--cs-surface); border: 1px solid var(--cs-border); border-radius: 10px; font-family: var(--cs-font-display); font-size: 0.95rem; }
-.csm-more img { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; }
+.csm-sections {
+  container: phone-sections / inline-size;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  margin: -.5rem -.7rem .55rem;
+  padding: 0 .25rem;
+  background: var(--cs-surface);
+  border-bottom: 1px solid var(--cs-border-strong);
+}
+.csm-sections button {
+  min-height: 44px;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  color: var(--cs-ink);
+  font-size: 1rem;
+}
+.csm-sections button:nth-child(n+5) { border-top: 1px solid var(--cs-border); }
+/* Reflow against the actual reading size so long section names stay whole. */
+@container phone-sections (width < 19rem) {
+  .csm-sections button { grid-column: span 2; }
+  .csm-sections button:nth-child(n+3) { border-top: 1px solid var(--cs-border); }
+}
+@container phone-sections (width < 13.5rem) {
+  .csm-sections button[data-section="Achievements"], .csm-sections button:last-child { grid-column: 1 / -1; }
+}
+.csm-sections button:active { color: var(--cs-quest-gold); }
 
 .csm-toggle { display: grid; grid-template-columns: 1fr 1fr; }
 .csm-toggle .cs-btn { min-height: 44px; }
@@ -99,7 +123,10 @@
 .csm-checkin-page .csm-hint { display: none; }
 
 .csm-fab { position: fixed; right: max(1rem, calc(50vw - 284px)); bottom: calc(5.3rem + env(safe-area-inset-bottom)); z-index: 35; width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--cs-quest-gold); background: #5a4316; color: var(--cs-ink); font-size: 1.9rem; line-height: 1; box-shadow: 0 4px 14px var(--cs-shadow); }
-.csm-scrim { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; background: rgba(10, 7, 4, 0.6); }
+/* CS-400: the scrim is the native dialog itself, so a tap outside the form lands on it. */
+dialog.csm-scrim { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: inherit; background: rgba(10, 7, 4, 0.6); }
+dialog.csm-scrim[open] { display: flex; align-items: flex-end; }
+dialog.csm-scrim::backdrop { background: transparent; }
 .csm-quickadd { display: flex; align-items: flex-end; gap: 0.5rem; width: 100%; max-width: 600px; margin: 0 auto; padding: 0.8rem 0.8rem calc(0.8rem + env(safe-area-inset-bottom)); background: var(--cs-surface-2); border-top: 1px solid var(--cs-border-strong); }
 .csm-quickadd textarea { flex: 1; min-height: 46px; max-height: 45vh; padding: 0.6rem; background: var(--cs-bg-deep); border: 1px solid var(--cs-border); border-radius: 8px; font-size: 1rem; }
 .csm-quickadd .cs-btn { min-height: 46px; padding: 0 1.1rem; }
@@ -108,12 +135,20 @@
 .csm-toast span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .csm-toast button { min-height: 40px; padding: 0 0.8rem; background: none; border: 0; color: var(--cs-quest-gold); font-weight: 600; }
 
-.csm-bar { position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, 1fr); max-width: 600px; margin: 0 auto; padding: 0.25rem 0.2rem calc(0.25rem + env(safe-area-inset-bottom)); background: #1d150f; border-top: 1px solid var(--cs-border-strong); }
-.csm-bar button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.1rem; min-height: 56px; padding: 0; background: none; border: 0; font-size: 0.78rem; color: var(--cs-ink-muted); }
-.csm-bar img { width: 30px; height: 30px; object-fit: cover; border-radius: 6px; opacity: 0.75; }
+.csm-bar { position: fixed; inset: auto 0 0; z-index: 40; display: flex; flex-wrap: wrap; container: phone-dock / inline-size; max-width: 600px; margin: 0 auto; padding: 0.25rem 0.2rem calc(0.25rem + env(safe-area-inset-bottom)); background: #1d150f; border-top: 1px solid var(--cs-border-strong); }
+.csm-bar button { flex: 1 0 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.1rem; min-height: 56px; padding: 0; background: none; border: 0; font: 600 1rem/1 var(--cs-font-body); white-space: nowrap; color: var(--cs-ink-muted); }
+.csm-bar img { width: 42px; height: 42px; object-fit: contain; border-radius: 6px; opacity: 0.95; }
 .csm-bar .is-current { color: var(--cs-quest-gold); }
 .csm-bar .is-current img { opacity: 1; }
-.csm-bar .is-raised img { width: 50px; height: 50px; margin-top: -24px; border-radius: 50%; opacity: 1; border: 2px solid var(--cs-brass); background: var(--cs-surface); }
+.csm-bar .is-raised img { width: 56px; height: 56px; margin-top: -24px; border-radius: 50%; opacity: 1; border: 2px solid var(--cs-brass); background: var(--cs-surface); }
+/* When captions outgrow the single row, keep full names in the space above the safe area. */
+@container phone-dock (width < 19rem) {
+  .csm-bar button { flex: 1 0 26%; padding-inline: .16rem; min-height: 44px; justify-content: center; }
+  .csm-bar img { display: none; }
+  .cs-app .csm-bar .is-current:not(.is-raised) { padding-bottom: 0; }
+  .cs-app .csm-bar .is-current.is-raised { background: var(--camp-foil); color: #2a160d; }
+}
+
 
 .csm-connect { padding: 0.8rem; background: var(--cs-surface-2); border: 1px solid var(--cs-quest-gold); border-radius: 10px; }
 .csm-connect p { margin: 0.3rem 0 0.6rem; }
@@ -124,8 +159,39 @@
 .is-phone .cs-backdrop.is-center { padding: 0; align-items: stretch; }
 .is-phone .cs-backdrop.is-center > * { width: 100%; max-width: none; max-height: none; height: 100%; border-radius: 0; overflow-y: auto; padding-top: calc(0.8rem + env(safe-area-inset-top)); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
 .is-phone .cs-backdrop .cs-btn { min-height: 40px; }
-.is-phone .cs-quadrant-svg { display: none; }
+.is-phone .cs-quadrant-svg,
+.is-phone .cs-quadrant-wrap { display: none; }
+.is-phone .cs-inv-card strong { overflow-wrap: anywhere; }
+@media (max-width: 380px) {
+  .csm-id-row { flex-wrap: wrap; gap: 0; }
+  .csm-sync { margin: 0; flex-basis: 100%; text-align: left; }
+  .csm-title { white-space: normal; }
+  .csm-quest-tick { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.1rem 0.45rem; }
+  .csm-quest-icon { grid-row: 1 / 3; }
+  .csm-due { grid-column: 2; }
+  .csm-quest-title { display: block; overflow-wrap: anywhere; }
+  .csm-enemy-text { overflow-wrap: anywhere; }
+  .is-phone .cs-fullscreen-modal { padding-inline: 0.65rem; }
+}
 .is-phone .cs-fullscreen-head p, .is-phone .csm-esc { display: none; }
 .is-phone .cs-fullscreen-head h2 { font-size: 1.05rem !important; }
 .is-phone .cs-inv-card > div { flex-wrap: wrap; }
 .is-phone .cs-mode-tile strong { font-size: 0.82rem; letter-spacing: 0.02em; }
+
+.csm-header:has(.csm-pins) { flex-wrap: wrap; row-gap: 4px; }
+.csm-header .csm-title { font-size: .78rem; font-style: normal; white-space: normal; overflow-wrap: anywhere; }
+.csm-pins { display: flex; flex: 1 0 100%; gap: 4px; }
+.csm-pins .cs-header-slot {
+  flex: 1 1 0; min-width: 0; max-width: none; width: auto; min-height: 44px;
+  display: flex; flex-direction: row; align-items: center; gap: 4px; padding: 2px;
+  border-radius: 6px; background: rgb(0 0 0 / 18%); color: var(--cs-ink);
+  font-size: .75rem; line-height: 1.1; overflow-wrap: anywhere;
+}
+.csm-pins img { width: clamp(28px, 9vw, 42px); height: 38px; object-fit: contain; }
+
+/* On Check-in, keep sync below the form so it never covers Save or the date controls. */
+.cs-app.is-phone .csm-checkin-page ~ .csm-sync {
+  position: static;
+  display: block;
+  margin: 0.75rem 0 0;
+}

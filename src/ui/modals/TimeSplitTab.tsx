@@ -1,5 +1,6 @@
+import './timeReading.css';
 import { useEffect, useMemo, useState } from 'react';
-import { MODES, XP_MODES, minutesByMode, modeGaps, modeSegments, modeXpEarned, type ModeId, type ModeSegment } from '../../domain/modeInference';
+import { shownModes, XP_MODES, minutesByMode, modeGaps, modeSegments, modeXpEarned, type ModeId, type ModeSegment } from '../../domain/modeInference';
 import { useSheetStore } from '../../state/useSheetStore';
 import { MODE_ART } from '../modeArt';
 import { ModeDonut, formatMins } from '../components/ModeDonut';
@@ -39,9 +40,10 @@ export function TimeSplitTab() {
   const nextMidnight = nextDayStart(day);
   const dayLen = Math.max(1, nextMidnight - from);
   const to = Math.min(nextMidnight, nowMs);
+  const modes = shownModes(sheet.modeLog);
   const segments = useMemo(() => modeSegments(sheet.modeLog ?? [], from, to), [sheet.modeLog, from, to]);
   const mins = useMemo(() => minutesByMode(segments), [segments]);
-  const totalLoggedMins = useMemo(() => Object.values(mins).reduce((a, b) => a + (b ?? 0), 0), [mins]);
+  const totalLoggedMins = useMemo(() => Object.values(mins).reduce<number>((a, b) => a + (b ?? 0), 0), [mins]);
   const xp = useMemo(() => modeXpEarned(segments), [segments]);
   // Waking hours only: 07:00 to 23:00 (or now, today).
   const gaps = useMemo(
@@ -90,9 +92,9 @@ export function TimeSplitTab() {
           <p className="cs-time-empty">Nothing logged this day.</p>
         )}
         <ul className="cs-time-legend">
-          {MODES.filter((m) => mins[m]).map((m) => (
+          {modes.filter((m) => mins[m]).map((m) => (
             <li key={m}>
-              <img src={MODE_ART[m].icon} alt="" />
+              <img src={(MODE_ART[m] ?? MODE_ART.Create).icon} alt="" />
               <span>{m}</span>
               <b>{dur(mins[m] ?? 0)}</b>
               {xp.byMode[m] ? <em className="cs-time-xp">+{xp.byMode[m]} XP</em> : null}
@@ -110,7 +112,7 @@ export function TimeSplitTab() {
           <span
             key={s.startMs}
             title={`${s.mode} ${hm(s.startMs)} to ${hm(s.endMs)}`}
-            style={{ left: `${((s.startMs - from) / dayLen) * 100}%`, width: `${((s.endMs - s.startMs) / dayLen) * 100}%`, background: MODE_ART[s.mode].colour }}
+            style={{ left: `${((s.startMs - from) / dayLen) * 100}%`, width: `${((s.endMs - s.startMs) / dayLen) * 100}%`, background: (MODE_ART[s.mode] ?? MODE_ART.Create).colour }}
           />
         ))}
         {[6, 12, 18].map((h) => <i key={h} style={{ left: `${(h / 24) * 100}%` }}>{h}:00</i>)}
@@ -129,7 +131,7 @@ export function TimeSplitTab() {
               <span className="cs-time-when">{hm(r.s.startMs)} to {hm(r.s.endMs)}</span>
               <span className="cs-time-len">{dur(Math.round((r.s.endMs - r.s.startMs) / 60_000))}</span>
               <select className="cs-select" value={r.s.mode} aria-label={`Mode from ${hm(r.s.startMs)}`} onChange={(e) => relabel(r.s, e.target.value as ModeId)}>
-                {MODES.map((m) => <option key={m}>{m}</option>)}
+                {modes.map((m) => <option key={m}>{m}</option>)}
               </select>
             </li>
           ) : (
@@ -143,7 +145,7 @@ export function TimeSplitTab() {
                 onChange={(e) => e.target.value && applyOperations([{ type: 'setModeSpan', fromMs: r.startMs, toMs: r.endMs, mode: e.target.value as ModeId }])}
               >
                 <option value="">Unlogged: what was this?</option>
-                {MODES.map((m) => <option key={m}>{m}</option>)}
+                {modes.map((m) => <option key={m}>{m}</option>)}
               </select>
             </li>
           ),
@@ -156,7 +158,7 @@ export function TimeSplitTab() {
         <span>to</span>
         <input type="time" value={add.to} onChange={(e) => setAdd({ ...add, to: e.target.value })} aria-label="To" />
         <select className="cs-select" value={add.mode} onChange={(e) => setAdd({ ...add, mode: e.target.value as ModeId })} aria-label="Mode">
-          {MODES.map((m) => <option key={m}>{m}</option>)}
+          {modes.map((m) => <option key={m}>{m}</option>)}
         </select>
         <button type="button" className="cs-btn" disabled={!add.from || !add.to} onClick={addSpan}>Log it</button>
       </div>

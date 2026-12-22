@@ -1,0 +1,29 @@
+/*
+ * CS-471: the Allies and Inventory pop-outs read at 16px with 44px buttons (CS-470 trial).
+ * Scoped to the two pop-outs by their dialog label. Camp, the nested editors and the SVG plots
+ * keep their own styles, and art sizes are untouched. !important beats the views' inline sizes.
+ * The Inventory title may read "Inventory · Loot & Essentials", hence the word match. Card readers are
+ * labelled by card title, so they are excluded without adding specificity.
+ */
+:is(.cs-backdrop-fullscreen[aria-label="Allies"]:where(:not(.cs-card-reader)), .cs-backdrop-fullscreen[aria-label~="Inventory"]:where(:not(.cs-card-reader))) > .cs-fullscreen-modal
+  :is(p, span, strong, small, em, div, button):not(h2, h2 *, .cs-quadrant-wrap, .cs-quadrant-wrap *, .cs-fullscreen-modal .cs-backdrop, .cs-fullscreen-modal .cs-backdrop *, :has(> .cs-backdrop)) {
+  font-size: 1rem !important;
+}
+
+:is(.cs-backdrop-fullscreen[aria-label="Allies"]:where(:not(.cs-card-reader)), .cs-backdrop-fullscreen[aria-label~="Inventory"]:where(:not(.cs-card-reader))) > .cs-fullscreen-modal
+  button:not(.cs-fullscreen-modal .cs-backdrop *) {
+  min-width: 44px;
+  min-height: 44px;
+  white-space: normal;
+}
+
+/* Long names and button rows wrap inside their cards instead of widening them. */
+:is(.cs-backdrop-fullscreen[aria-label="Allies"]:where(:not(.cs-card-reader)), .cs-backdrop-fullscreen[aria-label~="Inventory"]:where(:not(.cs-card-reader))) > .cs-fullscreen-modal
+  :is(.cs-ally-card strong, .cs-inventory-name) {
+  overflow-wrap: anywhere;
+}
+
+.cs-backdrop-fullscreen[aria-label~="Inventory"]:where(:not(.cs-card-reader)) .cs-inv-card > div:first-child > div {
+  flex-wrap: wrap;
+  min-width: 0;
+}

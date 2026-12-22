@@ -1,10 +1,10 @@
 name: Android app
 
-# main / phone-app pushes: build a signed APK kept as a private workflow artifact only (never auto-published).
+# Build from the same main branch as web. Branch builds never publish.
 # Version tag (v*): publishes a release to the public releases repo only when cut after the export gate passes.
 on:
   push:
-    branches: ['main', 'phone-app']
+    branches: ['main']
     tags: ['v*']
   workflow_dispatch:
 
@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     outputs:
       name: ${{ steps.ver.outputs.name }}
@@ -21,6 +22,26 @@ jobs:
       publish: ${{ steps.ver.outputs.publish }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+        with:
+          fetch-depth: 0
+      - name: Require release tags to point at current web main
+        if: startsWith(github.ref, 'refs/tags/v')
+        # Named in full: the repo holding the signing key may be a different one, with its own main.
+        run: |
+          git fetch --no-tags https://github.com/sam-holmes2/character-sheet.git main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ||
+            { echo "::error::This tag is not the current public main"; exit 1; }
+
+      # scripts/tag-release.ts writes this line only after the private scan passes on exactly these files.
+      - name: Require the scanned files to be the ones released
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git tag -l --format='%(contents)' "$TAG" | grep -qx "Scanned-tree: $(git rev-parse 'HEAD^{tree}')" ||
+            { echo "::error::$TAG was not made by scripts/tag-release.ts for these files"; exit 1; }
 
       - name: Resolve version
         id: ver
@@ -54,6 +75,19 @@ jobs:
           echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
 
+      # Only an approved version tag may touch the signing key.
+      - name: Is a signing key configured here?
+        id: keys
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "present=$([ -n "$ANDROID_KEYSTORE_BASE64" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Require signing before publishing
+        if: steps.ver.outputs.publish == 'true' && steps.keys.outputs.present != 'true'
+        run: |
+          echo "::error::This repo has no signing key secrets, so it cannot make an update installed phones accept"; exit 1
+
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
@@ -69,12 +103,6 @@ jobs:
 
       # The gate runs inside build:android: only allowlisted file types and no local paths.
       - run: npm run build:android
-
-      - name: Is a signing key configured here?
-        id: keys
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: echo "present=$([ -n "$ANDROID_KEYSTORE_BASE64" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       # Forks and clones have no signing key: they still prove the app builds, as an unsigned debug APK.
       - name: Build unsigned APK (no signing key in this repo)
@@ -103,10 +131,10 @@ jobs:
           rm -f "$RELEASE_STORE_FILE"
           cp app/build/outputs/apk/release/app-release.apk "${GITHUB_WORKSPACE}/character-sheet-v${VERSION_NAME}.apk"
 
-      - name: Show the signing fingerprint (the Android OAuth client needs its SHA-1)
-        if: steps.keys.outputs.present == 'true'
-        run: |
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs character-sheet-*.apk | grep -i "SHA-1"
+      # Phones update by themselves, so a wrong key or moved storage must stop here.
+      - name: Check the APK updates installed phones without losing data
+        if: steps.ver.outputs.publish == 'true'
+        run: node scripts/check-release-apk.ts character-sheet-*.apk
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -118,13 +146,16 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') && needs.build.outputs.publish == 'true'
     needs: build
     runs-on: ubuntu-latest
+    # The public repo's own short-lived token is enough there. Another repo needs RELEASES_REPO_TOKEN.
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: apk
       - name: Publish to the public releases repo
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN || github.token }}
           TAG: ${{ needs.build.outputs.tag }}
           NAME: ${{ needs.build.outputs.name }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
@@ -135,7 +166,7 @@ jobs:
             FLAGS+=(--prerelease)
           fi
           if gh release view "$TAG" --repo sam-holmes2/character-sheet >/dev/null 2>&1; then
-            gh release upload "$TAG" character-sheet-*.apk --repo sam-holmes2/character-sheet --clobber
+            echo "::error::$TAG is already published. Phones may have it, so release a new version instead."; exit 1
           else
-            gh release create "$TAG" character-sheet-*.apk --repo sam-holmes2/character-sheet --title "Character Sheet $TAG" --notes "Signed Android build $NAME (${SHA::7})." "${FLAGS[@]}"
+            gh release create "$TAG" character-sheet-*.apk --repo sam-holmes2/character-sheet --target "$SHA" --title "Character Sheet $TAG" --notes "Signed Android build $NAME (${SHA::7})." "${FLAGS[@]}"
           fi

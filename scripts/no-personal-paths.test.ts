@@ -1,3 +1,4 @@
+import { identityPatterns, scanSourceText, scanTreeForLeaks } from './export-public.ts';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -16,16 +17,9 @@ const EXCLUDED_FILES = new Set([
 ]);
 
 export const PERSONAL_FORBIDDEN_PATTERNS: readonly { label: string; regex: RegExp }[] = [
+  ...identityPatterns(),
   { label: 'google-drive-email', regex: new RegExp('Google' + 'Drive-[^/\'"`\\s]+@', 'i') },
-  { label: 'owner-home-path', regex: new RegExp('/Users/' + 'sam' + 'holmes', 'i') },
-  { label: 'owner-gmail-handle', regex: new RegExp('sam' + 'holmes2a', 'i') },
-  { label: 'employer-abbr', regex: new RegExp('CP' + 'AI', 'i') },
-  { label: 'employer-hyphen', regex: new RegExp('control-' + 'plane', 'i') },
-  { label: 'employer-joined', regex: new RegExp('control' + 'plane', 'i') },
-  { label: 'work-handle', regex: new RegExp('sholmes' + '222', 'i') },
   { label: 'legacy-preview-domain', regex: new RegExp('\\.chat' + 'gpt\\.site', 'i') },
-  // Case-sensitive so wire fields like role: 'sam' or sam-holmes2 do not false-positive.
-  { label: 'owner-first-name', regex: new RegExp('\\bS' + 'am\\b') },
 ];
 
 function collectFiles(dir: string, out: string[]): void {
@@ -46,7 +40,7 @@ export function scanFilesForPersonalTerms(files: readonly string[]): string[] {
   for (const full of files) {
     const rel = relative(ROOT, full).split('\\').join('/');
     if (EXCLUDED_FILES.has(rel)) continue;
-    const text = readFileSync(full, 'utf8');
+    const text = scanSourceText(readFileSync(full, 'utf8'));
     const lines = text.split('\n');
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
@@ -71,8 +65,16 @@ describe('public source personal-data guard', () => {
     expect(scanFilesForPersonalTerms(files)).toEqual([]);
   });
 
-  it('allows wire identifiers like role sam and sam-holmes2 without false positives', () => {
-    const sample = `role: 'sam', repo: 'sam-holmes2/character-sheet', appId: 'uk.samholmes.charactersheet'`;
+  it('rejects split-string markers in staged and exported source', () => {
+    const fixture = "'sample' + 'Marker'";
+    const hits = scanTreeForLeaks(ROOT, ['fixture.ts'], {
+      names: [], workTerms: ['sampleMarker'], localDataCanaries: [],
+    }, [], () => fixture);
+    expect(hits.patternHits).toHaveLength(1);
+  });
+
+  it('allows public attribution identifiers', () => {
+    const sample = `role: 'user', repo: 'sam-holmes2/character-sheet', appId: 'uk.samholmes.charactersheet'`;
     for (const p of PERSONAL_FORBIDDEN_PATTERNS) {
       expect(p.regex.test(sample)).toBe(false);
     }

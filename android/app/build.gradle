@@ -1,5 +1,21 @@
 apply plugin: 'com.android.application'
 
+// Android Studio and direct Gradle builds must not reuse an old Capacitor snapshot.
+// Use the same production build and privacy checks as the web release.
+def webRoot = rootProject.projectDir.parentFile
+def refreshWeb = tasks.register('refreshWeb', Exec) {
+    workingDir webRoot
+    commandLine 'npm', 'run', 'build:android:assets'
+    inputs.files(fileTree(webRoot) {
+        include 'src/**', 'public/**', 'index.html', 'package*.json', 'tsconfig.json',
+                'vite.config.ts', 'capacitor.config.ts', 'scripts/*.ts'
+    })
+    outputs.dir file('src/main/assets')
+    // Private checks depend on local files that must never enter Gradle's input cache.
+    outputs.upToDateWhen { !new File(webRoot, 'personal').exists() && !new File(webRoot, 'local-data').exists() && !System.getenv('CS_LOCAL_DATA') }
+}
+tasks.named('preBuild').configure { dependsOn refreshWeb }
+
 android {
     namespace "uk.samholmes.charactersheet"
     compileSdk rootProject.ext.compileSdkVersion

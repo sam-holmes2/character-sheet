@@ -1,16 +1,29 @@
 import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent } from 'react';
-import { MEASURE_META, type MeasureId, type MeasureMeta } from '../../domain/types';
+import { CHECKIN_MEASURES, type MeasureId, type MeasureMeta } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
 import { ELEMENT_ART, ELEMENT_COLORS, ROLE_ART } from '../format';
 
+/** Keep the position visible even when an offline cache misses the painted icon. */
+function CheckInIcon({ src, color }: { src: string; color: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!failed) return <img src={src} alt="" onError={() => setFailed(true)} />;
+  return (
+    <span
+      aria-hidden="true"
+      className="cs-checkin-fallback"
+      style={{
+        display: 'inline-block', width: 16, height: 16, borderRadius: '50%',
+        background: color, border: '2px solid ivory', boxShadow: '0 0 0 2px #211810',
+      }}
+    />
+  );
+}
+
 interface CheckInSlidersProps {
   onSaved?: () => void;
-  onSaveAndChat?: (summaryText: string) => void;
   /** CS-5: the drawer calls this on Escape, X or outside-click so a typed note is never lost. */
   flushRef?: MutableRefObject<(() => void) | null>;
 }
-
-const CHECKIN_MEASURES = MEASURE_META.filter((m) => m.group === 'vitals');
 
 function clientXToPercent(clientX: number, rect: DOMRect): number {
   if (rect.width <= 0) return 50;
@@ -18,11 +31,12 @@ function clientXToPercent(clientX: number, rect: DOMRect): number {
   return Math.max(0, Math.min(100, Math.round(pct)));
 }
 
-export function CheckInSliders({ onSaved, onSaveAndChat, flushRef }: CheckInSlidersProps) {
-  const { sheet, todayIso, recordCheckIn } = useSheetStore();
+export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
+  const { sheet, todayIso, recordCheckIn, applyOperations } = useSheetStore();
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [dateIso, setDateIso] = useState(todayIso);
   const [draft, setDraft] = useState<Record<MeasureId, number>>(sheet.checkIn);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(() => sheet.checkInHistory.find(r => r.date === todayIso)?.note ?? '');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const draggingRef = useRef<{ id: MeasureId; pointerId: number; lastVal: number } | null>(null);
 
@@ -77,16 +91,6 @@ export function CheckInSliders({ onSaved, onSaveAndChat, flushRef }: CheckInSlid
     onSaved?.();
   };
 
-  const handleSaveAndChat = () => {
-    const trimmedNote = note.trim();
-    recordCheckIn(buildVitalsPatch(), trimmedNote || undefined, dateIso);
-    const scores = CHECKIN_MEASURES.map((m) => `${m.label} ${draft[m.id]}`).join(', ');
-    const summary = trimmedNote
-      ? `Check-in saved (${scores}). Note: ${trimmedNote}`
-      : `Check-in saved (${scores}).`;
-    onSaveAndChat?.(summary);
-  };
-
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>, id: MeasureId) => {
     e.preventDefault();
     const el = e.currentTarget;
@@ -129,7 +133,8 @@ export function CheckInSliders({ onSaved, onSaveAndChat, flushRef }: CheckInSlid
       >
         <div className="cs-juicy-head-center">
           <span className="cs-juicy-name">
-            <img src={ROLE_ART[meta.role]} alt="" />
+            <span className="cs-reading-label">{meta.label}</span>
+            <CheckInIcon src={ROLE_ART[meta.role]} color={color} />
             <span className="cs-juicy-title" style={{ color }}>{meta.role}</span>
           </span>
           <strong className="cs-juicy-val" style={{ color }}>{val}</strong>
@@ -174,7 +179,7 @@ export function CheckInSliders({ onSaved, onSaveAndChat, flushRef }: CheckInSlid
               aria-hidden="true"
             >
               <span className="cs-juicy-pill">{val}</span>
-              <img src={handleArt} alt="" />
+              <CheckInIcon src={handleArt} color={color} />
             </div>
 
             <input
@@ -183,7 +188,7 @@ export function CheckInSliders({ onSaved, onSaveAndChat, flushRef }: CheckInSlid
               min={0}
               max={100}
               value={val}
-              aria-label={`${meta.role}: ${meta.lowLabel} to ${meta.highLabel}`}
+              aria-label={`${meta.label} (${meta.role}): ${meta.lowLabel} to ${meta.highLabel}`}
               onChange={(e) => {
                 const next = Number(e.target.value);
                 setDraft((prev) => ({ ...prev, [meta.id]: next }));
@@ -209,55 +214,66 @@ export function CheckInSliders({ onSaved, onSaveAndChat, flushRef }: CheckInSlid
         {CHECKIN_MEASURES.map(renderSlider)}
       </div>
 
-      <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
-        <input
-          className="cs-input"
-          type="text"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder={dateIso === todayIso ? "Optional note for today's check-in..." : 'Optional note for this day...'}
-          aria-label="Check-in note"
-          style={{ flex: '1 1 auto' }}
-        />
-        <input
-          className="cs-input"
-          type="date"
-          value={dateIso}
-          max={todayIso}
-          onChange={(e) => {
-            const next = e.target.value;
-            if (!next || next > todayIso) return;
-            flushNote();
-            setDateIso(next);
-          }}
-          aria-label="Check-in date"
-          style={{ flex: '0 0 auto', width: 'auto' }}
-        />
-      </div>
+      <input
+        className="cs-input"
+        type="text"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder="Optional note"
+        aria-label="Check-in note"
+        style={{ minWidth: 0, fontSize: '1rem' }}
+      />
 
-      <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <span className="cs-muted csm-hint" style={{ fontSize: '0.78rem', flex: '1 1 200px' }}>
-          Measures update live on click or drag.
-        </span>
-
-        {onSaveAndChat && (
-          <button
-            type="button"
-            className="cs-btn"
-            style={{ padding: '0.48rem 0.85rem' }}
-            onClick={handleSaveAndChat}
-          >
-            Discuss in Chat
-          </button>
-        )}
-
+      {optionsOpen && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <label>
+            Date
+            <input
+              className="cs-input"
+              type="date"
+              value={dateIso}
+              max={todayIso}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (!next || next > todayIso) return;
+                flushNote();
+                setDateIso(next);
+              }}
+              aria-label="Check-in date"
+            />
+          </label>
+          <label>
+            Reminder
+            <select
+              className="cs-select"
+              aria-label="Check-in reminder cadence"
+              value={sheet.headerConfig.checkInCadenceHours ?? 4}
+              onChange={(e) => applyOperations([{
+                type: 'updateHeaderConfig',
+                patch: { checkInCadenceHours: Number(e.target.value) },
+              }])}
+            >
+              {[1, 2, 4, 6, 8].map((h) => <option key={h} value={h}>Every {h}h</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+        <button
+          type="button"
+          className="cs-btn"
+          aria-expanded={optionsOpen}
+          onClick={() => setOptionsOpen(!optionsOpen)}
+        >
+          {dateIso === todayIso ? 'Date & reminder' : dateIso}
+        </button>
         <button
           type="button"
           className="cs-btn cs-btn-gold"
           style={{ padding: '0.48rem 1rem', fontWeight: 600 }}
           onClick={handleSaveNoteAndClose}
         >
-          {checkedInToday ? 'Save Check-in' : 'Save Check-in (+5 XP)'}
+          {checkedInToday || dateIso !== todayIso ? 'Save Check-in' : 'Save Check-in (+5 XP)'}
         </button>
       </div>
     </div>

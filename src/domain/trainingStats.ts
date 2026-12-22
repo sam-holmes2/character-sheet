@@ -6,7 +6,7 @@
  */
 import type { WorkoutSession, WorkoutSection } from './workout';
 
-/** Every number in a free-text field: `8, 8, 6` -> [8, 8, 6]; `11kg x2` -> [11] (the x2 is a pair, not a load). */
+/** Every number in a free-text field: `8, 8, 6` -> [8, 8, 6]; `17kg x2` -> [17] (the x2 is a pair, not a load). */
 export function numbersIn(text: string | undefined): number[] {
   if (!text) return [];
   const cleaned = text.replace(/x\s*2\b/gi, ' ');

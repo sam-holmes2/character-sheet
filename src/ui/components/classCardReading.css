@@ -1,0 +1,16 @@
+/* CS-426 reading floor for the Skills and Enemies pop-out grids: names, subtitles, badges and the
+   I to V rank stops read at 16px and wrap instead of clipping. Camp panels (.is-panel) keep their
+   compact sheet. Only the text band below the art changes; card width, the square stage and the
+   art box are untouched, so portraits keep their framing. Every rule starts with the grid marker
+   `.cs-class-grid:not(.is-panel)`; reading-floor.spec.ts removes exactly those rules to measure
+   the baseline portraits, so keep the marker on any rule added here. */
+.cs-class-grid:not(.is-panel) .cs-class-card-text { gap: 4px; padding: 6px 6px 8px; }
+.cs-class-grid:not(.is-panel) .cs-class-card-text strong { font-size: 1rem; line-height: 1.25; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.cs-class-grid:not(.is-panel) .cs-class-card-text small { font-size: 1rem; line-height: 1.3; }
+/* The track takes its own row so five 16px stops keep clear of each other on a 320px phone
+   (two cards about 140px wide). Cinzel Bold "III" is 18.6px at 16px; the margin is half a stop so
+   I and V stay inside the card. The badge follows on the next row. */
+.cs-class-grid:not(.is-panel) .cs-class-card-meter { flex-wrap: wrap; row-gap: 6px; margin-bottom: 2px; }
+.cs-class-grid:not(.is-panel) .cs-rank-track { flex: 1 0 calc(100% - 1.4rem); min-width: 0; height: 24px; margin: 0 .7rem; }
+.cs-class-grid:not(.is-panel) .cs-rank-stop { min-width: 1.4rem; height: 24px; padding: 0 1px; border-radius: 12px; font-size: 1rem; letter-spacing: -.04em; }
+.cs-class-grid:not(.is-panel) .cs-class-card-badge > * { font-size: 1rem; line-height: 1.2; }

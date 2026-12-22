@@ -11,8 +11,7 @@ async function startOwnSheet(page: import('@playwright/test').Page) {
 
 async function openInventory(page: import('@playwright/test').Page, isMobile: boolean) {
   if (isMobile) {
-    await page.locator('.csm-bar button[data-tab="more"]').click();
-    await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Inventory', exact: true }).click();
   } else {
     await page.getByRole('region', { name: 'Inventory' }).getByRole('button', { name: /Inventory/ }).click();
   }
@@ -48,6 +47,7 @@ test.describe('Visitor journeys', () => {
     await startOwnSheet(page);
     await openInventory(page, isMobile);
     await page.getByRole('button', { name: '+ Add Weapon' }).click();
+    await page.getByRole('button', { name: 'Custom item' }).click();
     const name = page.getByRole('combobox', { name: 'Name' });
     await name.fill('Courage');
     await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue(/awkward step/);
@@ -57,6 +57,11 @@ test.describe('Visitor journeys', () => {
     await page.reload({ waitUntil: 'load' });
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await openInventory(page, isMobile);
-    await expect(page.getByText('Courage', { exact: true }).locator('visible=true').first()).toBeVisible();
+    const weapon = page.locator('.cs-fullscreen-modal .cs-inventory-item').filter({ hasText: 'Sword of Courage' });
+    await expect(weapon.locator('img')).toHaveAttribute('src', '/assets/gear/sword-of-courage.webp');
+    await weapon.click();
+    await expect(page.locator('.cs-gear-preview strong')).toHaveText('Sword of Courage');
+    await expect(page.locator('.cs-gear-preview img')).toHaveCSS('object-fit', 'contain');
+    await expect(name).toHaveValue('Courage');
   });
 });

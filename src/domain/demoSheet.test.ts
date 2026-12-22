@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALLY_ART } from '../assets/allyArt';
-import { createDemoSheet, shiftDates } from './demoSheet';
+import { createDemoSheet, refreshSteveExample, shiftDates } from './demoSheet';
 import { modeSegments } from './modeInference';
 import { laterItems, splitDoNowUpcoming } from './questSchedule';
 import { exerciseHistories, trainingTotals } from './trainingStats';
@@ -15,9 +15,9 @@ describe('Steve demo sheet', () => {
     expect(sheet.checkInHistory.length).toBeGreaterThan(100);
   });
 
-  it('features Asked for the Evenings Back, cleanly splits Now/Later/Workout, and avoids duplicate combat-log/stub allies', () => {
+  it('features Shared Three Photographs, cleanly splits Now/Later/Workout, and avoids duplicate combat-log/stub allies', () => {
     const sheet = createDemoSheet('2026-12-20');
-    expect(sheet.achievements.find((a) => a.featured)?.id).toBe('protected-free-evenings');
+    expect(sheet.achievements.find((a) => a.featured)?.id).toBe('shared-three-photos');
 
     const split = splitDoNowUpcoming(sheet.quests, '2026-12-20T11:30');
     expect(split.doNow.some((i) => i.quest.kind === 'main')).toBe(false);
@@ -27,6 +27,12 @@ describe('Steve demo sheet', () => {
     expect(later.some((i) => i.quest.kind === 'side' && Boolean(i.quest.dueDate))).toBe(true);
 
     const maya = sheet.allies.find((a) => a.id === 'steve-gratitude-maya');
+    expect(maya?.pinnedToHeader).toBe(true);
+    expect(sheet.mainQuest.title).toBe('Build a happy, healthy life with the people I love');
+    expect(sheet.quests.find(q => q.kind === 'main')).toMatchObject({
+      title: sheet.mainQuest.title, nextStep: sheet.mainQuest.nextStep,
+      doneWhen: sheet.mainQuest.doneWhen, whyItMatters: sheet.mainQuest.whyItMatters,
+    });
     expect(maya?.artKey).toBe('WomanYoungSquare');
     const scenes = sheet.allies.filter((a) => a.kind === 'scene');
     expect(new Set(scenes.map((a) => a.artKey)).size).toBe(scenes.length);
@@ -50,6 +56,20 @@ describe('Steve demo sheet', () => {
       'push:lunges',
       'push:squats',
     ]);
+  });
+
+  it('preserves a visitor’s own quest and pinned ally when refreshing old example gear', () => {
+    const sheet = createDemoSheet('2026-12-21');
+    sheet.mainQuest.title = 'Build a boat';
+    const sword = sheet.inventory.find(i => i.id === 'loot-4')!;
+    Object.assign(sword, { name: 'Independence', priority: 4, description: 'Know what matters and choose the next step yourself.' });
+    Object.assign(sheet.inventory.find(i => i.id === 'loot-1')!, { name: 'Curiosity', priority: 1 });
+    for (const ally of sheet.allies) ally.pinnedToHeader = ally.name === 'Leo';
+    const updated = refreshSteveExample(sheet);
+    expect(updated.mainQuest.title).toBe('Build a boat');
+    expect(updated.allies.find(a => a.pinnedToHeader)?.name).toBe('Leo');
+    expect(updated.inventory.find(i => i.id === 'loot-4')?.name).toBe('Sword of Courage');
+    expect(refreshSteveExample(updated)).toBe(updated);
   });
 
   it('moves dates in values and keys, and leaves ids and text alone', () => {

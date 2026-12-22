@@ -81,13 +81,9 @@ async function loadOptionalPlugin(): Promise<Plugin> {
   };
   const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
   const dir = path.resolve(url.fileURLToPath(import.meta.url), '..');
-  const candidate = env.CS_PLUGIN
-    ? path.resolve(dir, env.CS_PLUGIN)
-    : path.resolve(dir, 'personal/samos-plugin/plugin.ts');
-
-  if (!fs.existsSync(candidate)) {
-    return defaultCapabilitiesPlugin();
-  }
+  if (!env.CS_PLUGIN) return defaultCapabilitiesPlugin();
+  const candidate = path.resolve(dir, env.CS_PLUGIN);
+  if (!fs.existsSync(candidate)) throw Error('Configured local plugin is missing');
   const modSymbol = Symbol.for('cs.tsEsbuildLoader');
   const g = globalThis as Record<symbol, boolean>;
   if (!g[modSymbol]) {
@@ -143,14 +139,40 @@ async function loadOptionalPlugin(): Promise<Plugin> {
   return factory ? factory() : defaultCapabilitiesPlugin();
 }
 
-export default defineConfig(async () => ({
-  plugins: [react(), devGuardPlugin(), await loadOptionalPlugin()],
+function productionBoundary(): Plugin {
+  let root = '';
+  return {
+    name: 'core-only',
+    enforce: 'pre' as const,
+    configResolved(config) {
+      root = config.root + '/';
+    },
+    load(id: string) {
+      const path = id.split('?')[0].replaceAll('\\', '/');
+      if (path.startsWith('/') && !path.includes('/node_modules/') &&
+        (!path.startsWith(root) || /^(personal|local-data|AISB)\//i.test(path.slice(root.length)))) {
+        throw Error('Private module excluded from production build');
+      }
+    },
+  };
+}
+
+export default defineConfig(async ({ command, isPreview, mode }) => ({
+  // Only the loopback development server has a private overlay.
+  envDir: command === 'build' ? false as const : undefined,
+  envPrefix: 'VITE_DEFAULT_SHEET',
+  plugins: command === 'serve' && !isPreview && mode !== 'demo-build'
+    ? [react(), devGuardPlugin(), await loadOptionalPlugin()]
+    : [react(), productionBoundary()],
   // Playwright specs run through `npm run verify`, never through Vitest.
   test: { alias: { '@cs-core/': decodeURIComponent(new URL('./src/', import.meta.url).pathname) }, exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**', 'personal/public-export/**'] },
   server: {
     host: '127.0.0.1',
     // Keep open pages stable during local edits; refresh manually to pick up changes.
     hmr: false,
+    // Keep Vite's default secret exclusions and deny the private trees even on loopback.
+    // Vitest reads the overlay's test files through Vite without serving them to browsers.
+    fs: process.env.VITEST ? undefined : { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/local-data/**', '**/AISB/**', '**/personal/samos-plugin/**', '**/personal/public-export/**', '**/personal/*.ts'] },
   },
   preview: {
     host: '127.0.0.1',

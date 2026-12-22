@@ -1,0 +1,204 @@
+/* The same charcoal and bronze surfaces frame the Sheet, menus and phone. */
+:root {
+  --cs-bg:#110f10; --cs-bg-deep:#0e0c0d;
+  --cs-surface:#211d1c; --cs-surface-2:#2d2622; --cs-surface-3:#393028;
+  --cs-ink:#fff0d8; --cs-ink-muted:#dac5a6; --cs-ink-dim:#b59f83;
+  --cs-brass:#edc584; --cs-border:#a784554d; --cs-border-strong:#bb945f99;
+  --cs-quest-gold:#ffd176;
+  --camp-panel: radial-gradient(ellipse at top left,#40322966,transparent 70%),linear-gradient(115deg,#241f1e,#1b1919 74%,#221d1b);
+  --camp-foil:linear-gradient(108deg,#bb782d,#f6c964 32%,#ffe098 55%,#d29237);
+}
+.cs-app:not(.is-phone) {
+  padding-top:0; padding-left:clamp(6px,1.2vw,20px); gap:9px;
+  background:linear-gradient(#09132088,transparent 480px);
+}
+.cs-app .cs-panel:not(.cs-hud-header),.cs-app .cs-sheet-nav,.cs-app .cs-floating-dock,
+.cs-app .csm-bar,.cs-app .csm-sections,.cs-app .csm-card {
+  background:var(--camp-panel); border-color:#92735488; border-top-color:#bd9965aa;
+  border-radius:3px; box-shadow:inset 0 0 0 2px #15100f88,inset 0 3px #ffdfa016,0 3px 7px #0004;
+  backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+.cs-app .cs-panel-title { color:var(--cs-ink); letter-spacing:.045em; font-weight:700 }
+.cs-app .cs-sheet-nav { padding:0 6px; gap:1px; border-radius:9px 3px; }
+.cs-app .cs-sheet-nav :is(.cs-nav-sheet,.cs-section-tab) {
+  color:#f4dfbc; font-weight:600; background:none; border:0; border-radius:0;
+  font:600 1rem var(--cs-font-body); text-transform:none; letter-spacing:0; min-height:44px;
+  padding:4px 3px; min-width:44px; text-shadow:0 1px 2px #000;
+}
+.cs-app .cs-sheet-nav :is(.cs-section-tab.is-current,.cs-nav-sheet:not(:has(~ .is-current))),
+.cs-app .csm-bar .is-current:not(.is-raised) {
+  background:var(--camp-foil); color:#2a160d; text-shadow:none;
+  clip-path:polygon(4% 0,96% 0,100% 100%,50% 94%,0 100%);
+  padding-bottom:7px;
+}
+.cs-app .cs-sheet-nav button:hover { background-color:#f6cc7521 }
+.cs-app .cs-sheet-nav button:focus-visible,.cs-app .csm-bar button:focus-visible { outline:2px solid #fff; outline-offset:-4px }
+.cs-app .cs-sheet-nav .cs-section-tab-icon { filter:drop-shadow(0 2px 2px #070403) }
+.cs-app .cs-dock-btn { border:0; background:none; color:#f2debc; font-weight:600 }
+.cs-app .cs-dock-btn:hover { background:#f5ba631a }
+.cs-app .cs-btn-gold { background:var(--camp-foil); border:1px solid #eebf6a; color:#29190a; font-weight:700 }
+.cs-app .cs-floating-dock { border-radius:10px 3px; }
+.cs-dock-stack {
+  position:fixed; inset:auto 8px calc(10px + env(safe-area-inset-bottom)); z-index:44;
+  display:flex; flex-direction:column-reverse; align-items:center; gap:5px; pointer-events:none;
+}
+.cs-dock-stack > * { pointer-events:auto }
+.cs-dock-stack > .cs-notice-rail { position:static; align-self:flex-start }
+.cs-dock-stack .cs-notice-text {
+  display:block; font-size:1rem; overflow-wrap:anywhere; max-height:25dvh; overflow:auto;
+}
+.cs-dock-stack .cs-notice-rail > button { min-width:44px; min-height:44px; flex:none }
+.cs-app .cs-floating-status {
+  position:static; max-width:100%; flex-wrap:wrap; justify-content:center; gap:5px;
+}
+.cs-floating-status:empty { display:none }
+.cs-app .cs-ai-usage { flex-flow:row wrap; justify-content:center; align-items:center; max-width:100% }
+.cs-app .cs-ai-usage-item { box-shadow:none; background:#1b1716; border-radius:5px; padding:4px 7px }
+.cs-app .cs-floating-undo { position:static; padding:4px 10px }
+@media(min-width:960px) {
+  .cs-app .cs-floating-undo { position:fixed; left:16px; bottom:18px; padding:8px 14px }
+}
+@media(max-width:1200px) {
+  .cs-app .cs-ai-usage { order:-1; flex-basis:100% }
+  .cs-app:not(.is-phone):has(.cs-ai-usage) { padding-bottom:210px }
+}
+@media (max-width:1399px), (max-height:719px) {
+  .cs-app .cs-floating-dock .cs-dock-btn { flex-direction:row; padding:4px 6px; min-height:44px; gap:4px }
+  .cs-app .cs-floating-dock .cs-dock-btn :is(img,svg) { width:27px!important; height:27px!important }
+}
+/* Size tracks to the full labels, including counts and page-mode arrows. */
+.cs-app .cs-sheet-nav .cs-section-tab-count { font-size:1rem }
+.cs-app .cs-sheet-nav { display:grid !important; grid-template-columns:repeat(10,minmax(max-content,1fr)) }
+@media (min-width:736px) and (max-width:1140px) {
+  .cs-app .cs-sheet-nav { --tab-art:clamp(31px,4vw,42px) }
+  .cs-app .cs-sheet-nav :is(.cs-nav-sheet,.cs-section-tab) { flex-direction:column; gap:1px }
+}
+@media (min-width:601px) and (max-width:735px) {
+  .cs-app .cs-sheet-nav :is(.cs-nav-sheet,.cs-section-tab) { flex-direction:row; gap:3px }
+  .cs-app .cs-sheet-nav { --tab-art:27px; grid-template-columns:repeat(5,minmax(max-content,1fr)) }
+}
+.cs-app.is-phone .csm-sections { border-width:0 0 1px; margin-bottom:9px }
+.cs-app.is-phone .csm-sections button { color:#edd6ad; font-weight:600 }
+.cs-app.is-phone .csm-head { gap:8px; justify-content:flex-start }
+.cs-app.is-phone .csm-head::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,#ac895c99,transparent) }
+.cs-app.is-phone .csm-bar { border-radius:0; padding-top:0 }
+.cs-app.is-phone .csm-bar .is-current:not(.is-raised) { clip-path:none }
+.cs-app.is-phone .csm-quest { border-radius:3px; background:var(--camp-panel) }
+@media (max-width:1399px), (max-height:719px) {
+  .cs-app > .cs-hud-header { order:-3 }
+  .cs-app > .cs-sheet-nav { order:-2 }
+}
+
+/* A nine-slice frame keeps the corner inlays crisp on tall and short panels.
+   Unlike a clip path it leaves tooltips and focus outlines intact. */
+:root { --camp-frame:url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22128%22%20height=%22128%22%20viewBox=%220%200%20128%20128%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id=%22leather%22%20x2=%22.18%22%20y2=%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color=%22%23302824%22/%3E%3Cstop%20offset=%22.48%22%20stop-color=%22%23221d1c%22/%3E%3Cstop%20offset=%221%22%20stop-color=%22%23191719%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id=%22edge%22%20x2=%22.85%22%20y2=%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color=%22%236b4b33%22/%3E%3Cstop%20offset=%22.18%22%20stop-color=%22%23e3b580%22/%3E%3Cstop%20offset=%22.48%22%20stop-color=%22%23866347%22/%3E%3Cstop%20offset=%22.78%22%20stop-color=%22%23493933%22/%3E%3Cstop%20offset=%221%22%20stop-color=%22%23a87c52%22/%3E%0A%20%20%20%20%3C/linearGradient%3E%0A%20%20%20%20%3Cg%20id=%22corner%22%3E%0A%20%20%20%20%20%20%3Cpath%20d=%22M5%2017v-3l9-9h3%22%20fill=%22none%22%20stroke=%22%23aa7949%22/%3E%0A%20%20%20%20%20%20%3Cpath%20d=%22M9%209l3-1-1%203-3%201z%22%20fill=%22%23f2ca89%22%20stroke=%22%2355371b%22%20stroke-width=%22.6%22/%3E%0A%20%20%20%20%3C/g%3E%0A%20%20%3C/defs%3E%0A%20%20%3Cpath%20fill=%22url%28%23leather%29%22%20stroke=%22%230d0c0d%22%20stroke-width=%222%22%20d=%22M13%201h102l12%2012v102l-12%2012H13L1%20115V13Z%22/%3E%0A%20%20%3Cpath%20fill=%22none%22%20stroke=%22url%28%23edge%29%22%20stroke-width=%221.45%22%20d=%22M13%202h102l11%2011v102l-11%2011H13L2%20115V13Z%22/%3E%0A%20%20%3Cpath%20fill=%22none%22%20stroke=%22%23090607%22%20stroke-opacity=%22.78%22%20d=%22M14%203.5h100L124.5%2014v100L114%20124.5H14L3.5%20114V14Z%22/%3E%0A%20%20%3Cpath%20fill=%22none%22%20stroke=%22%23e5c392%22%20stroke-opacity=%22.18%22%20d=%22M14%205h100l9%209v100l-9%209H14l-9-9V14Z%22/%3E%0A%20%20%3Cuse%20href=%22%23corner%22/%3E%3Cuse%20href=%22%23corner%22%20transform=%22rotate%2890%2064%2064%29%22/%3E%0A%20%20%3Cuse%20href=%22%23corner%22%20transform=%22rotate%28180%2064%2064%29%22/%3E%3Cuse%20href=%22%23corner%22%20transform=%22rotate%28270%2064%2064%29%22/%3E%0A%3C/svg%3E%0A') 18 fill / var(--inlay,17px) stretch }
+.cs-app .cs-panel:not(.cs-hud-header),.cs-app .cs-sheet-nav,.cs-app .cs-floating-dock,
+.cs-app .cs-hud-header.cs-skin-scene :is(.cs-header-slots,.cs-header-right > .cs-clock-row),
+.cs-backdrop :is(.cs-modal,.cs-fullscreen-modal,.cs-drawer),
+.cs-app.is-phone :is(.csm-card,.csm-sections) {
+  background:none; border:1px solid transparent; border-image:var(--camp-frame);
+  box-shadow:none; border-radius:0;
+}
+.cs-app .cs-sheet-nav { padding-inline:14px }
+.cs-app .cs-panel:not(.cs-hud-header) { padding:14px 18px }
+.cs-app .cs-panel-title .cs-heading-link { color:#ffebc8; font-size:clamp(1.08rem,1.55vw,1.52rem); text-shadow:0 2px 3px #090505 }
+.cs-app .cs-heading-count { color:#edc48d; font-size:.83em }
+.cs-app .cs-panel-title { border-bottom:0; gap:9px }
+.cs-app .cs-panel-title::after,.cs-fullscreen-head::after {
+  content:''; height:5px; flex:1; order:-1; min-width:8px;
+  background:linear-gradient(90deg,#c79b62,#76583d66 75%,transparent) center/100% 1px no-repeat;
+}
+.cs-app .cs-panel-title > :first-child,.cs-fullscreen-head > :first-child { order:-2 }
+.cs-app .cs-btn:not(.cs-btn-gold):not(:disabled) {
+  background:linear-gradient(#42362a,#231e1a); border-color:#94734b; color:#f7e4c5;
+  box-shadow:inset 0 0 0 2px #140f0b66;
+}
+.cs-app .cs-btn:not(:disabled):hover { filter:brightness(1.18) }
+.cs-app .cs-btn-gold:not(:disabled) { box-shadow:inset 0 0 0 2px #58340e55,0 2px 3px #08060799 }
+.cs-app :is(.cs-btn,.cs-quest-ribbon) { border-radius:3px }
+.cs-app:not(.is-phone) { padding-right:clamp(6px,1.2vw,20px); padding-bottom:160px }
+.cs-app .cs-floating-dock {
+  position:static; transform:none; width:max-content; flex-flow:row wrap;
+  padding:6px 14px; gap:2px;
+  /* A filter would anchor fixed tooltips to the dock instead of the viewport. */
+  box-shadow:0 5px 9px #000c;
+}
+.cs-app .cs-floating-dock .cs-dock-btn {
+  flex-direction:row; width:auto; padding:5px 10px; gap:6px; min-height:44px;
+  border-radius:4px; white-space:nowrap;
+  font:600 1rem/1.2 var(--cs-font-body); text-transform:none; letter-spacing:0;
+}
+.cs-app .cs-floating-dock .cs-dock-btn :is(img,svg) { width:34px; height:34px }
+.cs-app .cs-floating-dock .cs-dock-btn:not(:first-child) { border-left:1px solid #a47a5055 }
+.cs-app .cs-floating-dock .cs-dock-btn:has(.cs-dock-dot) {
+  color:#ffdf89; background:linear-gradient(#7c481d,#48240f); box-shadow:inset 0 0 0 1px #f8b74e;
+}
+/* Pointer help takes precedence while another action still has keyboard focus. */
+.cs-floating-dock:has(.cs-tip-wrap:hover) .cs-tip-wrap:not(:hover) .cs-tooltip { visibility:hidden }
+.cs-app .cs-floating-dock .cs-dock-dot { animation:none; background:#ffdb64 }
+html { scroll-padding-bottom:160px }
+@media(max-width:900px) {
+  :root { --inlay:13px }
+  .cs-app .cs-panel:not(.cs-hud-header) { padding:11px 12px }
+  .cs-app .cs-floating-dock .cs-dock-btn { padding:4px 6px; gap:4px }
+  .cs-app .cs-sheet-nav { padding-inline:8px }
+}
+.cs-backdrop { background:radial-gradient(ellipse at center,#0a111abd,#050509e8) }
+.cs-backdrop :is(.cs-modal,.cs-fullscreen-modal) { padding:clamp(16px,2vw,30px); overscroll-behavior:contain }
+.cs-backdrop .cs-fullscreen-head { align-items:center; border-bottom:1px solid #c3986044 }
+.cs-backdrop .cs-fullscreen-head :is(h1,h2,h3) { color:#ffe1a9; text-shadow:0 2px 3px #000 }
+.cs-backdrop :is(.cs-input,.cs-select,textarea) { background-color:#130f10; border-color:#98754d; color:#fff2da }
+@media(max-width:600px) {
+  .cs-backdrop.is-center { padding:5px }
+  .cs-backdrop :is(.cs-modal,.cs-fullscreen-modal) { max-height:96dvh }
+}
+
+/* Small, equally weighted reminders with full touch targets. */
+.cs-due-actions {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(100%,22rem);
+  margin:-6px auto; align-self:center;
+}
+.cs-app .cs-due-actions > button,
+.cs-app.is-phone .cs-due-actions .csm-checkin.is-due {
+  display:flex; align-items:center; justify-content:center; min-height:44px; gap:6px;
+  border:0; border-radius:5px; background:none; padding:2px;
+  overflow-wrap:anywhere; color:var(--cue); font:600 1rem/1.2 var(--cs-font-body); box-shadow:none; cursor:pointer;
+}
+.cs-due-actions > button:first-child { --cue:#ffcf85 }
+.cs-due-actions > button:last-child { --cue:#ffa48e }
+.cs-due-actions > button::before { flex:none; content:''; width:6px; height:6px; border-radius:50%; background:currentColor }
+.cs-due-actions > button:is(:hover,:focus-visible) { outline:1px solid var(--cue); outline-offset:-3px }
+.cs-app .cs-due-actions .csm-checkin-label { max-width:none; font:inherit; color:inherit }
+.cs-due-actions .csm-checkin-bars,.cs-due-actions .csm-checkin-label img { display:none }
+
+.cs-app.is-phone { padding-bottom:calc(8rem + env(safe-area-inset-bottom)) }
+/* Phone status row: usage batteries over sync, stuck just above the bar and clear of the + button. */
+.cs-app.is-phone .csm-status {
+  position:sticky; z-index:38; bottom:calc(5.5rem + env(safe-area-inset-bottom)); /* clear of the raised Check-in icon */
+  display:flex; flex-direction:column; align-items:flex-start; gap:4px;
+  width:fit-content; max-width:calc(100% - 64px); margin-top:8px;
+}
+/* CS-429: an opaque band from the status down to the dock, so Quests scroll behind it whole
+   instead of showing through the gaps between batteries. The + button and dock sit above it. */
+.cs-app.is-phone .csm-status::before {
+  content:''; position:absolute; z-index:-1; top:-6px; bottom:calc(-5.5rem - env(safe-area-inset-bottom));
+  left:-.7rem; width:min(100vw,600px); background:var(--cs-bg); border-top:1px solid var(--cs-border-strong);
+}
+.cs-app.is-phone .csm-fab { z-index:39 }
+html:has(.cs-app.is-phone) { scroll-padding-bottom:calc(16rem + env(safe-area-inset-bottom)) }
+.cs-app.is-phone .csm-checkin-page ~ .csm-status { position:static; margin-top:.75rem }
+.cs-app.is-phone .csm-checkin-page ~ .csm-status::before { content:none }
+.cs-app.is-phone .csm-sync {
+  margin:0; flex-basis:auto; min-height:32px; padding:6px 9px; background:#1b1716;
+  border:1px solid #a47a5066; border-radius:6px; max-width:100%; white-space:normal; text-align:left;
+}
+.cs-app .cs-ai-usage.is-compact { order:0; flex-basis:auto; justify-content:flex-start; font-size:.66rem }
+.cs-app .cs-ai-usage.is-compact .cs-ai-usage-item { gap:4px; padding:3px 6px; border-width:1px; min-height:24px }
+.cs-ai-usage.is-compact .cs-ai-usage-cell { gap:2px; margin-left:0 }
+.cs-ai-usage.is-compact .cs-ai-usage-window { font-size:.6rem; color:#e6d6ba }
+.cs-ai-usage.is-compact .cs-ai-usage-batt { width:40px; height:16px }
+.cs-ai-usage.is-compact .cs-ai-usage-batt > b { font-size:.66rem; line-height:14px }
+/* Stale stays legible but dashed and labelled; unknown shows ? in a dotted shell. */
+.cs-ai-usage.is-compact .cs-ai-usage-item.is-stale { opacity:1; border-style:dashed }
+.cs-ai-usage.is-compact .cs-ai-usage-item.is-stale > span:last-child { color:#ffcf85; font-weight:700 }
+.cs-ai-usage-batt.is-unknown { border-style:dotted }

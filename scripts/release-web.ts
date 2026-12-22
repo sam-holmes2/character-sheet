@@ -1,4 +1,4 @@
-// @verify-web-version: 1.0.0
+// @verify-web-version: 1.0.2
 /**
  * Gated web release: build, deploy to a preview address, run `scripts/verify.ts` against that
  * live preview as a visitor would, and promote to the main address only if every check passes.
@@ -9,11 +9,15 @@
  *   CF_PAGES_PROJECT      required: the Pages project name
  *   RELEASE_BUILD         build command; default: verify.config target.buildCommand
  *   RELEASE_SMOKE_FILTER  test-title filter for the post-promotion check; default: the full run
- *   RELEASE_OUT_DIR       folder to upload; default: verify.config target.servedDir or dist
+ *   RELEASE_GUARD         absolute path to the private offline checker
+ *   RELEASE_APPROVE_VERIFY and RELEASE_APPROVE_MAIN are separate reviewed digests.
+ *   No approval prints the required digest and stops before that upload.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 interface Target {
@@ -34,7 +38,8 @@ const target: Target = configPath
   ? (((await import(pathToFileURL(configPath).href)) as { default?: { target?: Target } }).default?.target ?? {})
   : {};
 const buildCommand = process.env.RELEASE_BUILD ?? target.buildCommand;
-const outDir = process.env.RELEASE_OUT_DIR ?? target.servedDir ?? 'dist';
+const outDir = target.servedDir ?? 'dist';
+if (process.env.RELEASE_OUT_DIR) throw Error('Release directory overrides are disabled.');
 const smokeFilter = process.env.RELEASE_SMOKE_FILTER;
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -51,12 +56,47 @@ function sh(cmd: string, args: string[], env: Record<string, string> = {}): stri
   return out;
 }
 
-function deploy(branch: string): string {
-  const out = sh(
-    'npx',
-    ['wrangler@4', 'pages', 'deploy', outDir, '--project-name', project!, '--branch', branch, '--commit-dirty=true'],
-    { WRANGLER_HIDE_BANNER: 'true' },
-  );
+// Copy regular files into a new private staging directory. Never upload a mutable build tree.
+function digestTree(dir: string, copy?: string): string {
+  if (!lstatSync(dir).isDirectory()) throw Error('Linked release directory refused.');
+  const hash = createHash('sha256');
+  for (const name of readdirSync(dir).sort()) {
+    const path = join(dir, name);
+    const dest = copy && join(copy, name);
+    const stat = lstatSync(path);
+    if (stat.isDirectory()) {
+      if (dest) mkdirSync(dest);
+      hash.update(JSON.stringify([name, 'dir', digestTree(path, dest)]));
+    } else {
+      if (!stat.isFile() || stat.nlink !== 1) throw Error('Unexpected release entry.');
+      const bytes = readFileSync(path);
+      if (dest) writeFileSync(dest, bytes, {flag: 'wx'});
+      hash.update(JSON.stringify([name, 'file', createHash('sha256').update(bytes).digest('hex')]));
+    }
+  }
+  return hash.digest('hex');
+}
+
+let previewDigest: string | undefined;
+function deploy(branch: 'verify' | 'main'): string {
+  const guard = process.env.RELEASE_GUARD;
+  if (!guard || resolve(guard) !== guard || !lstatSync(guard).isFile()) throw Error('Private release guard required.');
+  const stage = mkdtempSync(join(tmpdir(), 'web-review-'));
+  let out: string;
+  try {
+    const digest = digestTree(outDir, stage);
+    if (branch === 'main' && digest !== previewDigest) throw Error('Output changed since preview.');
+    sh(process.execPath, [guard, project!, stage]);
+    const approval = createHash('sha256').update(JSON.stringify([project, branch, digest])).digest('hex');
+    if (process.env['RELEASE_APPROVE_' + branch.toUpperCase()] !== approval)
+      throw Error('Review required before upload to ' + project + '/' + branch + ' ' + approval);
+    if (digestTree(stage) !== digest) throw Error('Staged files changed during review.');
+    previewDigest = digest;
+    out = sh('npx', ['wrangler@4.173.1', 'pages', 'deploy', stage, '--project-name', project!, '--branch', branch, '--commit-dirty=true'],
+      { WRANGLER_HIDE_BANNER: 'true' });
+  } finally {
+    rmSync(stage, {recursive: true, force: true});
+  }
   const url = out.match(/https:\/\/[a-z0-9.-]+\.pages\.dev/)?.[0];
   if (!url) throw new Error(`No deployment URL in wrangler output:\n${out}`);
   return url;

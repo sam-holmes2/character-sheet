@@ -1,17 +1,13 @@
 import { PAINTED_ART } from '../assets/artManifest';
 
 /** One look per Mode, shared by the header and the mode menu. Scenes are original SVGs from scripts/gen-scenes.py.
- * Core 9 mode icons painted in public/assets/modes/ matching Tinkering and Admin (17 Dec 2026); Family/Painting placeholders remain. */
+ */
 export const MODE_ART: Record<string, { icon: string; scene: string; colour: string }> = {
-  Tinkering: { icon: PAINTED_ART.uiSettings, scene: 'hamlet', colour: '#d4a948' },
   Work: { icon: '/assets/modes/work.webp', scene: 'valley', colour: '#5a9db0' },
-  Write: { icon: '/assets/modes/write.webp', scene: 'moon-lake', colour: '#a77ad8' },
   Move: { icon: '/assets/modes/move.webp', scene: 'sunrise-pass', colour: '#d0554a' },
   Gaming: { icon: '/assets/modes/gaming.webp', scene: 'dusk-ridge', colour: '#7cc05a' },
   Family: { icon: PAINTED_ART.roleSupport, scene: 'hamlet', colour: '#e8a04c' },
   Friends: { icon: '/assets/modes/friends.webp', scene: 'hamlet', colour: '#e07a5c' },
-  Handpan: { icon: '/assets/modes/handpan.webp', scene: 'moon-lake', colour: '#4cb8c8' },
-  Painting: { icon: PAINTED_ART.uiAppearance, scene: 'hamlet', colour: '#c878c0' },
   Create: { icon: PAINTED_ART.uiAppearance, scene: 'hamlet', colour: '#c878c0' },
   Driving: { icon: '/assets/modes/driving.webp', scene: 'valley', colour: '#8a9bb0' },
   Admin: { icon: PAINTED_ART.uiData, scene: 'valley', colour: '#b79559' },

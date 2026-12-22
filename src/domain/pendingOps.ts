@@ -1,3 +1,4 @@
+import { targetKey } from './sportSettings.ts';
 /**
  * Quick backfill from any chat: `scripts/cs-log.ts` queues allowlisted operations in the
  * gitignored `local-data/pending-ops.json`; the open app applies them (one Undo step) and
@@ -7,8 +8,10 @@
 import { ROUTINE_IDS, type RoutineExercise, type WorkoutEntry, type WorkoutPlan, type WorkoutRoutines, type WorkoutSession } from './workout.ts';
 import { LEGACY_REST_KINDS, REST_KINDS, type RestKind } from './restTimers.ts';
 import type { Recurrence } from './recurrence';
-import { MODES, type ModeId } from './modeInference.ts';
-import type { EnemyInfoPatch, EnemyRank, EnemyScore, NewQuestInput, SheetOperation, SkillInfoPatch, SkillScore } from './types';
+import { validModeLabel, type ModeId } from './modeInference.ts';
+import type { EnemyInfoPatch, EnemyRank, EnemyScore, NewEnemyInput, NewQuestInput, NewSkillInput, SheetOperation, SkillInfoPatch, SkillScore } from './types';
+import { CORE_CLASSES } from './catalogue';
+import { coreEnemyFor } from './bestiary';
 import { isHarness, sanitizeQuestLinks } from './types';
 
 export interface PendingOp {
@@ -153,7 +156,7 @@ export function sanitizeWorkoutPlanPatch(raw: unknown): Partial<WorkoutPlan> | n
     ...(str(p.reviewNote, 600) ? { reviewNote: str(p.reviewNote, 600) } : {}),
     ...(isDay(p.reviewedAt) ? { reviewedAt: p.reviewedAt as string } : {}),
     ...(perWeek(p.liftsPerWeek) !== undefined ? { liftsPerWeek: perWeek(p.liftsPerWeek) } : {}),
-    ...(perWeek(p.bjjPerWeek) !== undefined ? { bjjPerWeek: perWeek(p.bjjPerWeek) } : {}),
+    ...(perWeek(p.sportPerWeek ?? p[targetKey]) !== undefined ? { sportPerWeek: perWeek(p.sportPerWeek ?? p[targetKey]) } : {}),
   };
   return Object.keys(patch).length ? patch : null;
 }
@@ -291,6 +294,8 @@ export interface ReplayBatch {
     | { type: 'pinHeaderAlly' }
     | { type: 'upsertAlly' }
     | { type: 'upsertAchievement' }
+    | { type: 'addSkill' }
+    | { type: 'addEnemy' }
   >[];
 }
 
@@ -342,6 +347,48 @@ function sanitizeScores(o: Record<string, unknown>): Extract<SheetOperation, { t
     }
   }
   return skills.length || enemies.length ? { type: 'setScores', skills, enemies } : null;
+}
+
+const onlyKeys = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
+
+/**
+ * CS-231: an approved custom Skill or Enemy, words only. Any score or other extra field rejects
+ * the whole op, the id must be stable so every browser builds the same row, and the row lands
+ * unplaced: its mastery or rank waits for the player.
+ */
+function sanitizeUnscoredAdd(o: Record<string, unknown>): Extract<SheetOperation, { type: 'addSkill' | 'addEnemy' }> | null {
+  const isSkill = o.type === 'addSkill';
+  const raw = (isSkill ? o.skill : o.enemy) as Record<string, unknown> | undefined;
+  if (!onlyKeys(o, ['type', isSkill ? 'skill' : 'enemy']) || !raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const keyField = isSkill ? 'classArtKey' : 'creatureKey';
+  // The plugin reads back its own sanitized queue. Only its exact marker can round-trip.
+  if (!onlyKeys(raw, ['id', 'name', 'description', keyField, 'unplaced'])) return null;
+  if ('unplaced' in raw && raw.unplaced !== true) return null;
+  const id = raw.id;
+  if (typeof id !== 'string' || !(isSkill ? /^skill-[a-z0-9-]{3,60}$/ : /^enemy-[a-z0-9-]{3,60}$/).test(id)) return null;
+  if (!line(raw.name, 80) || (raw.description !== undefined && !line(raw.description, 2000))) return null;
+  const key = raw[keyField];
+  if (key !== undefined && !(typeof key === 'string' && (isSkill ? CORE_CLASSES.some((c) => c.classArtKey === key) : coreEnemyFor(key)))) return null;
+  const input = {
+    id,
+    name: (raw.name as string).trim(),
+    ...(raw.description !== undefined ? { description: (raw.description as string).trim() } : {}),
+    ...(key !== undefined ? { [keyField]: key as string } : {}),
+    unplaced: true as const,
+  };
+  return isSkill ? { type: 'addSkill', skill: input as NewSkillInput } : { type: 'addEnemy', enemy: input as NewEnemyInput };
+}
+
+/** CS-231: a batch that adds a row may not also score it; placement is a separate approval. */
+function withoutScoresFor(ops: ReplayBatch['ops']): ReplayBatch['ops'] {
+  const added = new Set(ops.flatMap((op) => (op.type === 'addSkill' ? [op.skill.id] : op.type === 'addEnemy' ? [op.enemy.id] : [])));
+  if (!added.size) return ops;
+  return ops.flatMap((op): ReplayBatch['ops'] => {
+    if (op.type !== 'setScores') return [op];
+    const skills = op.skills.filter((x) => !added.has(x.skillId));
+    const enemies = op.enemies.filter((x) => !added.has(x.enemyId));
+    return skills.length || enemies.length ? [{ type: 'setScores', skills, enemies }] : [];
+  });
 }
 
 /** Replayed allies need a stable `ally-` id so every browser lands on the same entry; pins and scenes stay the user's. */
@@ -450,6 +497,9 @@ export function sanitizeReplays(raw: unknown): ReplayBatch[] {
       } else if (o?.type === 'upsertAlly') {
         const ally = sanitizeReplayAlly(o.ally);
         if (ally) ops.push({ type: 'upsertAlly', ally });
+      } else if (o?.type === 'addSkill' || o?.type === 'addEnemy') {
+        const add = sanitizeUnscoredAdd(o);
+        if (add) ops.push(add);
       } else if (o?.type === 'upsertAchievement') {
         const achievement = sanitizeReplayAchievement(o.achievement);
         if (achievement) ops.push({ type: 'upsertAchievement', achievement });
@@ -471,7 +521,7 @@ export function sanitizeReplays(raw: unknown): ReplayBatch[] {
         o?.type === 'setModeSpan' &&
         Number.isFinite(o.fromMs) && Number.isFinite(o.toMs) &&
         (o.toMs as number) > (o.fromMs as number) && (o.toMs as number) - (o.fromMs as number) <= 86_400_000 &&
-        MODES.includes(o.mode as ModeId)
+        validModeLabel(o.mode)
       ) {
         // Idempotent: the span simply reads as this mode, however often it is applied.
         ops.push({ type: 'setModeSpan', fromMs: o.fromMs as number, toMs: o.toMs as number, mode: o.mode as ModeId });
@@ -501,7 +551,8 @@ export function sanitizeReplays(raw: unknown): ReplayBatch[] {
         }
       }
     }
-    if (ops.length) out.push({ id: r.id, label: typeof r.label === 'string' ? r.label.slice(0, 80) : r.id, ops });
+    const kept = withoutScoresFor(ops);
+    if (kept.length) out.push({ id: r.id, label: typeof r.label === 'string' ? r.label.slice(0, 80) : r.id, ops: kept });
   }
   return out;
 }

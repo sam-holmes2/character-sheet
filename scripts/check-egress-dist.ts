@@ -60,7 +60,7 @@ export function checkDist(files: DistFile[], canaries: string[], forbiddenLitera
       if (lit && f.text.includes(lit)) violations.push(`${f.rel} contains local path ${JSON.stringify(lit)}`);
     }
     for (const c of canaries) {
-      if (f.text.includes(c)) violations.push(`${f.rel} contains local data: ${JSON.stringify(c.slice(0, 24))}...`);
+      if (f.text.includes(c)) violations.push(`${f.rel} contains local data`);
     }
   }
   return violations;

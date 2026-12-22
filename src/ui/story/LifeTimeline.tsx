@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import {
   buildFeltSeries,
   buildTicks,
+  categoryColor,
   FELT_ELEMENTS,
   feltBucketFor,
   isoToMs,
@@ -11,34 +12,35 @@ import {
   laneOf,
   msToIso,
   packTracks,
+  TIMELINE_LEGEND,
   type FeltElement,
   type LifeLane,
   type Span,
 } from '../../domain/lifeTimeline';
 import { FOUR_ELEMENTS } from '../../domain/periodActivity';
 import { makeId } from '../../domain/actions';
-import type { LifePeriod, TimelineCategory, TimelineEvent } from '../../domain/types';
+import type { LifePeriod, TimelineEvent } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
+import './timelineReading.css';
 
 const DAY_MS = 86_400_000;
-const GUTTER = 112;
-const AXIS_H = 28;
-const TRACK_H = 20;
+/** CS-433: every timeline label reads at 16px (timelineReading.css); layout below makes room for it. */
+const LABEL_PX = 16;
+const MIN_GUTTER = 96;
+const TICK_Y = 20;
+const NOW_Y = 42;
+const AXIS_H = 50;
+const TRACK_H = 24;
 const LANE_PAD = 6;
+const LANE_GAP = 4;
 const MAX_TRACKS = 6;
-const FELT_H = 100;
+const FELT_H = 124;
+const FELT_ROW = 20;
 const MIN_SPAN_MS = 3 * DAY_MS;
 const VIEW_KEY = 'cs-story-timeline-view';
-const CHAR_W = 6.4;
+const SECTION_TRACKING = 0.16;
 /** Lanes blurred in Sensitive mode: names and help-seeking are nobody else's business. */
 const SENSITIVE_LANES = new Set<LifeLane>(['People', 'Getting help']);
-
-const CATEGORY_COLOR: Record<TimelineCategory, string> = {
-  air: '#8fa3c4',
-  work: '#d4a948',
-  foundation: '#6fbf4a',
-  pursuits: '#b684ff',
-};
 
 type Preset = 'week' | 'month' | 'quarter' | 'year' | '5y' | 'life';
 const PRESETS: { id: Preset; label: string; days: number }[] = [
@@ -69,7 +71,17 @@ interface PlacedItem {
   color: string;
   tooltip: string;
   event?: TimelineEvent;
+  eventIndex?: number;
   period?: LifePeriod;
+}
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+/** Rendered width of one line of label text; a generous estimate where canvas is missing (tests). */
+function textWidth(text: string, family: string, weight = 400): number {
+  if (measureCtx === undefined) measureCtx = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return text.length * LABEL_PX * 0.6;
+  measureCtx.font = `${weight} ${LABEL_PX}px ${family}`;
+  return measureCtx.measureText(text).width + 1;
 }
 
 function loadView(): View | null {
@@ -139,24 +151,45 @@ export function LifeTimeline() {
   const [hover, setHover] = useState<{ ms: number; px: number; py: number } | null>(null);
   const [hoverItem, setHoverItem] = useState<{ label: string; sub: string } | null>(null);
   const drag = useRef<{ x: number; view: View; moved: boolean } | null>(null);
+  const [fonts, setFonts] = useState({ body: 'Georgia, serif', display: 'Georgia, serif', epoch: 0 });
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(Math.max(480, el.clientWidth)));
+    // Fill the panel exactly: a wider SVG is cropped by the panel and cuts labels at its edge.
+    const ro = new ResizeObserver(() => setWidth(Math.max(240, el.clientWidth)));
     ro.observe(el);
-    setWidth(Math.max(480, el.clientWidth));
+    setWidth(Math.max(240, el.clientWidth));
+    const css = getComputedStyle(el);
+    const read = () =>
+      setFonts((f) => ({
+        body: css.getPropertyValue('--cs-font-body').trim() || f.body,
+        display: css.getPropertyValue('--cs-font-display').trim() || f.display,
+        epoch: f.epoch + 1,
+      }));
+    read();
+    // Measure again once web fonts arrive, so label room matches the glyphs on screen.
+    void document.fonts?.ready.then(read);
     return () => ro.disconnect();
   }, []);
+
+  // The gutter fits the longest lane name (with a "+N" overflow count) and stays put on pan and zoom.
+  const gutter = useMemo(() => {
+    const lanes = new Set<string>([...lifePeriods.map(laneOf), ...timelineEvents.map(laneOf)]);
+    const names = [...lanes].map((l) => textWidth(`${l} +99`, fonts.body));
+    const felt = [...FOUR_ELEMENTS.map((e) => e.label), 'Reflections'].map((l) => textWidth(l, fonts.body));
+    const sections = ['EVENTS', 'FELT'].map((l) => textWidth(l, fonts.display) + l.length * SECTION_TRACKING * LABEL_PX);
+    return Math.ceil(Math.max(MIN_GUTTER, ...names, ...felt, ...sections) + 18);
+  }, [lifePeriods, timelineEvents, fonts]);
 
   useEffect(() => {
     localStorage.setItem(VIEW_KEY, JSON.stringify(view));
   }, [view]);
 
-  const plotW = width - GUTTER - 14;
+  const plotW = width - gutter - 14;
   const span = view.endMs - view.startMs;
   const pxPerDay = plotW / (span / DAY_MS);
-  const x = (ms: number) => GUTTER + ((ms - view.startMs) / span) * plotW;
+  const x = (ms: number) => gutter +((ms - view.startMs) / span) * plotW;
   const maxSpan = Math.max(lifeView.endMs - lifeView.startMs, 400 * DAY_MS) * 1.4;
 
   const clampView = (v: View): View => {
@@ -194,7 +227,7 @@ export function LifeTimeline() {
           const d = ((e.shiftKey ? e.deltaY : e.deltaX) / plotW) * s;
           return { startMs: v.startMs + d, endMs: v.endMs + d };
         }
-        const frac = Math.min(1, Math.max(0, (e.clientX - rect.left - GUTTER) / plotW));
+        const frac = Math.min(1, Math.max(0, (e.clientX - rect.left - gutter) / plotW));
         const anchor = v.startMs + frac * s;
         const next = Math.min(Math.max(s * Math.exp(e.deltaY * 0.0015), MIN_SPAN_MS), maxSpan);
         return { startMs: anchor - frac * next, endMs: anchor + (1 - frac) * next };
@@ -202,7 +235,7 @@ export function LifeTimeline() {
     };
     svg.addEventListener('wheel', onWheel, { passive: false });
     return () => svg.removeEventListener('wheel', onWheel);
-  }, [plotW, maxSpan]);
+  }, [plotW, maxSpan, gutter]);
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     drag.current = { x: e.clientX, view, moved: false };
@@ -211,7 +244,7 @@ export function LifeTimeline() {
     const r = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - r.left;
     const py = e.clientY - (wrapRef.current?.getBoundingClientRect().top ?? r.top);
-    setHover(px >= GUTTER ? { ms: view.startMs + ((px - GUTTER) / plotW) * (view.endMs - view.startMs), px, py } : null);
+    setHover(px >= gutter ? { ms: view.startMs + ((px - gutter) / plotW) * (view.endMs - view.startMs), px, py } : null);
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x;
@@ -235,7 +268,7 @@ export function LifeTimeline() {
   const placed = useMemo(() => {
     const byLane = new Map<LifeLane, PlacedItem[]>();
     const add = (item: PlacedItem) => {
-      if (item.x1 < GUTTER - 40 || item.x0 > width + 40) return;
+      if (item.x1 < gutter - 40 || item.x0 > width + 40) return;
       const list = byLane.get(item.lane) ?? [];
       list.push(item);
       byLane.set(item.lane, list);
@@ -244,7 +277,8 @@ export function LifeTimeline() {
       const lane = laneOf(p);
       const x0 = x(isoToMs(p.startDate));
       const x1 = Math.max(x0 + 4, x(p.endDate ? isoToMs(p.endDate) + DAY_MS : todayMs + DAY_MS));
-      const labelW = p.name.length * CHAR_W + 10;
+      // A bar label must fit inside the part of the bar on screen, or it stays hidden.
+      const shownW = Math.min(x1, width) - Math.max(x0, gutter - 2);
       add({
         id: p.id,
         kind: 'period',
@@ -252,19 +286,19 @@ export function LifeTimeline() {
         x0,
         x1,
         label: p.name,
-        showLabel: x1 - x0 >= labelW,
+        showLabel: shownW >= textWidth(p.name, fonts.body) + 12,
         key: (p.importance ?? 0) >= KEY_IMPORTANCE,
-        color: CATEGORY_COLOR[p.category],
+        color: categoryColor(p.category),
         tooltip: `${p.name} · ${p.startDate} to ${p.endDate ?? 'now'}${p.description ? `\n${p.description}` : ''}`,
         period: p,
       });
     }
-    for (const ev of timelineEvents) {
+    for (const [eventIndex, ev] of timelineEvents.entries()) {
       const key = (ev.importance ?? 0) >= KEY_IMPORTANCE;
       if (!showAllEvents && !key) continue;
       const lane = laneOf(ev);
       const cx = x(isoToMs(ev.date) + DAY_MS / 2);
-      if (cx < GUTTER || cx > width) continue;
+      if (cx < gutter || cx > width) continue;
       add({
         id: ev.id,
         kind: 'event',
@@ -274,17 +308,18 @@ export function LifeTimeline() {
         label: ev.title.length > 26 ? `${ev.title.slice(0, 25)}…` : ev.title,
         showLabel: false,
         key,
-        color: CATEGORY_COLOR[ev.category],
+        color: categoryColor(ev.category),
         tooltip: `${ev.title} · ${ev.date}${ev.description ? `\n${ev.description}` : ''}`,
         event: ev,
+        eventIndex,
       });
     }
     return byLane;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lifePeriods, timelineEvents, view, width, todayMs]);
+  }, [lifePeriods, timelineEvents, view, width, todayMs, gutter, fonts]);
 
   // Rows: Chapters band, then each lane with items, packed into tracks.
-  let y = AXIS_H + 6;
+  let y = AXIS_H + 4;
   const rows: { lane: LifeLane; y: number; h: number; items: (PlacedItem & { track: number })[]; hidden: number }[] = [];
   for (const lane of LIFE_LANES) {
     const items = placed.get(lane);
@@ -302,23 +337,40 @@ export function LifeTimeline() {
     }
     const events = shown.filter((i) => i.kind === 'event').sort((a, b) => Number(b.key) - Number(a.key) || a.x0 - b.x0);
     for (const ev of events) {
-      const want = { x0: ev.x0 + 11, x1: ev.x0 + 14 + ev.label.length * CHAR_W };
+      const want = { x0: ev.x0 + 11, x1: ev.x0 + 14 + textWidth(ev.label, fonts.body, ev.key ? 600 : 400) };
       const list = taken.get(ev.track) ?? [];
-      ev.showLabel = !list.some((o) => o.x0 < want.x1 + 4 && o.x1 > want.x0 - 2 && !(o.x0 === ev.x0));
+      // Labels never run past the plot's right edge, where they would be cut.
+      ev.showLabel = want.x1 <= width - 4 && !list.some((o) => o.x0 < want.x1 + 4 && o.x1 > want.x0 - 2 && !(o.x0 === ev.x0));
       if (ev.showLabel) list.push(want);
     }
     const trackCount = Math.max(1, ...shown.map((i) => i.track + 1));
     const h = trackCount * TRACK_H + LANE_PAD * 2;
     rows.push({ lane, y, h, items: shown, hidden: items.length - shown.length });
-    y += h + (lane === 'Chapters' ? 14 : 2);
+    y += h + (lane === 'Chapters' ? 14 : LANE_GAP);
   }
   const eventsBottom = y;
-  const feltTop = eventsBottom + 22;
+  const feltTop = eventsBottom + 26;
   const height = feltTop + FELT_H + 18;
 
-  const ticks = useMemo(() => buildTicks(view.startMs, view.endMs, pxPerDay), [view, pxPerDay]);
+  // A tick label shows whole or not at all: never cut by the gutter or the right edge, never on its neighbour.
+  const ticks = useMemo(() => {
+    let lastEnd = -Infinity;
+    return buildTicks(view.startMs, view.endMs, pxPerDay).map((t) => {
+      const lx = x(t.ms) + 4;
+      const end = lx + textWidth(t.label, fonts.body);
+      const showLabel = lx >= gutter + 2 && end <= width - 4 && lx >= lastEnd + 10;
+      if (showLabel) lastEnd = end;
+      return { ...t, showLabel };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, pxPerDay, gutter, width, fonts]);
+  const todayX = x(todayMs + DAY_MS / 2);
+  const nowW = textWidth('Now', fonts.body, 700);
+  // "Now" sits on its own row under the ticks; it flips left of the line near the right edge.
+  const nowSide = todayX + 4 + nowW <= width - 4 ? todayX + 4 : todayX - 4 - nowW;
+  const nowX = todayX < gutter || todayX > width || nowSide < gutter + 2 ? null : nowSide;
   const felt = useMemo(() => buildFeltSeries(sheet.checkInHistory, feltBucketFor(pxPerDay)), [sheet.checkInHistory, pxPerDay]);
-  const feltY = (v: number) => feltTop + 8 + (1 - v / 100) * (FELT_H - 26);
+  const feltY = (v: number) => feltTop + 8 + (1 - v / 100) * (FELT_H - 34);
   const feltPath = (key: FeltElement | 'legacy') =>
     felt
       .filter((p) => p[key] !== null)
@@ -378,6 +430,17 @@ export function LifeTimeline() {
         </div>
       </div>
 
+      <ul className="cs-life-legend" aria-label="Event categories" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', margin: '0 2px 8px', padding: 0, listStyle: 'none', fontSize: '0.85rem', color: 'var(--cs-ink-dim)' }}>
+        {TIMELINE_LEGEND.map((l) => (
+          <li key={l.category} data-category={l.category} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <svg width={10} height={10} aria-hidden="true">
+              <circle cx={5} cy={5} r={4.5} fill={l.color} />
+            </svg>
+            {l.label}
+          </li>
+        ))}
+      </ul>
+
       {!lifePeriods.length && !timelineEvents.length ? (
         <p className="cs-life-empty">No Story yet. Add an Event or Period, or import your life timeline from Data.</p>
       ) : null}
@@ -396,7 +459,7 @@ export function LifeTimeline() {
       >
         <defs>
           <clipPath id="cs-life-plot">
-            <rect x={GUTTER} y={0} width={plotW + 14} height={height} />
+            <rect x={gutter} y={0} width={plotW + 14} height={height} />
           </clipPath>
         </defs>
 
@@ -404,25 +467,27 @@ export function LifeTimeline() {
         <g clipPath="url(#cs-life-plot)">
           {ticks.map((t) => (
             <g key={t.ms}>
-              <line x1={x(t.ms)} x2={x(t.ms)} y1={AXIS_H - 6} y2={height - 14} className="cs-life-rule" />
-              <text
-                x={x(t.ms) + 4}
-                y={AXIS_H - 10}
-                className="cs-life-tick"
-                onClick={() => !wasDrag() && jump({ startMs: t.ms, endMs: t.spanEndMs })}
-              >
-                {t.label}
-              </text>
+              <line x1={x(t.ms)} x2={x(t.ms)} y1={6} y2={height - 14} className="cs-life-rule" />
+              {t.showLabel ? (
+                <text
+                  x={x(t.ms) + 4}
+                  y={TICK_Y}
+                  className="cs-life-tick"
+                  onClick={() => !wasDrag() && jump({ startMs: t.ms, endMs: t.spanEndMs })}
+                >
+                  {t.label}
+                </text>
+              ) : null}
             </g>
           ))}
         </g>
 
         {/* Events: one row per life lane */}
-        <text x={8} y={AXIS_H - 10} className="cs-life-section">EVENTS</text>
+        <text x={8} y={TICK_Y} className="cs-life-section">EVENTS</text>
         {rows.map((row) => (
           <g key={row.lane}>
             <rect x={0} y={row.y} width={width} height={row.h} className={row.lane === 'Chapters' ? 'cs-life-lane is-chapters' : 'cs-life-lane'} />
-            <text x={8} y={row.y + row.h / 2 + 4} className="cs-life-lane-label">
+            <text x={8} y={row.y + row.h / 2 + 5.5} className="cs-life-lane-label">
               {row.lane}
               {row.hidden ? ` +${row.hidden}` : ''}
             </text>
@@ -431,11 +496,13 @@ export function LifeTimeline() {
                 const top = row.y + LANE_PAD + item.track * TRACK_H;
                 const isSelected = selection?.item.id === item.id;
                 if (item.kind === 'period') {
-                  const x0 = Math.max(item.x0, GUTTER - 2);
+                  const x0 = Math.max(item.x0, gutter - 2);
                   return (
                     <g
                       key={item.id}
-                      className="cs-life-item"
+                      className="cs-life-item cs-life-period"
+                      data-id={item.id}
+                      data-date={item.period?.startDate}
                       data-sensitive={SENSITIVE_LANES.has(row.lane) ? '' : undefined}
                       onClick={() => select(item)}
                       onPointerEnter={() => setHoverItem({ label: item.label, sub: item.tooltip.split('\n')[0].replace(`${item.label} · `, '') })}
@@ -454,7 +521,7 @@ export function LifeTimeline() {
                         strokeWidth={isSelected || item.key ? 1.6 : 1}
                       />
                       {item.showLabel ? (
-                        <text x={x0 + 6} y={top + TRACK_H / 2 + 3.5} className="cs-life-bar-label">
+                        <text x={x0 + 6} y={top + TRACK_H / 2 + 5} className="cs-life-bar-label">
                           {item.label}
                         </text>
                       ) : null}
@@ -466,7 +533,11 @@ export function LifeTimeline() {
                 return (
                   <g
                     key={item.id}
-                    className="cs-life-item"
+                    className="cs-life-item cs-life-event"
+                    data-category={item.event?.category}
+                    data-event-index={item.eventIndex}
+                    data-id={item.id}
+                    data-date={item.event?.date}
                     data-sensitive={SENSITIVE_LANES.has(row.lane) ? '' : undefined}
                     onClick={() => select(item)}
                     onPointerEnter={() => setHoverItem({ label: item.label, sub: item.tooltip.split('\n')[0].replace(`${item.label} · `, '') })}
@@ -474,7 +545,7 @@ export function LifeTimeline() {
                   >
                     <circle cx={cx} cy={cy} r={item.key ? 5.5 : 4.5} fill={item.color} stroke={isSelected ? '#f2e5ca' : item.key ? '#e2563c' : 'none'} strokeWidth={2} />
                     {item.showLabel ? (
-                      <text x={cx + 9} y={cy + 4} className={item.key ? 'cs-life-ev-label is-key' : 'cs-life-ev-label'}>
+                      <text x={cx + 9} y={cy + 5.5} className={item.key ? 'cs-life-ev-label is-key' : 'cs-life-ev-label'}>
                         {item.label}
                       </text>
                     ) : null}
@@ -489,13 +560,13 @@ export function LifeTimeline() {
         <text x={8} y={feltTop - 6} className="cs-life-section">FELT</text>
         <rect x={0} y={feltTop} width={width} height={FELT_H} className="cs-life-lane is-felt" />
         {FOUR_ELEMENTS.map((el, i) => (
-          <text key={el.id} x={8} y={feltTop + 16 + i * 15} className="cs-life-lane-label" style={{ fill: el.color }}>
+          <text key={el.id} x={8} y={feltTop + FELT_ROW * (i + 1)} className="cs-life-lane-label" style={{ fill: el.color }}>
             {el.label}
           </text>
         ))}
-        <text x={8} y={feltTop + FELT_H - 10} className="cs-life-lane-label">Reflections</text>
+        <text x={8} y={feltTop + FELT_H - 8} className="cs-life-lane-label">Reflections</text>
         <g clipPath="url(#cs-life-plot)">
-          <line x1={GUTTER} x2={width} y1={feltY(50)} y2={feltY(50)} className="cs-life-mid" />
+          <line x1={gutter} x2={width} y1={feltY(50)} y2={feltY(50)} className="cs-life-mid" />
           {/* Pre-4-element history (Rest, Move, Nourish, Care only) as one faint dashed line */}
           <path d={feltPath('legacy')} className="cs-life-felt" style={{ stroke: '#8a8070', strokeDasharray: '3 3', opacity: 0.7 }} />
           {FOUR_ELEMENTS.map((el) => (
@@ -520,15 +591,17 @@ export function LifeTimeline() {
             </g>
           ))}
           {reflections.map((j) => (
-            <circle key={j.id} cx={x(isoToMs(j.date) + DAY_MS / 2)} cy={feltTop + FELT_H - 13} r={3.5} className="cs-life-reflection">
+            <circle key={j.id} cx={x(isoToMs(j.date) + DAY_MS / 2)} cy={feltTop + FELT_H - 13} r={3.5} className="cs-life-reflection" data-date={j.date}>
               <title>{`${j.date} · ${j.text.slice(0, 200)}`}</title>
             </circle>
           ))}
           {/* Today */}
-          <line x1={x(todayMs + DAY_MS / 2)} x2={x(todayMs + DAY_MS / 2)} y1={AXIS_H - 6} y2={height - 14} className="cs-life-today" />
-          <text x={x(todayMs + DAY_MS / 2) + 4} y={AXIS_H + 4} className="cs-life-tick" style={{ fill: 'var(--cs-quest-gold)', fontWeight: 700 }}>
-            Now
-          </text>
+          <line x1={todayX} x2={todayX} y1={TICK_Y + 6} y2={height - 14} className="cs-life-today" />
+          {nowX !== null ? (
+            <text x={nowX} y={NOW_Y} className="cs-life-tick cs-life-now">
+              Now
+            </text>
+          ) : null}
         </g>
         {hover ? (
           <g pointerEvents="none">

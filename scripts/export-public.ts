@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -88,32 +89,37 @@ const ANDROID_SKIP_DIRS = new Set([
 
 const ANDROID_SKIP_FILES = new Set([
   'android/local.properties',
+  'android/app/src/main/res/xml/config.xml', // generated and ignored by Capacitor
 ]);
 
 const SKIP_EXT = /\.(apk|aab|keystore|jks)$/i;
 const TEXT_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|css|html|json|md|py|yml|yaml|toml|txt|svg|xml|java|kt|gradle|pro|properties|webmanifest)$/i;
 const LICENSE_FILES = new Set(['LICENSE', 'ASSETS-LICENSE.md']);
 
+// Public checkouts have no local identity file. Installed adapters must provide all rules.
+export function identityPatterns() {
+  const overlay = join(import.meta.dirname, '..', 'personal');
+  if (!existsSync(join(overlay, 'samos-plugin'))) return [];
+  const rows: [string, string, string][] = JSON.parse(readFileSync(join(overlay, 'samos-plugin', 'identity-patterns.json'), 'utf8'));
+  if (!Array.isArray(rows) || rows.length < 7) throw Error('Restore private identity checks.');
+  return rows.map(([label, source, flags]) => ({
+    label, regex: new RegExp(source, flags), skipLicenses: label === 'owner-first-name',
+  }));
+}
+
 const BUILTIN_PATTERNS: readonly { label: string; regex: RegExp; skipLicenses?: boolean }[] = [
+  ...identityPatterns(),
   { label: 'google-drive-email', regex: new RegExp('Google' + 'Drive-[^/\'"`\\s]+@', 'i') },
-  { label: 'owner-home-path', regex: new RegExp('/Users/' + 'sam' + 'holmes', 'i') },
-  { label: 'owner-gmail-handle', regex: new RegExp('sam' + 'holmes2a', 'i') },
-  { label: 'employer-abbr', regex: new RegExp('CP' + 'AI', 'i') },
-  { label: 'employer-hyphen', regex: new RegExp('control-' + 'plane', 'i') },
-  { label: 'employer-joined', regex: new RegExp('control' + 'plane', 'i') },
-  { label: 'work-handle', regex: new RegExp('sholmes' + '222', 'i') },
   { label: 'legacy-preview-domain', regex: new RegExp('\\.chat' + 'gpt\\.site', 'i') },
-  // Case-sensitive so wire identifiers (`role: 'sam'`, `sam-holmes2`) do not false-positive.
-  { label: 'owner-first-name', regex: new RegExp('\\bS' + 'am\\b'), skipLicenses: true },
 ];
 
 const SCHEMA_GENERIC_TOKENS = new Set([
   'Alchemist', 'Artist', 'Barbarian', 'Captain', 'Chapters', 'Claude', 'Conjurer', 'Connection',
-  'Creative', 'DB pullover', 'DB row', 'Download', 'Element', 'Engineer', 'Frameworks', 'Gargoyle', 'Guardian',
-  'Harness', 'Healer', 'Health', 'Hobbies', 'Home', 'Honesty', 'Hunter', 'Knight', 'Leg swings', 'Mastery',
-  'Mobility', 'Movement', 'Painting', 'Paladin', 'Pancake', 'Pathfinder', 'People', 'Rest', 'SamOS', 'Scientist',
-  'SeatedListener', 'Security', 'Sentinel', 'Shaman', 'Sorcerer', 'Summoner', 'Support', 'Train BJJ',
-  'Treasury', 'Warlock', 'Watcher', 'Werewolf', 'Wizard', 'WomanAdult', 'WomanOlderSquare', 'Y raise',
+  'Creative', 'Download', 'Element', 'Engineer', 'Frameworks', 'Gargoyle', 'Guardian',
+  'Harness', 'Healer', 'Health', 'Hobbies', 'Home', 'Honesty', 'Hunter', 'Knight', 'Mastery',
+  'Mobility', 'Movement', 'Painting', 'Paladin', 'Pathfinder', 'People', 'Rest', 'SamOS', 'Scientist',
+  'SeatedListener', 'Security', 'Sentinel', 'Shaman', 'Sorcerer', 'Summoner', 'Support',
+  'Treasury', 'Warlock', 'Watcher', 'Werewolf', 'Wizard', 'WomanAdult', 'WomanOlderSquare',
   'alchemist', 'antigravity', 'artist', 'backfillQuestHistory', 'barbarian', 'beholder', 'captain',
   'claude-code', 'conjurer', 'dragon', 'engineer', 'essential', 'every sun', 'experience', 'failed',
   'familiar', 'foundation', 'gargoyle', 'guardian', 'healer', 'human-cartographer', 'hunter',
@@ -123,7 +129,7 @@ const SCHEMA_GENERIC_TOKENS = new Set([
   'setModeSpan', 'setQuestOutcome', 'setScores', 'setWorkoutPlan', 'shaman', 'sorcerer', 'summoner',
   'updateQuest', 'upsertAchievement', 'upsertAlly', 'upsertInventoryItem', 'upsertJournalEntry',
   'upsertLifePeriod', 'upsertTimelineEvent', 'upsertTitle', 'vampire', 'warlock', 'watcher',
-  'wearTitle', 'weekly', 'werewolf', 'wizard', 'wraith', 'yearly', '11kg x2',
+  'wearTitle', 'weekly', 'werewolf', 'wizard', 'wraith', 'yearly',
   // Test fixture IDs from unit tests
   'imp-period-week-2026-W43', 'imp-period-week-2026-W43-journal', 'rp_2026-12-19-habit-backfill',
   'todoist-2026-12-13', 'week:2026-W43',
@@ -181,7 +187,7 @@ function isTrivialLocalDataValue(s: string): boolean {
   if (/^[0-9a-f]{8,}$/i.test(s)) return true;
   if (/^(pull|push|warmup|cooldown):[a-z0-9-]+$/.test(s)) return true;
   if (/^legacy-[a-z0-9-]+$/.test(s)) return true;
-  // Filter short generic single words/identifiers (e.g. "BJJ", "Cal", "Tank", "Bob"); multi-word phrases & long strings stay.
+  // Filter short generic single words/identifiers (e.g. "Sport", "Cal", "Tank", "Bob"); multi-word phrases & long strings stay.
   if (!/\s/.test(s) && s.length < 12) return true;
   if (SCHEMA_GENERIC_TOKENS.has(s)) return true;
   return false;
@@ -216,7 +222,7 @@ export function collectLocalDataCanaries(localDataDir: string): string[] {
       const parsed = JSON.parse(readFileSync(join(localDataDir, name), 'utf8')) as unknown;
       walk(parsed);
     } catch {
-      // ignore malformed scratch json
+      throw new Error('export-public: cannot screen unreadable local data');
     }
   }
   return [...out];
@@ -231,14 +237,13 @@ export function collectPrivateInputs(opts: {
   const names = new Set<string>();
   const workTerms = new Set<string>();
 
-  const ownerFirstLower = ('s' + 'am');
+  const ownerFirst = BUILTIN_PATTERNS.find(p => p.label === 'owner-first-name')?.regex;
   const addNameTokens = (raw: unknown): void => {
     if (typeof raw !== 'string') return;
     const trimmed = raw.trim();
-    // Skip lowercase owner first name (already guarded case-sensitively via \bSam\b so `role: 'sam'` & `sam-holmes2` pass).
     const addToken = (tok: string): void => {
       if (tok.length < 3) return;
-      if (tok.toLowerCase() === ownerFirstLower) return;
+      if (ownerFirst?.test(tok[0].toUpperCase() + tok.slice(1).toLowerCase())) return;
       // Short tokens (< 5 chars) must start with uppercase to avoid matching camelCase/identifiers like `cal` in `cal-1`.
       if (tok.length < 5 && tok[0] === tok[0]?.toLowerCase()) return;
       names.add(tok);
@@ -303,6 +308,7 @@ function collectPublicSourceFiles(rootDir: string): string[] {
   const walk = (relDir: string): void => {
     const absDir = join(rootDir, relDir);
     if (!existsSync(absDir)) return;
+    if (lstatSync(absDir).isSymbolicLink()) throw Error('export-public REFUSED: linked source folder');
     for (const entry of readdirSync(absDir, { withFileTypes: true })) {
       const rel = `${relDir}/${entry.name}`;
       if (entry.name === '.DS_Store' || entry.name === '__pycache__' || SKIP_EXT.test(entry.name)) continue;
@@ -319,11 +325,18 @@ function collectPublicSourceFiles(rootDir: string): string[] {
   return out.sort();
 }
 
+// Keep the original text too, so normalization cannot mask an existing match.
+export function scanSourceText(raw: string): string {
+  const joined = raw.replace(/['"\x60]\s*\+\s*['"\x60]/g, '');
+  return joined === raw ? raw : raw + '\n' + joined;
+}
+
 export function scanTreeForLeaks(
   treeDir: string,
   relFiles: readonly string[],
   priv: PrivateInputs,
   forbiddenLiterals: readonly string[] = [],
+  stagedText?: (rel: string) => string,
 ): { patternHits: string[]; nameHits: string[]; canaryHits: string[] } {
   const patternHits: string[] = [];
   const nameHits: string[] = [];
@@ -341,8 +354,8 @@ export function scanTreeForLeaks(
   }));
 
   for (const rel of relFiles) {
-    if (!TEXT_EXT.test(rel)) continue;
-    const text = readFileSync(join(treeDir, rel), 'utf8');
+    if (!stagedText && !TEXT_EXT.test(rel)) continue;
+    const text = scanSourceText(stagedText ? stagedText(rel) : readFileSync(join(treeDir, rel), 'utf8'));
 
     for (const p of BUILTIN_PATTERNS) {
       if (p.skipLicenses && LICENSE_FILES.has(rel)) continue;
@@ -409,7 +422,12 @@ export function exportPublic(options: ExportOptions = {}): ExportResult {
   const outDir = resolve(options.outDir ?? join(rootDir, 'personal', 'public-export'));
   const repoDir = join(outDir, 'repo');
   const reportPath = join(outDir, 'SCAN-REPORT.md');
-  const localDataDir = resolve(options.localDataDir ?? join(rootDir, 'local-data'));
+  const installed = existsSync(join(rootDir, 'personal', 'samos-plugin'));
+  const localDataDir = resolve(options.localDataDir ?? (installed ? join(rootDir, '..', 'character-sheet', 'local-data') : join(rootDir, 'local-data')));
+  if (installed && (!existsSync(join(localDataDir, 'my-sheet.json')) ||
+      !existsSync(join(rootDir, 'personal', 'samos-plugin', 'private-config.json')))) {
+    throw new Error('export-public REFUSED: private screening inputs missing');
+  }
 
   const samosDir = findSamosDir();
   const trackedBirthdaysPath =
@@ -433,6 +451,7 @@ export function exportPublic(options: ExportOptions = {}): ExportResult {
   for (const rel of relFiles) {
     const src = join(rootDir, rel);
     const dst = join(repoDir, rel);
+    if (!lstatSync(src).isFile()) throw Error('export-public REFUSED: linked or non-regular source');
     cpSync(src, dst, { force: true });
     totalBytes += statSync(dst).size;
   }

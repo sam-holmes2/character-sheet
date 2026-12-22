@@ -284,7 +284,8 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
 
     for (let itemIdx = 0; itemIdx < nonEmpty.length; itemIdx += 1) {
       const { idx, text } = nonEmpty[itemIdx];
-      let proposal = await ai.proposeSheetOperations(text, sheet);
+      // CS-169: roster lines ("New enemy: x") only from the bullet's own text, never parent context.
+      let proposal = await ai.proposeInboxOperations(text, sheet);
       if (proposal.operations.length === 0 && nodes[idx]?.depth > 0) {
         const combined = getContextForNode(idx);
         if (combined !== text) {
@@ -327,7 +328,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
   const previewSavedEntryTriage = async (entry: InboxEntry) => {
     setNoMatchMsg(null);
     const ai = new LocalDeterministicTriageAdapter(() => todayIso);
-    const proposal = await ai.proposeSheetOperations(entry.text, sheet);
+    const proposal = await ai.proposeInboxOperations(entry.text, sheet);
     if (proposal.operations.length === 0) {
       setProposed(null);
       setNoMatchMsg(`No automatic diff matched "${entry.text}" — open Chat to discuss.`);

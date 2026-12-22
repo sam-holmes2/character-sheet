@@ -9,6 +9,7 @@ export type CardKind = (typeof CARD_KINDS)[number];
 export interface CardOption {
   label: string;
   effect?: string;
+  why?: string;
 }
 
 /** One thing the user does on an Ops card: numbered, at most one command, and what they see when it worked. */
@@ -54,6 +55,7 @@ export function groupComparisonPairs(images: readonly CardImage[]): ComparisonIm
 export const CARD_IMAGE_SRC_PATTERN = /^\/assets\/[A-Za-z0-9._/-]+\.(webp|png|jpe?g|svg)$/;
 
 export interface CsCard {
+  questionVersion?: string;
   id: string;
   kind: CardKind;
   title: string;
@@ -63,6 +65,10 @@ export interface CsCard {
   recommendation?: number;
   domain?: string;
   category?: CardCategory;
+  related?: CardTarget;
+  topic?: string;
+  subject?: string;
+  element?: CardElement;
   quick: boolean;
   /** Shown in Showing all; hidden only while the global Sensitive toggle is on. */
   sensitive: boolean;
@@ -77,6 +83,29 @@ export interface CsCard {
   snoozedUntil?: string;
 }
 
+export type CardElement = 'Water' | 'Fire' | 'Air' | 'Earth';
+
+export type CardTarget = { kind: 'section'; section: 'skills' | 'enemies' | 'story' } | { kind: 'skill' | 'enemy' | 'quest'; id: string };
+
+export type QuestionFilters = Pick<CsCard, 'topic' | 'subject' | 'element'>;
+
+/** Apply privacy before collecting filter labels. Keep the store's ranking and include
+ * older unlabelled questions whenever the corresponding filter is clear. */
+export function filterQuestions(cards: CsCard[], sensitiveHidden: boolean, filters: QuestionFilters = {}) {
+  const { shown, hidden } = allCardsView(cards, sensitiveHidden);
+  const { topic, subject, element } = filters;
+  const inTopic = shown.filter((c) => !topic || c.topic === topic);
+  const matches = inTopic.filter((c) =>
+    (!subject || c.subject === subject) && (!element || c.element === element));
+  return {
+    shown: matches,
+    hidden,
+    topics: [...new Set(shown.flatMap((c) => c.topic ? [c.topic] : []))],
+    subjects: [...new Set(inTopic.flatMap((c) => c.subject ? [c.subject] : []))],
+    elements: [...new Set(shown.flatMap((c) => c.element ? [c.element] : []))],
+  };
+}
+
 /** Answers the store accepts besides the card's own options. */
 export const NOT_SURE = 'Not sure';
 /** Implicit free-text answer: the text travels in the note. */
@@ -89,7 +118,7 @@ export type CardAction = (typeof CARD_ACTIONS)[number];
 export const CARD_ID_PATTERN = /^c_[a-z0-9]{4,40}(-\d{1,4})?$/;
 
 /** Filter buckets for the card queue. */
-export const CARD_CATEGORIES = ['Inner', 'Build', 'Book', 'Body', 'Upkeep', 'Ops'] as const;
+export const CARD_CATEGORIES = ['Inner', 'Build', 'Book', 'Body', 'Upkeep', 'Ops', 'Interviews'] as const;
 export type CardCategory = (typeof CARD_CATEGORIES)[number];
 
 /** Maximum characters accepted for card option labels and effects. */

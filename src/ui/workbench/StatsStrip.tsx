@@ -24,7 +24,7 @@ const HARNESS_META: readonly { id: WordHarnessId; label: string; color: string }
   { id: 'antigravity', label: 'AG', color: '#6ec4e8' },
   { id: 'claude', label: 'Claude', color: '#e08e5a' },
   { id: 'codex', label: 'Codex', color: '#72cf8d' },
-  { id: 'samos', label: 'Journal', color: '#d4a948' },
+  { id: 'journal', label: 'Journal', color: '#d4a948' },
 ];
 
 function avgMeasures(measures: Partial<Record<MeasureId, number>>, keys: readonly MeasureId[]): number | null {

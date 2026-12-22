@@ -200,7 +200,6 @@ export interface AllyArtEntry {{
 
 export const EMBLEMS = {{
   scrollLogo: '/assets/painted/logo.webp',
-  levelCrest: '/assets/emblems/warlock-flame-2.webp',
 }} as const;
 
 export const PAINTED_ART = {json.dumps(painted_map, indent=2)} as const;

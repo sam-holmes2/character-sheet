@@ -564,7 +564,7 @@ describe('adapters & local triage', () => {
     const submitted = submitInboxOutline(
       sheet,
       [
-        { id: 'ol-1', text: 'BJJ notes', depth: 0 },
+        { id: 'ol-1', text: 'Sport notes', depth: 0 },
         { id: 'ol-2', text: '  ', depth: 1 },
         { id: 'ol-3', text: 'Missed sparring today, going tomorrow instead', depth: 1 },
         { id: 'ol-4', text: 'Pack knee sleeve', depth: 2 },
@@ -630,7 +630,7 @@ describe('CS-22 cross-harness daily word counts', () => {
         antigravity: [{ date: TODAY, words: 4 }],
         claude: [{ date: TODAY, words: 3 }],
         codex: [{ date: TODAY, words: 5 }],
-        samos: [{ date: TODAY, words: 6 }],
+        journal: [{ date: TODAY, words: 6 }],
       },
       ['2026-12-11', TODAY],
     );
@@ -639,7 +639,7 @@ describe('CS-22 cross-harness daily word counts', () => {
     expect(series[1].byHarness.antigravity).toBe(4);
     expect(series[1].byHarness.claude).toBe(3);
     expect(series[1].byHarness.codex).toBe(5);
-    expect(series[1].byHarness.samos).toBe(6);
+    expect(series[1].byHarness.journal).toBe(6);
     expect(series[1].total).toBe(18);
 
     const starter = createStarterSheet(TODAY);

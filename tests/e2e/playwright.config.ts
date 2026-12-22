@@ -1,32 +1,12 @@
 // @verify-web-version: 1.0.0
-import { existsSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { browserPath } from '../../scripts/browser-path.ts';
+import { resolve } from 'node:path';
 import { chromium, defineConfig } from '@playwright/test';
 import config from '../../verify.config';
 import { defaultViewports, type VerifyOptions } from './harness';
 
-function browserPath(): string | undefined {
-  if (process.env.VERIFY_CHROMIUM) return process.env.VERIFY_CHROMIUM;
-  const defaultExec = chromium.executablePath();
-  if (defaultExec && existsSync(defaultExec)) return undefined;
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  if (!existsSync(cache)) return undefined;
-  for (const dir of readdirSync(cache).filter((d) => d.startsWith('chromium_headless_shell-')).sort().reverse()) {
-    for (const rel of [
-      join('chrome-headless-shell-mac-arm64', 'chrome-headless-shell'),
-      join('chrome-headless-shell-mac-x64', 'chrome-headless-shell'),
-      join('chrome-headless-shell-linux', 'chrome-headless-shell'),
-    ]) {
-      const p = join(cache, dir, rel);
-      if (existsSync(p)) return p;
-    }
-  }
-  return undefined;
-}
-
 const full = process.env.VERIFY_FULL === '1';
-const executablePath = browserPath();
+const executablePath = browserPath(process.env.VERIFY_CHROMIUM, chromium.executablePath());
 const outputDir = process.env.CODEX_QA_OUTPUT_DIR
   ? resolve(process.env.CODEX_QA_OUTPUT_DIR)
   : resolve(process.cwd(), 'test-results');
@@ -50,7 +30,7 @@ export default defineConfig<VerifyOptions>({
     ignoreConsoleErrors: config.ignoreConsoleErrors ?? [],
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    ...(executablePath ? { launchOptions: { executablePath } } : {}),
+    launchOptions: { executablePath },
   },
   projects: viewports.map((vp) => ({
     name: vp.name,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Quest } from './types';
 import {
   buildWorkoutPlan,
+  lastLogged,
   nextWorkoutDay,
   parseRoutineStep,
   startSession,
@@ -23,26 +24,26 @@ const quest = (id: string, title: string, steps: string[], extra: Partial<Quest>
 
 const QUESTS: Quest[] = [
   quest('push', 'Do a strength session (push / pull)', [
-    'pull workout: DB pullover 24',
-    'pull workout: DB high pull 11x2',
+    'pull workout: Cable lift 15',
+    'pull workout: Band pull 17x2',
     'pull workout: DB curl 9 (isolation)',
-    'pull workout: Y raise 6kg',
+    'pull workout: Side lift 6kg',
     'push workout: DB chest press 24x2',
   ]),
   quest('mob', 'Do a mobility session', [
-    'mobility routine: Leg swings',
-    'flexibility routine: Pancake',
-    'mobility routine: Leg swings',
+    'mobility routine: Ankle circles',
+    'flexibility routine: Butterfly',
+    'mobility routine: Ankle circles',
   ]),
-  quest('bjj', 'Train BJJ', [], { recurrence: { freq: 'weekly', interval: 1, anchor: '2026-12-01', weekdays: [2, 4, 6] } }),
+  quest('sport', 'Practice Sport', [], { recurrence: { freq: 'weekly', interval: 1, anchor: '2026-12-01', weekdays: [2, 4, 6] } }),
 ];
 
 describe('parseRoutineStep', () => {
   it('splits name and weight', () => {
-    expect(parseRoutineStep('pull workout: DB pullover 24')).toEqual({ routine: 'pull', name: 'DB pullover', weight: '24kg' });
-    expect(parseRoutineStep('pull workout: DB high pull 11x2')?.weight).toBe('11kg x2');
+    expect(parseRoutineStep('pull workout: Cable lift 15')).toEqual({ routine: 'pull', name: 'Cable lift', weight: '15kg' });
+    expect(parseRoutineStep('pull workout: Band pull 17x2')?.weight).toBe('17kg x2');
     expect(parseRoutineStep('pull workout: DB curl 9 (isolation)')).toEqual({ routine: 'pull', name: 'DB curl (isolation)', weight: '9kg' });
-    expect(parseRoutineStep('pull workout: Y raise 6kg')?.weight).toBe('6kg');
+    expect(parseRoutineStep('pull workout: Side lift 6kg')?.weight).toBe('6kg');
     expect(parseRoutineStep('mobility routine: 90/90 hip rotations')).toEqual({ routine: 'mobility', name: '90/90 hip rotations', weight: undefined });
     expect(parseRoutineStep('Buy milk')).toBeNull();
   });
@@ -59,29 +60,29 @@ describe('buildWorkoutPlan', () => {
 describe('sessions', () => {
   it('carries last weight forward and alternates days', () => {
     const first = startSession(QUESTS, undefined, [], 'pull', '2026-12-13', new Date('2026-12-13T16:00:00Z'), 's1');
-    const pullover = first.entries.find((e) => e.key === 'pull:db-pullover')!;
-    expect(pullover.weight).toBe('24kg');
+    const lift = first.entries.find((e) => e.key === 'pull:cable-lift')!;
+    expect(lift.weight).toBe('15kg');
     const done: WorkoutSession = {
       ...first,
       finishedAt: '2026-12-13T17:00:00Z',
-      entries: first.entries.map((e) => (e.key === 'pull:db-pullover' ? { ...e, done: true, weight: '26kg' } : e)),
+      entries: first.entries.map((e) => (e.key === 'pull:cable-lift' ? { ...e, done: true, weight: '17kg' } : e)),
     };
     expect(nextWorkoutDay([done])).toBe('push');
     const second = startSession(QUESTS, undefined, [done], 'pull', '2026-12-17', new Date('2026-12-17T16:00:00Z'), 's2');
-    expect(second.entries.find((e) => e.key === 'pull:db-pullover')!.weight).toBe('26kg');
+    expect(second.entries.find((e) => e.key === 'pull:cable-lift')!.weight).toBe('17kg');
   });
 });
 
 describe('trainingNudge', () => {
-  it('says lift on a free day and BJJ on a BJJ day', () => {
+  it('says lift on a free day and Sport on a Sport day', () => {
     // Mon 14 Dec 2026, nothing done yet.
     const mon = trainingNudge(QUESTS, [], undefined, '2026-12-14');
     expect(mon.liftToday).toBe(true);
-    expect(mon.message).toMatch(/Pull day/);
-    // Tue 15 Dec is a BJJ day with free days left.
+    expect(mon.message).toContain('Pull');
+    // Tue 15 Dec is a Sport day with free days left.
     const tue = trainingNudge(QUESTS, [], undefined, '2026-12-15');
     expect(tue.liftToday).toBe(false);
-    expect(tue.message).toMatch(/BJJ today/);
+    expect(tue.message).toMatch(/Sport today/);
   });
 
   it('counts the week and stops nudging at target', () => {
@@ -118,5 +119,45 @@ describe('pt-review pending op', () => {
       type: 'setWorkoutPlan',
       patch: { targets: { 'pull:db-row': '22kg, 3s lower' }, reviewNote: 'Good first session back.', liftsPerWeek: 2 },
     });
+  });
+});
+
+describe('lastLogged (CS-270)', () => {
+  const entry = (extra: Partial<WorkoutSession['entries'][number]>) => ({ key: 'band-pull', name: 'Band pull', section: 'main' as const, done: false, ...extra });
+  const session = (id: string, startedAt: string, e: ReturnType<typeof entry>, finished = true): WorkoutSession => ({
+    id, day: 'pull', date: startedAt.slice(0, 10), startedAt, ...(finished ? { finishedAt: startedAt } : {}), entries: [e],
+  });
+
+  it('ignores a later untouched suggested weight so earlier reps and notes stay visible', () => {
+    const log = [
+      session('a', '2026-12-14T19:00:00.000Z', entry({ weight: '13kg', reps: '10,10', note: 'slow negatives', done: true })),
+      session('b', '2026-12-21T19:30:00.000Z', entry({ weight: '13kg' })),
+    ];
+    const before = JSON.stringify(log);
+    expect(lastLogged(log, 'band-pull')).toEqual({ weight: '13kg', reps: '10,10', note: 'slow negatives', date: '2026-12-14' });
+    expect(JSON.stringify(log)).toBe(before);
+  });
+
+  it('counts an explicitly edited weight alone, even without a finish', () => {
+    const log = [
+      session('a', '2026-12-14T19:00:00.000Z', entry({ weight: '13kg', reps: '10', done: true })),
+      session('b', '2026-12-21T19:30:00.000Z', entry({ weight: '15kg', weightEdited: true }), false),
+    ];
+    expect(lastLogged(log, 'band-pull')).toEqual({ weight: '15kg', reps: undefined, note: undefined, date: '2026-12-21' });
+  });
+
+  it('keeps an ambiguous legacy weight when nothing else was recorded', () => {
+    const log = [session('a', '2026-12-14T19:00:00.000Z', entry({ weight: '12kg' }))];
+    expect(lastLogged(log, 'band-pull')).toMatchObject({ weight: '12kg', date: '2026-12-14' });
+  });
+
+  it('keeps the next target separate from the last result', () => {
+    const log = [session('a', '2026-12-14T19:00:00.000Z', entry({ weight: '13kg', reps: '8', done: true }))];
+    const plan = { routines: { warmup: [], pull: [{ key: 'band-pull', name: 'Band pull', nextWeight: '15kg' }], push: [], cooldown: [] } };
+    const planBefore = JSON.stringify(plan);
+    const s = startSession(QUESTS, plan, log, 'pull', '2026-12-21', new Date('2026-12-21T19:00:00Z'), 'c');
+    expect(s.entries.find((e) => e.key === 'band-pull')?.weight).toBe('15kg');
+    expect(lastLogged([...log, s], 'band-pull')).toMatchObject({ weight: '13kg', reps: '8' });
+    expect(JSON.stringify(plan)).toBe(planBefore);
   });
 });

@@ -1,3 +1,4 @@
+import { cleanSteveRoster } from '../domain/steveRoster';
 import type { ModeEntry } from '../domain/modeInference';
 import {
   createContext,
@@ -11,7 +12,14 @@ import {
   type ReactNode,
 } from 'react';
 import { playLevelDing, playXpBubble } from '../adapters/audio';
-import { IndexedDbStorageAdapter, type StorageAdapter } from '../adapters/storage';
+import {
+  IndexedDbStorageAdapter,
+  type StorageAdapter,
+  type StorageDurability,
+} from '../adapters/storage';
+import { buildBackup, parseBackup, readPrefs, sheetProblem, type SafetyCopy } from '../adapters/deviceBackup';
+import { saveJsonFile } from '../adapters/saveFile';
+import { SheetRecovery } from '../ui/SheetRecovery';
 import { applySheetOperations, type ActionResult } from '../domain/actions';
 import { LOCAL_ONLY_KEYS } from '../domain/egress';
 import { inverseOf } from '../domain/revert';
@@ -25,7 +33,7 @@ import { IndexedDbOpSyncStore, OpSyncEngine } from '../adapters/opSync';
 import { modeSegments, modeXpEarned } from '../domain/modeInference';
 import { importV1ToV2, normalizeV2 } from '../domain/importV1';
 import { createBlankSheet, isUntouchedBlankSheet } from '../domain/blankSheet';
-import { createDemoSheet } from '../domain/demoSheet';
+import { createDemoSheet, refreshSteveExample } from '../domain/demoSheet';
 import { getCapabilities } from '../ui/capabilities';
 import type {
   ActivityMenuWindow,
@@ -94,12 +102,25 @@ export function isSteveDemoBoot(
 const SYNC_AFTER_EDIT_MS = 5_000;
 const SYNC_EVERY_MS = 60_000;
 
+/** CS-194: what to tell the user when sheet saves change where they land; null when unchanged. */
+export function storageStatusNotice(prev: StorageDurability, next: StorageDurability): string | null {
+  if (prev === next) return null;
+  return next === 'memory-only'
+    ? 'Not saved on this device. Save a backup from Settings before closing.'
+    : 'Your sheet is saved on this device again.';
+}
+
 export interface SheetStoreValue {
   sheet: SheetV2;
   todayIso: string;
   loading: boolean;
   canUndo: boolean;
   pendingEdits: number;
+  /** CS-194: `memory-only` means the latest edits are lost on close unless exported. */
+  storageDurability: StorageDurability;
+  /** Everything on this device in one file the player keeps (never uploaded, no keys or sign-ins). */
+  saveBackup: () => Promise<void>;
+  loadSafetyCopies: () => Promise<SafetyCopy[]>;
   lastNotice: string | null;
   recordCheckIn: (patch: Partial<Record<MeasureId, number>>, note?: string, dateIso?: string) => void;
   toggleQuestDoneToday: (questId: string, dateIso?: string) => void;
@@ -128,6 +149,7 @@ export interface SheetStoreValue {
   /** Silent, idempotent top-up of today's time-in-mode XP (not an edit, so no Undo entry). */
   syncModeXp: (dateIso: string, fromMs: number, toMs: number) => void;
   undo: () => boolean;
+  /** Restores a backup or a plain sheet file. Throws, changing nothing, if the sheet in it is not whole. */
   importJson: (raw: unknown) => void;
   driveStatus: DriveStatus;
   driveError: string | null;
@@ -191,6 +213,8 @@ export function SheetProvider({
   );
   const sheetRef = useRef<SheetV2>(sheet);
   const [loading, setLoading] = useState(true);
+  /** Set when the stored sheet could not be opened. Nothing is written until the player chooses. */
+  const [recovery, setRecovery] = useState<{ stored: unknown; copies: SafetyCopy[] } | null>(null);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const undoStackRef = useRef<UndoEntry[]>(undoStack);
   /** CS-12: every sheet change is recorded here as an op, then synced while signed in. */
@@ -207,6 +231,21 @@ export function SheetProvider({
   const [driveError, setDriveError] = useState<string | null>(null);
   const [pendingEdits, setPendingEdits] = useState(0);
   const [lastNotice, setLastNotice] = useState<string | null>(null);
+  const [storageDurability, setStorageDurability] = useState<StorageDurability>('device');
+  const saveRevision = useRef(0);
+  const durabilityRef = useRef<StorageDurability>('device');
+
+  /** Every sheet save goes through here so the UI never shows a save that did not land. */
+  const saveSheet = useCallback(async (next: SheetV2): Promise<StorageDurability> => {
+    const revision = ++saveRevision.current;
+    const landed = await storageRef.current.saveSheet(next);
+    if (revision !== saveRevision.current) return landed;
+    const notice = storageStatusNotice(durabilityRef.current, landed);
+    durabilityRef.current = landed;
+    setStorageDurability(landed);
+    if (notice) setLastNotice(notice);
+    return landed;
+  }, []);
 
   /**
    * The one funnel: every sheet change is an op, applied through the sync engine (which logs
@@ -231,6 +270,14 @@ export function SheetProvider({
           storageRef.current.getPendingEditsCount(),
         ]);
         if (!active) return;
+        const store = storageRef.current;
+        if (store.sheetUnreadable || (stored && sheetProblem(stored))) {
+          const copies = store.sheetUnreadable ? [] : ((await store.loadSafetyCopies?.()) ?? []);
+          if (active) setRecovery({ stored, copies });
+          return;
+        }
+        if (stored) await store.keepSafetyCopy?.(stored);
+        if (!active) return;
         // A visitor who chose their own sheet never gets Steve back, even if the blank sheet's save
         // had not finished before they reloaded.
         const saved = stored && ownSheetChosen() && stored.name === 'Steve' ? null : stored;
@@ -239,7 +286,11 @@ export function SheetProvider({
         const shouldLoadSteve = steveBoot && (!saved || isUntouchedBlankSheet(saved));
         if (saved && !canOverrideWithLocalDev && !shouldLoadSteve) {
           // CS-28: missed recurring quests log Didn't do and roll forward.
-          const normalized = normalizeV2(saved as unknown as Record<string, unknown>);
+          const loaded = normalizeV2(saved as unknown as Record<string, unknown>);
+          const example = steveBoot && !ownSheetChosen();
+          const cleaned = example ? cleanSteveRoster(loaded) : loaded;
+          const normalized = example ? refreshSteveExample(cleaned) : cleaned;
+          if (cleaned !== loaded) await saveSheet(normalized);
           sheetRef.current = normalized;
           setSheet(normalized);
         } else {
@@ -253,7 +304,7 @@ export function SheetProvider({
           const initial = localDev ?? fallback;
           sheetRef.current = initial;
           setSheet(initial);
-          await storageRef.current.saveSheet(initial);
+          await saveSheet(initial);
           if (localDev) {
             setLastNotice(`Loaded local dev sheet (${localDev.name})`);
           }
@@ -274,7 +325,7 @@ export function SheetProvider({
         if (rolled !== sheetRef.current) {
           sheetRef.current = rolled;
           setSheet(rolled);
-          await storageRef.current.saveSheet(rolled);
+          await saveSheet(rolled);
         }
       } finally {
         if (active) setLoading(false);
@@ -283,14 +334,14 @@ export function SheetProvider({
     return () => {
       active = false;
     };
-  }, [todayIso, runOps]);
+  }, [todayIso, runOps, saveSheet]);
 
   const persistNext = useCallback((nextSheet: SheetV2) => {
-    void storageRef.current.saveSheet(nextSheet);
+    void saveSheet(nextSheet);
     void storageRef.current.incrementPendingEdits().then((count) => {
       setPendingEdits(count);
     });
-  }, []);
+  }, [saveSheet]);
 
   const pushUndo = useCallback((entry: UndoEntry) => {
     const next = [...undoStackRef.current.slice(-(MAX_UNDO_HISTORY - 1)), entry];
@@ -343,6 +394,7 @@ export function SheetProvider({
   const replaceSheet = useCallback(
     (next: SheetV2, persist: boolean) => {
       const before = sheetRef.current;
+      if (!isUntouchedBlankSheet(before)) void storageRef.current.keepSafetyCopy?.(before, true);
       engineRef.current?.rebase(next);
       pushUndo({ before, after: next, kind: 'replace' });
       sheetRef.current = next;
@@ -401,11 +453,30 @@ export function SheetProvider({
 
   const importJson = useCallback(
     (raw: unknown) => {
-      const imported = importV1ToV2(raw);
+      const { sheet: imported, records, prefs } = parseBackup(raw);
       replaceSheet(imported, true);
+      for (const [key, value] of Object.entries(prefs)) {
+        try {
+          if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+        } catch {
+          break; // storage blocked: the sheet still restores
+        }
+      }
+      if (Object.keys(records).length === 0) return;
+      void (async () => {
+        try {
+          await storageRef.current.restoreRecords?.(records);
+          if ((await saveSheet(sheetRef.current)) !== 'device') return;
+          await engineRef.current?.flush();
+          // An open chat still holds what it knew before, and would save that over the restored record.
+          window.location.reload();
+        } catch (err) {
+          setLastNotice(err instanceof Error ? err.message : 'Some chats or settings could not be restored');
+        }
+      })();
       setLastNotice(`Imported sheet for ${imported.name}`);
     },
-    [replaceSheet],
+    [replaceSheet, saveSheet],
   );
 
   const resetToStarter = useCallback(() => {
@@ -417,9 +488,30 @@ export function SheetProvider({
 
   const startOwnSheet = useCallback(() => {
     setOwnSheetChosen(true);
-    replaceSheet(createBlankSheet(todayIso), true);
-    setLastNotice('Your own sheet is ready. It is saved on this device.');
-  }, [todayIso, replaceSheet]);
+    const blank = createBlankSheet(todayIso);
+    replaceSheet(blank, false);
+    void storageRef.current.incrementPendingEdits().then(setPendingEdits);
+    void saveSheet(blank).then((landed) => {
+      if (sheetRef.current !== blank) return;
+      setLastNotice(
+        landed === 'device'
+          ? 'Your own sheet is ready. It is saved on this device.'
+          : storageStatusNotice('device', 'memory-only'),
+      );
+    });
+  }, [todayIso, replaceSheet, saveSheet]);
+
+  const saveBackup = useCallback(async () => {
+    try {
+      const records = (await storageRef.current.readRecords?.()) ?? {};
+      const { filename, json } = buildBackup(sheetRef.current, records, readPrefs(localStorage));
+      if (await saveJsonFile(filename, json)) setLastNotice('Backup saved. Keep the file somewhere safe.');
+    } catch (err) {
+      setLastNotice(`Backup not saved. ${err instanceof Error ? err.message : 'Try again.'}`);
+    }
+  }, []);
+
+  const loadSafetyCopies = useCallback(async () => (await storageRef.current.loadSafetyCopies?.()) ?? [], []);
 
   const reloadLocalDevSheet = useCallback(async (): Promise<boolean> => {
     const localDev = await fetchLocalDevSheet();
@@ -449,7 +541,7 @@ export function SheetProvider({
         if (JSON.stringify(next) !== JSON.stringify(sheetRef.current)) {
           sheetRef.current = next;
           setSheet(next);
-          await storageRef.current.saveSheet(next);
+          await saveSheet(next);
         }
         setPendingEdits(engine.pendingPush);
         if (engine.pendingPush === 0) await storageRef.current.clearPendingEdits();
@@ -482,7 +574,7 @@ export function SheetProvider({
     })();
     syncingRef.current = run;
     return run;
-  }, []);
+  }, [saveSheet]);
 
   const connectDrive = useCallback(
     async (clientId: string, options: { startNew?: boolean } = {}): Promise<boolean> => {
@@ -491,11 +583,14 @@ export function SheetProvider({
       if (!engine) throw new Error('This browser cannot store changes for sync.');
       if (engine.neverSynced) {
         if (await driveRef.current.readCheckpoint()) {
-          const replaceable = isNativeApp() && isDemoSheet(sheetRef.current);
+          const mine = sheetRef.current;
+          // "Adventurer" is also the name of a real sheet nobody has named yet: ask before replacing that.
+          const replaceable = isNativeApp() && (isUntouchedBlankSheet(mine) || (isDemoSheet(mine) && mine.name !== 'Adventurer'));
           const join = replaceable || window.confirm(
-            'Drive already holds your shared sheet. Use it here? It replaces the sheet in this browser, so Export this one first if you want to keep it.',
+            'Drive already holds your shared sheet. Use it here? It replaces the sheet in this browser, so Save a backup of this one first if you want to keep it.',
           );
           if (!join) return false;
+          await storageRef.current.keepSafetyCopy?.(mine, true);
           engine.joinShared();
         } else if (isNativeApp() && !options.startNew) {
           throw new NoSharedSheetError();
@@ -601,6 +696,9 @@ export function SheetProvider({
       loading,
       canUndo: undoStack.length > 0,
       pendingEdits,
+      storageDurability,
+      saveBackup,
+      loadSafetyCopies,
       lastNotice,
       recordCheckIn: (patch, note, dateIso) => {
         dispatch([{ type: 'checkIn', patch, note, dateIso: dateIso ?? todayIso }]);
@@ -695,6 +793,9 @@ export function SheetProvider({
       loading,
       undoStack.length,
       pendingEdits,
+      storageDurability,
+      saveBackup,
+      loadSafetyCopies,
       lastNotice,
       dispatch,
       undo,
@@ -720,6 +821,37 @@ export function SheetProvider({
     (window as unknown as { __csApplyOperations?: SheetStoreValue['applyOperations'] }).__csApplyOperations =
       value.applyOperations;
   }, [value.applyOperations]);
+
+  if (recovery) {
+    const store = storageRef.current;
+    const setAside = async () => {
+      if (!(await store.setSheetAside?.(recovery.stored))) throw new Error('This device has no room to keep the old sheet. Save a backup first.');
+    };
+    const open = async (next: SheetV2) => {
+      if ((await store.saveSheet(next)) !== 'device') throw new Error('The sheet could not be saved on this device.');
+      window.location.reload();
+    };
+    return createElement(SheetRecovery, {
+      ...recovery,
+      onSaveBackup: async () => {
+        const { filename, json } = buildBackup(recovery.stored, (await store.readRecords?.()) ?? {}, readPrefs(localStorage));
+        return saveJsonFile(filename, json);
+      },
+      onUseCopy: async (copy: SafetyCopy) => {
+        const sheetCopy = importV1ToV2(copy.sheet);
+        await setAside();
+        await open(sheetCopy);
+      },
+      onStartNew: async () => {
+        await setAside();
+        await open(createBlankSheet(todayIso));
+      },
+      onContinueUnsaved: () => {
+        setRecovery(null);
+        void saveSheet(sheetRef.current); // storage refuses the write, which raises the "not saved" warning
+      },
+    });
+  }
 
   return createElement(SheetStoreContext.Provider, { value }, children);
 }

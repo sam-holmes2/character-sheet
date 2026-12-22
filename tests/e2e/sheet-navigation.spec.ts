@@ -1,0 +1,67 @@
+import { expect, test } from './fixtures';
+
+test('all sections stay visible without a More button on portrait screens', async ({ page }) => {
+  await page.goto('/');
+  for (const width of [1440, 800, 741, 601, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator(width > 600 ? '.cs-hud-header' : '.csm-bar')).toBeVisible();
+    const logo = page.getByRole('button', { name: 'Open Character Sheet', exact: true });
+    await logo.press('Enter');
+    const overview = page.getByRole('dialog', { name: 'Character Sheet', exact: true });
+    await expect(overview).toBeVisible();
+    expect(await overview.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expect(overview).toBeHidden();
+    await expect(logo).toBeFocused();
+    const nav = page.getByRole('navigation', { name: 'Sections' });
+    await expect(page.locator('nav').getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+    if (width > 600) {
+      await expect(nav.locator('[data-tab]:visible')).toHaveCount(9);
+      const header = page.locator('.cs-hud-header');
+      const clock = await header.locator('.cs-big-time').boundingBox();
+      const name = await header.locator('.cs-char-name').boundingBox();
+      expect(clock!.y + clock!.height).toBeLessThanOrEqual(name!.y);
+      for (const selector of ['.cs-header-slots .cs-header-slot-art, .cs-ring-icon-disc', '.cs-header-slots .cs-header-slot-name, .cs-ring-icon-caption']) {
+        const tops = await header.locator(selector).evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+        expect(tops.length).toBeGreaterThan(2);
+        expect(Math.max(...tops) - Math.min(...tops), width + selector + tops).toBeLessThan(2);
+      }
+      await expect(header.locator('.cs-xp-seg')).toHaveCSS('background-image', 'none');
+      if (width === 800) expect((await header.boundingBox())!.height).toBeLessThan(150);
+      await nav.locator('[data-tab="stats"]').click();
+      await expect(page.getByRole('dialog').first()).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('section[aria-label="Quests"]').getByTestId('main-quest-bar')).toBeVisible();
+    } else {
+      await expect(nav.locator('button:visible')).toHaveCount(8);
+      await expect(page.locator('.csm-bar button:visible')).toHaveCount(5);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByTestId('main-quest-bar').click();
+    await expect(page.getByRole('dialog').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+});
+
+for (const blank of [true, false]) {
+  test(`sheet overview opens each destination on a ${blank ? 'blank' : 'populated'} sheet`, async ({ page }) => {
+    if (blank) await page.addInitScript(() => localStorage.setItem('cs-own-sheet', '1'));
+    await page.goto('/');
+    const launcher = page.getByRole('button', { name: 'Open Character Sheet', exact: true });
+    const overview = page.getByRole('dialog', { name: 'Character Sheet', exact: true });
+    for (const [link, destination] of [
+      ['Main Quest', 'Quests'], ['Vitals', 'Stats'], ['Strongest skills', 'Skills'], ['Enemy', 'Enemies'],
+      ['Ally', 'Allies'], ['Inventory', 'Inventory'], ['Achievements', 'Achievements'], ['Story', 'Story'],
+    ]) {
+      await launcher.click();
+      await expect(overview.locator('h1')).toHaveText(blank ? 'Adventurer' : 'Steve');
+      await expect(overview.locator('.cs-overview-goal')).toContainText(blank ? 'Set a Main Quest' : '25%');
+      await overview.getByRole('button', { name: new RegExp('^' + link) }).click();
+      await expect(overview).toBeHidden();
+      const detail = page.getByRole('dialog', { name: new RegExp('^' + destination) });
+      await expect(detail).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(detail).toBeHidden();
+    }
+  });
+}

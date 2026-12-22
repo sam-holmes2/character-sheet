@@ -1,3 +1,4 @@
+import { useCatalogueView } from '../../state/useCatalogueView';
 import { useMemo, useState } from 'react';
 import {
   getBeltProgress,
@@ -9,8 +10,14 @@ import type { Quest, QuestKind } from '../../domain/types';
 import { PAINTED_ART } from '../../assets/artManifest';
 import { ClassCard } from '../components/ClassCard';
 import { useSheetStore } from '../../state/useSheetStore';
+import { makeId, newEnemyOperation } from '../../domain/actions';
+import { CORE_CLASSES } from '../../domain/catalogue';
+import { CORE_BESTIARY } from '../../domain/bestiary';
 import { completionDate, isQuestDone, uncompletionDate } from '../../domain/questSchedule';
 import '../workbench/questRowLayout.css';
+import { questArtwork } from '../questArtwork';
+import { getDueCountdown } from '../workbench/QuestBoard';
+import { useNow } from '../mobile/useQuestLists';
 import { QuestDueInput } from '../components/QuestDueInput';
 import { useEscapeClose } from '../components/useEscapeClose';
 import {
@@ -88,8 +95,8 @@ const DOMAIN_META: Record<
     emblem: PAINTED_ART.fox,
   },
   inventory: {
-    title: 'Inventory · Loot & Essentials',
-    subtitle: 'Earned rewards and non-negotiable foundations ordered by alignment',
+    title: 'Inventory',
+    subtitle: '',
     color: 'var(--cs-brass)',
     emblem: PAINTED_ART.inventorySatchel,
   },
@@ -159,13 +166,23 @@ export function DomainViewModal({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
             {(domain === 'skills' || domain === 'enemies') && onOpenDomain && (
-              <button
-                type="button"
-                className="cs-btn"
-                onClick={() => onOpenDomain('counters')}
-              >
-                Counters Map
-              </button>
+              <>
+                {/* CS-244: phones reach Skills only from here (their Skills tab has no Add). */}
+                <button
+                  type="button"
+                  className="cs-btn"
+                  onClick={() => onOpenDomain(domain === 'skills' ? 'enemies' : 'skills')}
+                >
+                  {domain === 'skills' ? 'Enemies' : 'Skills'}
+                </button>
+                <button
+                  type="button"
+                  className="cs-btn"
+                  onClick={() => onOpenDomain('counters')}
+                >
+                  Counters Map
+                </button>
+              </>
             )}
             <button type="button" className="cs-btn" onClick={onClose}>
               Close<span className="csm-esc"> (Esc)</span>
@@ -432,11 +449,39 @@ function QuadrantFrame({
   );
 }
 
+type RosterSort = 'default' | 'level' | 'priority';
+
+/** CS-54: display-only sort over the default order. Ties keep the default order (Array sort is stable); nothing is saved. */
+function SortToggles({ value, onChange, levelLabel, priorityLabel }: { value: RosterSort; onChange: (v: RosterSort) => void; levelLabel: string; priorityLabel: string }) {
+  const toggle = (v: RosterSort, label: string) => (
+    <button type="button" className={`cs-btn ${value === v ? 'cs-btn-active' : ''}`} aria-pressed={value === v} onClick={() => onChange(value === v ? 'default' : v)}>
+      {label}
+    </button>
+  );
+  return (
+    <div className="cs-sort-toggles" role="group" aria-label="Sort cards">
+      <span>Sort</span>
+      {toggle('level', levelLabel)}
+      {toggle('priority', priorityLabel)}
+    </div>
+  );
+}
+
 function SkillsDomainBody({ onSelectSkill }: { onSelectSkill: (id: string) => void }) {
-  const { sheet } = useSheetStore();
+  const { sheet } = useCatalogueView();
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<RosterSort>('default');
   const sorted = useMemo(() => sortSkillsByFocusPriority(sheet.skills), [sheet.skills]);
   const filtered = roleFilter === 'ALL' ? sorted : sorted.filter((s) => s.role === roleFilter);
+  const shown = useMemo(
+    () =>
+      sortBy === 'level'
+        ? [...filtered].sort((a, b) => a.mastery - b.mastery)
+        : sortBy === 'priority'
+          ? [...filtered].sort((a, b) => a.importance - b.importance)
+          : filtered,
+    [filtered, sortBy],
+  );
   const xBounds = useMemo(
     () => computeDisplayBounds(filtered.map((s) => s.mastery)),
     [filtered],
@@ -453,13 +498,14 @@ function SkillsDomainBody({ onSelectSkill }: { onSelectSkill: (id: string) => vo
           x: qX(normalizeToPct(skill.mastery, xBounds)),
           y: qY(normalizeToPct(skill.importance, yBounds)),
         }),
-        { getLabel: (s) => s.className, quadLabels: SKILL_QUAD_LABELS },
+        { getLabel: skillLabel, quadLabels: SKILL_QUAD_LABELS },
       ),
     [filtered, xBounds, yBounds],
   );
 
   return (
     <>
+      <AddSkillControl />
       <div className="cs-fullscreen-toolbar">
         <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
           {['ALL', 'Lead', 'DPS', 'Tank', 'Support'].map((r) => (
@@ -479,19 +525,20 @@ function SkillsDomainBody({ onSelectSkill }: { onSelectSkill: (id: string) => vo
             ? 'Roles: Lead sets direction, DPS gets things done, Tank holds steady, Support looks after people.'
             : ROLE_GLOSS[roleFilter as RoleId]}
         </p>
+        <SortToggles value={sortBy} onChange={setSortBy} levelLabel="Mastery: low to high" priorityLabel="Importance: low to high" />
       </div>
 
       <div className="cs-class-grid">
-        {filtered.map((skill) => {
-          const { belt } = getBeltProgress(skill.mastery);
+        {shown.map((skill) => {
+          const { belt, pctInTier } = getBeltProgress(skill.mastery);
           return (
             <ClassCard
               key={skill.id}
               art={resolveSkillArt(skill.classArtKey, belt.index)}
-              title={skill.className}
+              title={skill.classArtKey ? skill.className : 'Custom'}
               subtitle={skill.name}
               accent={belt.trim ?? belt.fill}
-              progress={skill.mastery}
+              rank={{ tier: belt.index + 1, within: pctInTier, label: `Rank ${belt.roman} of V` }}
               corner={ROLE_ICON[skill.role] ? <img src={ROLE_ICON[skill.role]} alt={skill.role} title={skill.role} /> : null}
               badge={
                 <span className="cs-belt-badge" style={{ background: belt.fill, color: belt.text, border: belt.trim ? `1px solid ${belt.trim}` : '1px solid rgba(0,0,0,0.35)' }}>
@@ -556,7 +603,7 @@ function SkillsDomainBody({ onSelectSkill }: { onSelectSkill: (id: string) => vo
                 fill="#f2e5ca"
                 style={{ paintOrder: 'stroke', stroke: '#130d09', strokeWidth: 4 }}
               >
-                {skill.className}
+                {skillLabel(skill)}
               </text>
             </g>
           );
@@ -566,9 +613,179 @@ function SkillsDomainBody({ onSelectSkill }: { onSelectSkill: (id: string) => vo
   );
 }
 
+/** CS-244: a custom Skill has no class, so it is labelled by the name the player gave it. */
+function skillLabel(skill: { classArtKey: string; className: string; name: string }): string {
+  return skill.classArtKey ? skill.className : skill.name;
+}
+
+const CUSTOM_SKILL = '';
+
+/**
+ * CS-244: + Add Skill mirrors CS-169 + Add Enemy: a core class or one from scratch.
+ * The id is fixed before Add, so the saved op and its replay build the same row; one Undo step.
+ */
+export function AddSkillControl() {
+  const { applyOperations } = useSheetStore();
+  const [open, setOpen] = useState(false);
+  const [classArtKey, setClassArtKey] = useState(CUSTOM_SKILL);
+  const [name, setName] = useState('');
+  const stock = classArtKey ? CORE_CLASSES.find((c) => c.classArtKey === classArtKey) : undefined;
+  const finalName = name.trim() || stock?.name || '';
+
+  const reset = () => {
+    setOpen(false);
+    setClassArtKey(CUSTOM_SKILL);
+    setName('');
+  };
+
+  if (!open) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.6rem' }}>
+        <button type="button" className="cs-btn cs-btn-gold" onClick={() => setOpen(true)}>
+          + Add Skill
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="cs-diff-preview"
+      aria-label="Add Skill"
+      style={{ marginBottom: '0.8rem' }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!finalName) return;
+        applyOperations([{
+          type: 'addSkill',
+          skill: { id: makeId('skill'), ...(stock ? { classArtKey: stock.classArtKey } : {}), name: finalName },
+        }]);
+        reset();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          reset();
+        }
+      }}
+    >
+      <label style={{ display: 'grid', gap: '0.2rem' }}>
+        <span>Class</span>
+        <select value={classArtKey} onChange={(e) => setClassArtKey(e.target.value)}>
+          <option value={CUSTOM_SKILL}>Custom (from scratch)</option>
+          {CORE_CLASSES.map((c) => (
+            <option key={c.classArtKey} value={c.classArtKey}>
+              {c.className} · {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {stock ? <p className="cs-muted" style={{ margin: 0, fontSize: '0.84rem' }}>{stock.description}</p> : null}
+      <label style={{ display: 'grid', gap: '0.2rem' }}>
+        <span>Skill name</span>
+        <input value={name} placeholder={stock?.name ?? 'Name your skill'} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+        <button type="submit" className="cs-btn cs-btn-gold" disabled={!finalName}>
+          Add
+        </button>
+        <button type="button" className="cs-btn" onClick={reset}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const CUSTOM_ENEMY = '';
+
+/**
+ * CS-169: + Add Enemy offers the core bestiary or one from scratch (the CS-186 custom entry point).
+ * Nothing is saved until Add; the save is one Undo step.
+ */
+export function AddEnemyControl() {
+  const { applyOperations } = useSheetStore();
+  const [open, setOpen] = useState(false);
+  const [creatureKey, setCreatureKey] = useState(CUSTOM_ENEMY);
+  const [name, setName] = useState('');
+  const stock = creatureKey ? CORE_BESTIARY.find((e) => e.creatureKey === creatureKey) : undefined;
+  const finalName = name.trim() || stock?.name || '';
+
+  const reset = () => {
+    setOpen(false);
+    setCreatureKey(CUSTOM_ENEMY);
+    setName('');
+  };
+
+  if (!open) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.6rem' }}>
+        <button type="button" className="cs-btn cs-btn-gold" onClick={() => setOpen(true)}>
+          + Add Enemy
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="cs-diff-preview"
+      aria-label="Add Enemy"
+      style={{ marginBottom: '0.8rem' }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!finalName) return;
+        applyOperations([newEnemyOperation({ ...(stock ? { creatureKey: stock.creatureKey } : {}), name: finalName })]);
+        reset();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          reset();
+        }
+      }}
+    >
+      <label style={{ display: 'grid', gap: '0.2rem' }}>
+        <span>Creature</span>
+        <select value={creatureKey} onChange={(e) => setCreatureKey(e.target.value)}>
+          <option value={CUSTOM_ENEMY}>Custom (from scratch)</option>
+          {CORE_BESTIARY.map((e) => (
+            <option key={e.creatureKey} value={e.creatureKey}>
+              {formatCreatureLabel(e.creatureKey)} · {e.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {stock ? <p className="cs-muted" style={{ margin: 0, fontSize: '0.84rem' }}>{stock.desc}</p> : null}
+      <label style={{ display: 'grid', gap: '0.2rem' }}>
+        <span>Enemy name</span>
+        <input value={name} placeholder={stock?.name ?? 'Name your enemy'} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+        <button type="submit" className="cs-btn cs-btn-gold" disabled={!finalName}>
+          Add
+        </button>
+        <button type="button" className="cs-btn" onClick={reset}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function EnemiesDomainBody({ onSelectEnemy }: { onSelectEnemy: (id: string) => void }) {
-  const { sheet } = useSheetStore();
+  const { sheet } = useCatalogueView();
+  const [sortBy, setSortBy] = useState<RosterSort>('default');
   const sorted = useMemo(() => sortEnemiesByThreatPriority(sheet.enemies), [sheet.enemies]);
+  const shown = useMemo(
+    () =>
+      sortBy === 'level'
+        ? [...sorted].sort((a, b) => a.rank - b.rank)
+        : sortBy === 'priority'
+          ? [...sorted].sort((a, b) => a.priority - b.priority)
+          : sorted,
+    [sorted, sortBy],
+  );
   const placed = useMemo(
     () =>
       spreadCollidingCoords(sorted, (en) => ({
@@ -583,17 +800,21 @@ function EnemiesDomainBody({ onSelectEnemy }: { onSelectEnemy: (id: string) => v
 
   return (
     <>
+      <AddEnemyControl />
+      <div className="cs-fullscreen-toolbar">
+        <SortToggles value={sortBy} onChange={setSortBy} levelLabel="Rank: low to high" priorityLabel="Priority: low to high" />
+      </div>
       <div className="cs-class-grid">
-        {sorted.map((enemy) => {
+        {shown.map((enemy) => {
           const elColor = ELEMENT_COLORS[enemy.element];
           return (
             <ClassCard
               key={enemy.id}
               art={resolveEnemyArt(enemy.creatureKey, enemy.rank)}
-              title={formatCreatureLabel(enemy.creatureKey)}
+              title={formatCreatureLabel(enemy.creatureKey) || 'Custom'}
               subtitle={enemyCardLine(enemy)}
               accent={elColor}
-              progress={enemy.hp}
+              rank={{ tier: enemy.rank, label: `Rank ${rankToRoman(enemy.rank)} of V` }}
               badge={
                 <span className="cs-chip" style={{ borderColor: elColor, color: elColor, fontWeight: 700, whiteSpace: 'nowrap', background: 'rgba(12,8,5,.75)' }}>
                   {rankToRoman(enemy.rank)} · {enemy.hp}%
@@ -661,6 +882,7 @@ function EnemiesDomainBody({ onSelectEnemy }: { onSelectEnemy: (id: string) => v
 }
 
 function QuestsDomainBody({ onSelectQuest }: { onSelectQuest: (id: string) => void }) {
+  const now = useNow();
   const { sheet, todayIso, setQuestOutcome } = useSheetStore();
   const [kindFilter, setKindFilter] = useState<'all' | QuestKind>('all');
 
@@ -722,6 +944,8 @@ function QuestsDomainBody({ onSelectQuest }: { onSelectQuest: (id: string) => vo
           const doneToday = isQuestDone(quest, todayIso);
           const tickDate = doneToday ? uncompletionDate(quest, todayIso) : completionDate(quest, todayIso);
           const sched = todayMap.get(quest.id);
+          const dueTime = sched?.effectiveDueTime ?? quest.dueTime;
+          const countdown = getDueCountdown(dueTime, now, Boolean(sched) && !doneToday);
           const kindMeta = QUEST_KIND_META[quest.kind];
           return (
             <div key={quest.id} className={`cs-quest-row cs-quest-prio-${quest.priority} ${doneToday ? 'is-done' : ''}`}>
@@ -731,7 +955,7 @@ function QuestsDomainBody({ onSelectQuest }: { onSelectQuest: (id: string) => vo
                 onClick={() => setQuestOutcome(quest.id, doneToday ? 'clear' : 'on_time', tickDate)}
                 aria-label={doneToday ? `Unmark ${quest.title}` : `Complete ${quest.title}`}
               >
-                <img src={kindMeta.icon} alt="" />
+                <img src={questArtwork(quest.title, kindMeta.icon)} alt="" />
                 {doneToday && <span className="cs-quest-status-badge is-done" aria-hidden="true">✓</span>}
               </button>
 
@@ -748,9 +972,11 @@ function QuestsDomainBody({ onSelectQuest }: { onSelectQuest: (id: string) => vo
                 </div>
                 <div className="cs-quest-meta">
                   <QuestDueInput quest={quest} occurrenceIso={sched ? todayIso : undefined} />
-                  {(sched?.effectiveDueTime || quest.dueTime) && (
-                    <span className="cs-chip">Due {sched?.effectiveDueTime ?? quest.dueTime}</span>
-                  )}
+                  {countdown?.urgent ? (
+                    <span className={`cs-quest-countdown ${countdown.overdue ? 'is-overdue' : 'is-urgent'}`} title={`Due ${dueTime}`}>
+                      {countdown.label}
+                    </span>
+                  ) : dueTime ? <span className="cs-chip">Due {dueTime}</span> : null}
                   {quest.daysOfWeek && quest.daysOfWeek.length > 0 && (
                     <span className="cs-chip">{formatWeekdays(quest.daysOfWeek)}</span>
                   )}

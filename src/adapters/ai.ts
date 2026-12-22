@@ -1,6 +1,9 @@
 import { sheetForEndpoint, toSyncPayload } from '../domain/egress';
+import { askGemini } from './gemini';
 import { addDaysIso, dayOfWeekFromIso } from '../domain/belts';
 import { nextOccurrence, parseRecurrence, type Recurrence } from '../domain/recurrence';
+import { newEnemyOperation } from '../domain/actions';
+import { CORE_BESTIARY } from '../domain/bestiary';
 import {
   type Enemy,
   type MeasureId,
@@ -43,6 +46,13 @@ export interface AISettings {
   localLlmKind?: 'ollama' | 'openai-compat';
   localLlmUrl?: string;
   localLlmModel?: string;
+}
+
+/** CS-230: roster creation and player wording are the player's own saves, never a model's. */
+const PLAYER_ONLY_OPS: ReadonlySet<SheetOperation['type']> = new Set(['addSkill', 'addEnemy', 'editRosterText']);
+
+export function modelOperations(raw: unknown): SheetOperation[] {
+  return Array.isArray(raw) ? (raw as SheetOperation[]).filter((op) => !PLAYER_ONLY_OPS.has(op?.type)) : [];
 }
 
 export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): string {
@@ -121,6 +131,14 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
       return `Update what "${sheet.skills.find((s) => s.id === op.skillId)?.name ?? op.skillId}" says`;
     case 'updateEnemyInfo':
       return `Update what "${sheet.enemies.find((e) => e.id === op.enemyId)?.name ?? op.enemyId}" says`;
+    case 'addSkill':
+      return `Add Skill "${op.skill.name}"`;
+    case 'addEnemy':
+      return `Add Enemy "${op.enemy.name}"`;
+    case 'editRosterText': {
+      const row = op.targetKind === 'skill' ? sheet.skills.find((s) => s.id === op.id) : sheet.enemies.find((e) => e.id === op.id);
+      return `Rename or describe "${row?.name ?? op.id}"`;
+    }
     case 'setScores':
       return `Recalibrate ${op.skills.length} Skill and ${op.enemies.length} Enemy scores`;
     case 'hitEnemy': {
@@ -172,6 +190,12 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
     case 'removeAlly': {
       const ally = sheet.allies.find((a) => a.id === op.allyId);
       return `Remove ally "${ally?.name ?? op.allyId}"`;
+    }
+    case 'toggleSensitive': {
+      const list = op.targetKind === 'quest' ? sheet.quests.map((q) => ({ id: q.id, n: q.title }))
+        : op.targetKind === 'skill' ? sheet.skills.map((s) => ({ id: s.id, n: s.className }))
+        : sheet.enemies.map((e) => ({ id: e.id, n: e.name }));
+      return `Toggle sensitive on "${list.find((x) => x.id === op.id)?.n ?? op.id}"`;
     }
     case 'togglePinAlly': {
       const ally = sheet.allies.find((a) => a.id === op.allyId);
@@ -475,6 +499,16 @@ function titleCaseFirst(raw: string): string {
   return s ? s[0].toUpperCase() + s.slice(1) : s;
 }
 
+/** "New enemy: Doubt", "add enemy ghost": a stock creature by name or kind, else a custom one. */
+export function parseNewEnemyLine(clause: string): SheetOperation | null {
+  const m = /^(?:new|add|create)\s+enemy\b(.*)$/i.exec(clause.trim());
+  const raw = m?.[1].replace(/^[\s:\-\u2013\u2014]+/, '').trim().replace(/^["']|["']$/g, '').trim();
+  if (!raw) return null;
+  const key = raw.toLowerCase().replace(/[\s_]+/g, '-');
+  const core = CORE_BESTIARY.find((e) => e.name.toLowerCase() === raw.toLowerCase() || e.creatureKey === key);
+  return core ? newEnemyOperation({ creatureKey: core.creatureKey, name: core.name }) : newEnemyOperation({ name: titleCaseFirst(raw) });
+}
+
 export class LocalDeterministicTriageAdapter implements AIAdapter {
   readonly id = 'local-deterministic';
   readonly label = 'Local Smart Triage';
@@ -485,6 +519,19 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
     input: string,
     sheet: SheetV2,
   ): Promise<AIProposal> {
+    return this.propose(input, sheet, false);
+  }
+
+  /**
+   * CS-169: Inbox triage the player confirms with Apply. Adds roster lines ("New enemy: x") to the
+   * sheet commands. Auto-triage and chat stay on proposeSheetOperations, so no row is ever created
+   * without that click.
+   */
+  async proposeInboxOperations(input: string, sheet: SheetV2): Promise<AIProposal> {
+    return this.propose(input, sheet, true);
+  }
+
+  private propose(input: string, sheet: SheetV2, withRoster: boolean): AIProposal {
     const todayIso = this.getTodayIso();
     const clauses = input
       .split(/\n+|;\s*/)
@@ -495,7 +542,7 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
     const summaries: string[] = [];
 
     for (const clause of clauses) {
-      const op = this.parseClause(clause, sheet, todayIso);
+      const op = (withRoster ? parseNewEnemyLine(clause) : null) ?? this.parseClause(clause, sheet, todayIso);
       if (op) {
         operations.push(op);
         summaries.push(describeSheetOperation(op, sheet));
@@ -834,60 +881,32 @@ function parseProposalJson(rawText: string): AIProposal {
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
-  const parsed = JSON.parse(cleaned || '{}') as Partial<AIProposal>;
+  return toProposal(JSON.parse(cleaned || '{}'));
+}
+
+function toProposal(raw: unknown): AIProposal {
+  const parsed = (raw ?? {}) as Partial<AIProposal>;
   return {
     summary: parsed.summary ?? 'Proposed updates',
-    operations: Array.isArray(parsed.operations) ? parsed.operations : [],
+    operations: modelOperations(parsed.operations),
     reply: parsed.reply ?? 'Prepared sheet updates.',
   };
 }
 
 export interface GeminiAdapterOptions {
   apiKey: string;
-  model?: string;
 }
 
 export class ByoGeminiAdapter implements AIAdapter {
   readonly id = 'byo-gemini';
   readonly label = 'Gemini (BYO Key)';
-  private readonly model: string;
 
-  constructor(private readonly options: GeminiAdapterOptions) {
-    this.model = options.model ?? 'gemini-2.5-flash';
-  }
+  constructor(private readonly options: GeminiAdapterOptions) {}
 
-  async proposeSheetOperations(
-    input: string,
-    sheet: SheetV2,
-    signal?: AbortSignal,
-  ): Promise<AIProposal> {
-    if (!this.options.apiKey.trim()) {
-      throw new Error('Gemini API key is required');
-    }
-
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
-    const prompt = buildCompactSheetPrompt(input, sheet);
-
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      // Header, not `?key=`: a key in the URL lands in proxy logs, history and error reports.
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.options.apiKey },
-      signal,
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json' },
-      }),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Gemini request failed (${res.status})`);
-    }
-
-    const payload = (await res.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    const text = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
-    return parseProposalJson(text);
+  async proposeSheetOperations(input: string, sheet: SheetV2): Promise<AIProposal> {
+    const key = this.options.apiKey.trim();
+    if (!key) throw new Error('Add your Gemini key first.');
+    return toProposal(await askGemini(key, 'You update a Character Sheet. Answer only in JSON.', [{ from: 'me', text: buildCompactSheetPrompt(input, sheet) }]));
   }
 }
 
@@ -966,7 +985,7 @@ export class LocalAgentBridgeAdapter implements AIAdapter {
     const parsed = (await res.json()) as Partial<AIProposal>;
     return {
       summary: parsed.summary ?? 'Local agent proposal',
-      operations: Array.isArray(parsed.operations) ? parsed.operations : [],
+      operations: modelOperations(parsed.operations),
       reply: parsed.reply ?? 'Done.',
     };
   }
@@ -1113,7 +1132,7 @@ export class LocalLlmAdapter implements AIAdapter {
   }
 
   async chatTurn(
-    history: { role: 'sam' | 'ai'; text: string }[],
+    history: { role: 'user' | 'ai'; text: string }[],
     sheet: SheetV2,
     opts?: { signal?: AbortSignal },
   ): Promise<{ reply: string; operations: SheetOperation[] }> {
@@ -1133,7 +1152,7 @@ export class LocalLlmAdapter implements AIAdapter {
     const chatMessages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
       { role: 'system', content: system },
       ...history.map((m) => ({
-        role: (m.role === 'sam' ? 'user' : 'assistant') as 'user' | 'assistant',
+        role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
         content: m.text,
       })),
     ];

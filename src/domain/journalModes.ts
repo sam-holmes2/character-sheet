@@ -60,7 +60,7 @@ export const SUBMODE_INFO: Record<AlignSubmode, { label: string; blurb: string }
 };
 
 export interface JournalMessage {
-  role: 'sam' | 'ai';
+  role: 'user' | 'ai';
   text: string;
   /** The elemental lens the AI used for this reply (Auto shows the shift). */
   mode?: ElementMode;

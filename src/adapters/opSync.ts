@@ -6,10 +6,47 @@ import {
   toCheckpoint,
   type Checkpoint,
   type OpRecord,
+  type OpType,
 } from '../domain/opLog';
 import { applySheetOperations, type ActionResult } from '../domain/actions';
-import { toSyncPayload } from '../domain/egress';
-import type { SheetOperation, SheetV2 } from '../domain/types';
+import { SYNC_KEYS, toSyncPayload } from '../domain/egress';
+import {
+  BAD,
+  SHAPES,
+  bool,
+  day,
+  dict,
+  id,
+  instant,
+  list,
+  missingSheetPart,
+  need,
+  num,
+  obj,
+  oneOf,
+  opt,
+  parseSheetField,
+  partial,
+  restKind,
+  str,
+  whole,
+  type Parse,
+  type Shape,
+} from '../domain/importV1';
+import {
+  sanitizeQuestLinks,
+  type EnemyInfoPatch,
+  type EnemyScore,
+  type NewEnemyInput,
+  type NewQuestInput,
+  type NewSkillInput,
+  type OutlineNode,
+  type Quest,
+  type SheetOperation,
+  type SheetV2,
+  type SkillInfoPatch,
+  type SkillScore,
+} from '../domain/types';
 
 /**
  * CS-12 op-log sync, I/O half. Drive layout (drive.file scope, app folder "Character Sheet"):
@@ -41,24 +78,245 @@ export function unwrap(text: string): unknown {
   return parsed.payload;
 }
 
-function parseRecord(raw: unknown): OpRecord | null {
-  const r = raw as Partial<OpRecord> | null;
-  if (
-    !r ||
-    typeof r.id !== 'string' ||
-    typeof r.deviceId !== 'string' ||
-    typeof r.seq !== 'number' ||
-    !Number.isInteger(r.seq) ||
-    r.seq < 1 ||
-    typeof r.at !== 'string' ||
-    typeof r.day !== 'string' ||
-    !r.op ||
-    typeof (r.op as { type?: unknown }).type !== 'string' ||
-    OP_EGRESS[(r.op as SheetOperation).type] !== 'sync'
-  ) {
-    return null;
+// ---------------------------------------------------------------- op schema (CS-134)
+
+type Op<K extends OpType> = Extract<SheetOperation, { type: K }>;
+type SyncOpType = Exclude<OpType, 'logMode' | 'setModeSpan'>;
+
+const orNull = (p: Parse): Parse => (v, strict) => (v === null ? null : p(v, strict));
+const { id: _questId, ...questFields } = SHAPES.quest;
+const questPatch = obj(partial<Omit<Quest, 'id'>>(questFields));
+const newQuest = obj<NewQuestInput>({
+  ...partial<Omit<Quest, 'id'>>(questFields),
+  id: opt(str),
+  kind: need(SHAPES.quest.kind.parse),
+  title: need(str),
+});
+const { description, motto, benefits, dangers } = SHAPES.skill;
+const { desc, counter } = SHAPES.enemy;
+const { featured: _featured, ...achievementFields } = SHAPES.achievement;
+const rosterKind = oneOf(['skill', 'enemy']);
+const pinKind = oneOf(['quest', 'skill', 'enemy']);
+
+type RowsWithId = { [K in keyof SheetV2]-?: NonNullable<SheetV2[K]> extends { id: string }[] ? K : never }[keyof SheetV2];
+/** Sheet lists a revert may patch row by row. */
+const ID_LISTS: Readonly<Record<RowsWithId, true>> = {
+  earnedTitles: true,
+  skills: true,
+  enemies: true,
+  quests: true,
+  calendarEvents: true,
+  inbox: true,
+  rawLog: true,
+  xpLog: true,
+  achievements: true,
+  allies: true,
+  inventory: true,
+  activityMenus: true,
+  workoutLog: true,
+};
+
+/**
+ * A revert writes straight into the sheet, so its values must fit the field they restore. Rows are
+ * repaired like an import: an undo of an old, slightly odd row must not hold up its device.
+ */
+const revertPatch: Parse = (v, strict) => {
+  const patch = obj<{ key: string }>({ key: need(id) })(v, strict);
+  if (patch === BAD) return BAD;
+  const p = patch as { key: string; set?: unknown; upsert?: unknown; remove?: unknown };
+  if (!(SYNC_KEYS as string[]).includes(p.key)) return p; // applyRevert ignores it
+  if ('set' in p) {
+    const set = parseSheetField(p.key, p.set);
+    return set === BAD ? BAD : { ...p, set };
   }
-  return r as OpRecord;
+  if (!Object.hasOwn(ID_LISTS, p.key)) return BAD;
+  const row: Parse = (value) => {
+    if (obj<{ id: string }>({ id: need(id) })(value, true) === BAD) return BAD;
+    const cleaned = parseSheetField(p.key, [value]);
+    return Array.isArray(cleaned) && cleaned.length === 1 ? cleaned[0] : BAD;
+  };
+  return obj<{ upsert: unknown[]; remove: string[] }>({
+    upsert: need(list(obj<{ index: number; value: object }>({ index: need(whole(0, Number.MAX_SAFE_INTEGER)), value: need(row) }))),
+    remove: need(list(str)),
+  })(p, strict);
+};
+
+/** What each synced op must carry. A new op, or a new field on one, fails typecheck until it is listed. */
+const OP_SHAPES: { readonly [K in SyncOpType]: Shape<Omit<Op<K>, 'type'>> } = {
+  checkIn: { patch: need(obj(SHAPES.measures)), note: opt(str), dateIso: opt(day) },
+  toggleQuestDone: { questId: need(id), dateIso: opt(day) },
+  setQuestDone: { questId: need(id), dateIso: opt(day), done: need(bool) },
+  appendInboxEntry: { text: need(str), parentId: opt(str) },
+  revert: { patches: need(list(revertPatch)) },
+  submitInboxOutline: {
+    nodes: need(list(obj<OutlineNode>({ id: need(id), text: need(str), depth: need(num) }))),
+    atIso: opt(instant),
+  },
+  setQuestOutcome: {
+    questId: need(id),
+    dateIso: opt(day),
+    outcome: need((v, strict) => (v === 'clear' ? v : SHAPES.outcome(v, strict))),
+  },
+  backfillQuestHistory: { questId: need(id), dates: need(list(day)), outcome: opt(SHAPES.outcome) },
+  addQuest: { quest: need(newQuest) },
+  importQuests: { batch: need(str), quests: need(list(newQuest)) },
+  removeImportBatch: { batch: need(str) },
+  mergeQuests: { targetId: need(id), sourceIds: need(list(id)) },
+  removeQuest: { questId: need(id) },
+  updateQuest: { questId: need(id), patch: need(questPatch) },
+  shiftQuestOccurrence: {
+    questId: need(id),
+    fromDateIso: need(day),
+    toDateIso: need((v, strict) => (v === 'skip' ? v : day(v, strict))),
+  },
+  toggleQuestReminder: { questId: need(id), enabled: need(bool) },
+  adjustSkillMastery: { skillId: need(id), mastery: need(num) },
+  updateSkillInfo: { skillId: need(id), patch: need(obj<SkillInfoPatch>(partial({ description, motto, benefits, dangers }))) },
+  updateEnemyInfo: { enemyId: need(id), patch: need(obj<EnemyInfoPatch>(partial({ desc, counter }))) },
+  addSkill: {
+    skill: need(obj<NewSkillInput & { unplaced?: true }>({ id: opt(str), classArtKey: opt(str), name: need(str), description: opt(str), unplaced: opt(oneOf([true])) })),
+  },
+  addEnemy: {
+    enemy: need(obj<NewEnemyInput & { unplaced?: true }>({ id: opt(str), creatureKey: opt(str), name: need(str), description: opt(str), unplaced: opt(oneOf([true])) })),
+  },
+  editRosterText: { targetKind: need(rosterKind), id: need(id), text: need(obj(SHAPES.playerText)) },
+  setScores: {
+    skills: need(list(obj<SkillScore>({ skillId: need(id), mastery: opt(num), importance: opt(num) }))),
+    enemies: need(list(obj<EnemyScore>({ enemyId: need(id), rank: need(whole(1, 5)) }))),
+  },
+  hitEnemy: { enemyId: need(id), deltaHp: need(num) },
+  updateMainQuest: { patch: need(obj(partial(SHAPES.mainQuest))) },
+  updateHeaderConfig: { patch: need(obj(partial(SHAPES.headerConfig))) },
+  resetLevel: { date: need(day) },
+  setTitle: { title: need(str) },
+  upsertTitle: { title: need(obj(SHAPES.earnedTitle)) },
+  wearTitle: { titleId: need(orNull(str)) },
+  togglePin: { targetKind: need(pinKind), id: need(id) },
+  toggleSensitive: { targetKind: need(pinKind), id: need(id) },
+  markInboxStatus: { entryId: need(id), status: need(oneOf(['pending', 'triaged', 'chatted'])), resolutionNote: opt(str) },
+  removeInboxEntry: { entryId: need(id) },
+  setFeaturedAchievement: { achievementId: need(id) },
+  upsertAchievement: { achievement: need(obj<Op<'upsertAchievement'>['achievement']>(achievementFields)) },
+  upsertAlly: { ally: need(obj<Op<'upsertAlly'>['ally']>({ ...SHAPES.ally, id: opt(str) })) },
+  removeAlly: { allyId: need(id) },
+  togglePinAlly: { allyId: need(id) },
+  pinHeaderAlly: {
+    name: need(str),
+    fallback: opt(
+      obj<NonNullable<Op<'pinHeaderAlly'>['fallback']>>({
+        id: need(id),
+        kind: need(oneOf(['familiar', 'ally'])),
+        artKey: need(str),
+        description: need(str),
+      }),
+    ),
+  },
+  equipHeaderScene: { allyId: need(orNull(id)) },
+  upsertInventoryItem: { item: need(obj<Op<'upsertInventoryItem'>['item']>({ ...SHAPES.inventoryItem, id: opt(str) })) },
+  removeInventoryItem: { itemId: need(id) },
+  reorderInventoryItem: { itemId: need(id), direction: need(oneOf(['up', 'down'])) },
+  addJournalEntry: { entry: need(obj<Op<'addJournalEntry'>['entry']>({ ...SHAPES.journalEntry, id: opt(str) })) },
+  upsertJournalEntry: { entry: need(obj(SHAPES.journalEntry)) },
+  removeJournalEntry: { entryId: need(id) },
+  addTimelineEvent: { event: need(obj<Op<'addTimelineEvent'>['event']>({ ...SHAPES.timelineEvent, id: opt(str) })) },
+  upsertActivityMenu: { menu: need(obj(SHAPES.activityMenu)) },
+  removeActivityMenu: { menuId: need(id) },
+  logActivityChoice: { windowId: need(id), activityTitle: need(str), dateIso: opt(day) },
+  setModeXp: { dateIso: need(day), total: need(num) },
+  grantXp: { awardId: need(id), date: need(day), amount: need(num), reason: need(str) },
+  rollForwardQuests: { todayIso: need(day) },
+  saveWorkout: { session: need(obj(SHAPES.workoutSession)) },
+  discardWorkout: { sessionId: need(id) },
+  setWorkoutPlan: { patch: need(obj(SHAPES.workoutPlan)) },
+  startRest: { kind: need(restKind), at: need(instant) },
+  stopRest: { at: need(instant) },
+  logRest: { kind: need(restKind), date: need(day), minutes: need(num) },
+  logActivity: { title: need(str), date: need(day), minutes: opt(num) },
+  upsertTimelineEvent: { event: need(obj(SHAPES.timelineEvent)) },
+  removeTimelineEvent: { eventId: need(id) },
+  upsertLifePeriod: { period: need(obj(SHAPES.lifePeriod)) },
+  removeLifePeriod: { periodId: need(id) },
+};
+
+const parseOp: Parse = (raw) => {
+  const type = (raw as { type?: unknown } | null)?.type;
+  if (typeof type !== 'string' || !Object.hasOwn(OP_SHAPES, type)) return BAD;
+  const op = obj(OP_SHAPES[type as SyncOpType] as Shape<object>)(raw, true);
+  if (op !== BAD && type === 'updateQuest') delete (op as { patch: { id?: unknown } }).patch.id; // a patch never renames
+  return op;
+};
+
+/** It keys the per-device cursor and names a Drive folder, so it is never `__proto__` or a path. */
+const deviceKey: Parse = (v) => (typeof v === 'string' && /^[\w-]{1,80}$/.test(v) && !(v in {}) ? v : BAD);
+
+const parseOpRecord = obj<OpRecord>({
+  id: need(id),
+  deviceId: need(deviceKey),
+  seq: need(whole(1, Number.MAX_SAFE_INTEGER)),
+  at: need((v, strict) => (/^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? instant(v, strict) : BAD)),
+  day: need(day),
+  op: need(parseOp),
+});
+
+/** A record another device wrote, or null. Nothing half-valid reaches replay, where it could throw or corrupt the sheet. */
+function parseRecord(raw: unknown): OpRecord | null {
+  const parsed = parseOpRecord(raw, true);
+  if (parsed === BAD) return null;
+  const rec = parsed as OpRecord;
+  return rec.id === `${rec.deviceId}:${rec.seq}` ? rec : null;
+}
+
+/** Drive's shared checkpoint. A bad one throws, so sync reports it and this device keeps its sheet. */
+function parseCheckpoint(raw: unknown): Checkpoint {
+  const cp = raw as Partial<Checkpoint> | null;
+  const sheet = cp?.sheet;
+  if (!sheet || typeof sheet !== 'object') throw new Error('Drive checkpoint refused: it has no sheet');
+  const missing = missingSheetPart(sheet as Record<string, unknown>);
+  if (missing) throw new Error(`Drive checkpoint refused: ${missing}`);
+  const cursor = dict(whole(0, Number.MAX_SAFE_INTEGER))(cp.opsCursor ?? {}, true);
+  if (cursor === BAD) throw new Error('Drive checkpoint refused: its ops cursor is malformed');
+  return { sheet, opsCursor: cursor as Checkpoint['opsCursor'] };
+}
+
+function withSafeLinks<T>(quest: T): T {
+  const raw = (quest as { links?: unknown } | null)?.links;
+  if (raw === undefined || (Array.isArray(raw) && raw.length === 0)) return quest;
+  const { links: _links, ...rest } = quest as T & { links?: unknown };
+  const safe = sanitizeQuestLinks(raw);
+  return (safe ? { ...rest, links: safe } : rest) as T;
+}
+
+/** This device's own ops are never refused, but unsafe links go before one is applied or logged. */
+function withSafeOpLinks(op: SheetOperation): SheetOperation {
+  switch (op.type) {
+    case 'addQuest':
+      return { ...op, quest: withSafeLinks(op.quest) };
+    case 'importQuests':
+      return { ...op, quests: op.quests.map(withSafeLinks) };
+    case 'updateQuest':
+      return { ...op, patch: withSafeLinks(op.patch) };
+    case 'revert':
+      return {
+        ...op,
+        patches: op.patches.map((p) => {
+          if (p.key !== 'quests') return p;
+          if ('set' in p) return Array.isArray(p.set) ? { ...p, set: p.set.map(withSafeLinks) } : p;
+          return { ...p, upsert: p.upsert.map((u) => ({ ...u, value: withSafeLinks(u.value) })) };
+        }),
+      };
+    default:
+      return op;
+  }
+}
+
+/** State saved by an older build may hold records pulled before they were checked. */
+function cleanStored(state: OpSyncState): OpSyncState {
+  const own = (rec: OpRecord): OpRecord => ({ ...rec, op: withSafeOpLinks(rec.op) });
+  return {
+    ...state,
+    outbox: state.outbox.map(own),
+    known: state.known.flatMap((rec) => (rec.deviceId === state.deviceId ? own(rec) : (parseRecord(rec) ?? []))),
+  };
 }
 
 /** Shard text -> records; bad or local-only lines are dropped, never applied. */
@@ -265,7 +523,7 @@ export class OpSyncEngine {
    */
   static async open(store: OpSyncStore, drive: DriveOpTransport, baseline: SheetV2): Promise<OpSyncEngine> {
     const existing = await store.load();
-    const state = existing ?? freshState(baseline);
+    const state = existing ? cleanStored(existing) : freshState(baseline);
     if (!existing) await store.save(state);
     return new OpSyncEngine(state, store, drive);
   }
@@ -285,11 +543,12 @@ export class OpSyncEngine {
    */
   private applyOne(
     sheet: SheetV2,
-    op: SheetOperation,
+    rawOp: SheetOperation,
     seq: number,
     at: string,
     day: string,
   ): { result: ActionResult; rec: OpRecord | null } {
+    const op = withSafeOpLinks(rawOp);
     if (OP_EGRESS[op.type] !== 'sync') {
       return { result: applySheetOperations(sheet, [op], day), rec: null };
     }
@@ -437,7 +696,7 @@ export class OpSyncEngine {
             this.state = { ...this.state, checkpointEtag: (await this.drive.readCheckpoint())?.etag ?? null };
           }
         } else if (remote.etag !== this.state.checkpointEtag) {
-          this.adoptCheckpoint(unwrap(remote.text) as Checkpoint, remote.etag);
+          this.adoptCheckpoint(parseCheckpoint(unwrap(remote.text)), remote.etag);
         }
         const shards = await this.drive.listShards(this.state.pulledAfter);
         const seen = new Set(this.state.known.map((r) => r.id));

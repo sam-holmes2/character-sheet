@@ -1,0 +1,9 @@
+/* CS-433: Story timeline labels read at 16px. LifeTimeline.tsx sizes the gutter, tracks, tick row
+   and Felt rows for this size, so change both together. Scoped under .cs-life-svg to win over theme.css. */
+.cs-life-svg .cs-life-tick,
+.cs-life-svg .cs-life-lane-label,
+.cs-life-svg .cs-life-bar-label,
+.cs-life-svg .cs-life-ev-label { font-size: 16px; }
+.cs-life-svg .cs-life-section { font-size: 16px; letter-spacing: 0.16em; }
+.cs-life-svg .cs-life-now { fill: var(--cs-quest-gold); font-weight: 700; cursor: default; }
+.cs-life-svg .cs-life-now:hover { fill: var(--cs-quest-gold); }

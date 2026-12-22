@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   cancelQuestReminder,
   requestNotificationPermission,
@@ -14,18 +14,22 @@ import { habitCellStyle } from '../../domain/habitHeatmap';
 import { ACTIVITY_END_HOLD_MINS, MOVE_PATTERN } from '../../domain/modeInference';
 import { buildQuestInsights } from '../../domain/questInsights';
 import { completionDate, dueTimeForDate, laterItems, remindsFor, splitDoNowUpcoming } from '../../domain/questSchedule';
-import { OPEN_WORKOUT_EVENT, isStrengthQuest, isWorkoutQuest, workoutQuestDisplay } from '../../domain/workout';
+import { OPEN_WORKOUT_EVENT, isStrengthQuest } from '../../domain/workout';
+import { workoutGuidance } from '../workoutGuidance';
 import type { Quest, QuestKind, QuestOutcome } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
 import { Tooltip } from '../components/Tooltip';
 import { QuestLinks } from '../components/QuestLinks';
 import { QuestDueInput } from '../components/QuestDueInput';
 import { sortBoardItems } from '../../domain/questDue';
+import { questArtwork } from '../questArtwork';
 import { QUEST_KIND_META } from '../format';
+import { MainQuestBar } from './MainQuestBar';
 import './questMiniStrip.css';
 import './questRowLayout.css';
 
 interface QuestBoardProps {
+  onOpenMainQuest: () => void;
   onSelectQuest: (questId: string) => void;
   onOpenDomain: () => void;
 }
@@ -93,7 +97,7 @@ export function getDueCountdown(
   dueTime: string | undefined,
   now: Date,
   isToday: boolean,
-): { label: string; urgent: boolean } | null {
+): { label: string; urgent: boolean; overdue?: boolean } | null {
   if (!dueTime || !isToday) return null;
   const m = /^(\d{2}):(\d{2})$/.exec(dueTime);
   if (!m) return null;
@@ -107,7 +111,7 @@ export function getDueCountdown(
     const mins = over % 60;
     return {
       label: hrs > 0 ? `Overdue ${hrs}h ${mins}m` : `Overdue ${mins}m`,
-      urgent: true,
+      urgent: true, overdue: true,
     };
   }
   const hrs = Math.floor(diffMins / 60);
@@ -118,7 +122,7 @@ export function getDueCountdown(
   };
 }
 
-export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
+export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: QuestBoardProps) {
   const {
     sheet,
     todayIso,
@@ -137,6 +141,11 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
   const [newTitle, setNewTitle] = useState('');
   const [newKind, setNewKind] = useState<QuestKind>('side');
   const [newDueTime, setNewDueTime] = useState('');
+  const addFormRef = useRef<HTMLFormElement>(null);
+  // CS-172: bring the add box clear of the notice rail (its scroll-margin) so a fresh toast never covers it.
+  useEffect(() => {
+    if (addingOpen) addFormRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [addingOpen]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 30_000);
@@ -194,7 +203,7 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
     setQuestOutcome(quest.id, next, viewDateIso);
     if (next === 'on_time' || next === 'late') {
       triggerSpark(quest.id);
-      // CS-33: ticking off a BJJ session or workout switches the header mode to Move.
+      // CS-33: ticking off a Sport session or workout switches the header mode to Move.
       if (dayView === 'today' && MOVE_PATTERN.test(quest.title)) {
         applyOperations([
           { type: 'logMode', entry: { mode: 'Move', startedAt: new Date().toISOString(), source: 'manual', holdMins: ACTIVITY_END_HOLD_MINS } },
@@ -221,7 +230,8 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
     addQuest({
       kind: newKind,
       title,
-      priority: 2,
+      // CS-172: an undated addition starts at P1 so it lists under Now; a timed one keeps the old P2 default.
+      priority: newDueTime ? 2 : 1,
       xpReward: newKind === 'regular' ? 20 : 40,
       dueTime: newDueTime || undefined,
     });
@@ -231,7 +241,7 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
   };
 
   // CS-51: the strength quest names the day's lift and carries the weekly training nudge.
-  const workoutDisplay = workoutQuestDisplay(sheet.quests, sheet.workoutLog, sheet.workoutPlan, todayIso);
+  const workoutDisplay = workoutGuidance(sheet.quests, sheet.workoutLog, sheet.workoutPlan, todayIso);
   const questTitle = (q: { title: string } & Parameters<typeof isStrengthQuest>[0]) =>
     isStrengthQuest(q) ? workoutDisplay.title : q.title;
 
@@ -248,6 +258,7 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
         return (
           <div
             key={quest.id}
+            data-sensitive={quest.sensitive ? '' : undefined}
             className={`cs-quest-row cs-quest-prio-${quest.priority} ${quest.doneToday ? 'is-done' : ''} ${isMissed ? 'is-missed' : ''} ${countdown?.urgent ? 'is-urgent' : ''}`}
           >
             <Tooltip
@@ -263,7 +274,7 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
                 onClick={() => handleToggleDone(quest)}
                 aria-label={quest.doneToday ? `Unmark ${quest.title}` : `Complete ${quest.title}`}
               >
-                <img src={kindMeta.icon} alt="" />
+                <img src={questArtwork(quest.title, kindMeta.icon)} alt="" />
                 {quest.doneToday && (
                   <span className="cs-quest-status-badge is-done" aria-hidden="true">✓</span>
                 )}
@@ -286,7 +297,7 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
                 </button>
                 <QuestLinks links={quest.links} compact />
                 {countdown && (
-                  <span className={`cs-quest-countdown ${countdown.urgent ? 'is-urgent' : ''}`}>
+                  <span className={`cs-quest-countdown ${countdown.overdue ? 'is-overdue' : countdown.urgent ? 'is-urgent' : ''}`}>
                     {countdown.label}
                   </span>
                 )}
@@ -296,7 +307,7 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
             </div>
 
             <div className="cs-quest-side">
-              {isWorkoutQuest(quest) && !quest.doneToday && (
+              {workoutDisplay.canStart(quest) && !quest.doneToday && (
               <button
                 type="button"
                 className="cs-quest-start"
@@ -417,6 +428,8 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
         </div>
       </div>
 
+      <MainQuestBar onOpen={onOpenMainQuest} />
+
       {dayView === 'today' ? (
         <div className="cs-quest-split">
           <div className="cs-quest-col">
@@ -443,7 +456,7 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
                   <button type="button" className="cs-later-row" onClick={() => onSelectQuest(item.quest.id)}>
                     <span className="cs-later-when">
                       {laterCountdown ? (
-                        <span className={`cs-quest-countdown ${laterCountdown.urgent ? 'is-urgent' : ''}`}>
+                        <span className={`cs-quest-countdown ${laterCountdown.overdue ? 'is-overdue' : laterCountdown.urgent ? 'is-urgent' : ''}`}>
                           {laterCountdown.label}
                         </span>
                       ) : (
@@ -503,6 +516,9 @@ export function QuestBoard({ onSelectQuest, onOpenDomain }: QuestBoardProps) {
 
       {addingOpen && (
         <form
+          ref={addFormRef}
+          className="cs-quest-add-form"
+          aria-label="Add quest"
           onSubmit={handleQuickAdd}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {

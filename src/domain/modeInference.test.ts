@@ -7,7 +7,7 @@ import {
   latestManualEntry,
   latestModeEntry,
   outOfHoursMinutes,
-  pickSessionMode,
+  pickSessionMode, shownModes, shownMoveSubs,
   MODE_ENTRY_KEYS,
   appendModeEntry,
   inferMode,
@@ -17,13 +17,13 @@ import {
 describe('CS-33 mode inference', () => {
   it('prefers manual correction, then body events, then live session, then night rest', () => {
     const noon = new Date(2026, 11, 13, 12, 0);
-    const base = { now: noon, recentSessionMode: 'Tinkering' as const, calendarNowTitles: [] };
-    expect(inferMode(base)).toEqual({ mode: 'Tinkering', source: 'auto' });
-    expect(inferMode({ ...base, calendarNowTitles: ['BJJ fundamentals'] })?.mode).toBe('Move');
+    const base = { now: noon, recentSessionMode: 'Studio' as const, calendarNowTitles: [] };
+    expect(inferMode(base)).toEqual({ mode: 'Studio', source: 'auto' });
+    expect(inferMode({ ...base, calendarNowTitles: ['Sport fundamentals'] })?.mode).toBe('Move');
     const manual = { mode: 'Admin' as const, startedAt: new Date(2026, 11, 13, 11, 0).toISOString(), source: 'manual' as const };
     expect(inferMode({ ...base, lastManual: manual })).toEqual({ mode: 'Admin', source: 'manual' });
     const stale = { ...manual, startedAt: new Date(2026, 11, 13, 9, 0).toISOString() };
-    expect(inferMode({ ...base, lastManual: stale })?.mode).toBe('Tinkering');
+    expect(inferMode({ ...base, lastManual: stale })?.mode).toBe('Studio');
     expect(inferMode({ now: new Date(2026, 11, 13, 23, 0), recentSessionMode: null, calendarNowTitles: [] })?.mode).toBe('Rest');
     expect(inferMode({ now: new Date(2026, 11, 14, 2, 0), recentSessionMode: null, calendarNowTitles: [] })?.mode).toBe('Sleep');
     expect(inferMode({ ...base, recentSessionMode: null })).toBeNull();
@@ -45,24 +45,24 @@ describe('CS-33 mode inference', () => {
   });
 
   it('logs transitions only when the mode changes', () => {
-    const a = { mode: 'Tinkering' as const, startedAt: '2026-12-13T10:00:00.000Z', source: 'auto' as const };
+    const a = { mode: 'Studio' as const, startedAt: '2026-12-13T10:00:00.000Z', source: 'auto' as const };
     const log1 = appendModeEntry([], a);
     expect(appendModeEntry(log1, { ...a, startedAt: '2026-12-13T10:05:00.000Z' })).toHaveLength(1);
     expect(appendModeEntry(log1, { ...a, mode: 'Write' as const })).toHaveLength(2);
   });
 
   it('counts Work only while active at the Mac, most recent lane first', () => {
-    expect(pickSessionMode(['Work', 'Tinkering'], 600)).toBe('Tinkering');
+    expect(pickSessionMode(['Work', 'Studio'], 600)).toBe('Studio');
     expect(pickSessionMode(['Work'], null)).toBeNull();
-    expect(pickSessionMode(['Work', 'Tinkering'], 20)).toBe('Work');
-    expect(pickSessionMode(['Tinkering', 'Work'], 20)).toBe('Tinkering');
+    expect(pickSessionMode(['Work', 'Studio'], 20)).toBe('Work');
+    expect(pickSessionMode(['Studio', 'Work'], 20)).toBe('Studio');
   });
 
-  it('pauses Tinkering and Write after 10 minutes without Mac input', () => {
-    expect(pickSessionMode(['Tinkering'], 601)).toBeNull();
+  it('pauses Studio and Write after 10 minutes without Mac input', () => {
+    expect(pickSessionMode(['Studio'], 601)).toBeNull();
     expect(pickSessionMode(['Write'], null)).toBeNull();
-    expect(pickSessionMode(['Write', 'Tinkering'], 300)).toBe('Write');
-    expect(pickSessionMode(['Tinkering', 'Gaming'], 3600)).toBe('Gaming');
+    expect(pickSessionMode(['Write', 'Studio'], 300)).toBe('Write');
+    expect(pickSessionMode(['Studio', 'Gaming'], 3600)).toBe('Gaming');
   });
 
   it('measures out-of-hours Work time from the mode log', () => {
@@ -84,10 +84,10 @@ describe('manual hold per entry', () => {
   it('a finished activity hands back to auto-detection after its short hold', () => {
     const at = new Date('2026-12-13T16:00:00Z');
     const entry = { mode: 'Move' as const, startedAt: at.toISOString(), source: 'manual' as const, holdMins: ACTIVITY_END_HOLD_MINS };
-    const soon = inferMode({ now: new Date(at.getTime() + 5 * 60_000), recentSessionMode: 'Tinkering', calendarNowTitles: [], lastManual: entry });
-    const later = inferMode({ now: new Date(at.getTime() + 15 * 60_000), recentSessionMode: 'Tinkering', calendarNowTitles: [], lastManual: entry });
+    const soon = inferMode({ now: new Date(at.getTime() + 5 * 60_000), recentSessionMode: 'Studio', calendarNowTitles: [], lastManual: entry });
+    const later = inferMode({ now: new Date(at.getTime() + 15 * 60_000), recentSessionMode: 'Studio', calendarNowTitles: [], lastManual: entry });
     expect(soon?.mode).toBe('Move');
-    expect(later).toEqual({ mode: 'Tinkering', source: 'auto' });
+    expect(later).toEqual({ mode: 'Studio', source: 'auto' });
   });
   it('keeps holdMins through sanitizing and drops junk', () => {
     expect(sanitizeModeEntry({ mode: 'Move', startedAt: '2026-12-13T16:00:00Z', source: 'manual', holdMins: 10 })?.holdMins).toBe(10);
@@ -100,18 +100,18 @@ import { minutesByMode, modeSegments, setModeSpan } from './modeInference';
 describe('time split and corrections', () => {
   const t = (hm: string) => Date.parse(`2026-12-13T${hm}:00Z`);
   const log: ModeEntry[] = [
-    { mode: 'Tinkering' as const, startedAt: new Date(t('14:00')).toISOString(), source: 'auto' as const },
+    { mode: 'Studio' as const, startedAt: new Date(t('14:00')).toISOString(), source: 'auto' as const },
     { mode: 'Move' as const, startedAt: new Date(t('16:00')).toISOString(), source: 'manual' as const },
   ];
   it('splits the day and caps a forgotten mode at 3h', () => {
     const segs = modeSegments(log, t('00:00'), t('23:00'));
-    expect(minutesByMode(segs)).toEqual({ Tinkering: 120, Move: 180 });
+    expect(minutesByMode(segs)).toEqual({ Studio: 120, Move: 180 });
   });
   it('a correction replaces the span and resumes the earlier mode after it', () => {
     const fixed = setModeSpan(log, t('15:00'), t('16:00'), 'Gaming');
-    expect(minutesByMode(modeSegments(fixed, t('00:00'), t('17:00')))).toEqual({ Tinkering: 60, Gaming: 60, Move: 60 });
+    expect(minutesByMode(modeSegments(fixed, t('00:00'), t('17:00')))).toEqual({ Studio: 60, Gaming: 60, Move: 60 });
     const inner = setModeSpan(log, t('14:30'), t('15:00'), 'Gaming');
-    expect(minutesByMode(modeSegments(inner, t('00:00'), t('16:00')))).toEqual({ Tinkering: 90, Gaming: 30 });
+    expect(minutesByMode(modeSegments(inner, t('00:00'), t('16:00')))).toEqual({ Studio: 90, Gaming: 30 });
     expect(inner.find((e) => e.mode === 'Gaming')?.holdMins).toBe(0);
   });
 });
@@ -127,7 +127,7 @@ describe('time-in-mode XP (Social, Rest, Move only)', () => {
     modeLog: [
       { mode: 'Work' as const, startedAt: new Date(t('09:00')).toISOString(), source: 'auto' as const },
       { mode: 'Move' as const, startedAt: new Date(t('12:00')).toISOString(), source: 'manual' as const },
-      { mode: 'Tinkering' as const, startedAt: new Date(t('13:00')).toISOString(), source: 'auto' as const },
+      { mode: 'Studio' as const, startedAt: new Date(t('13:00')).toISOString(), source: 'auto' as const },
       { mode: 'Friends' as const, startedAt: new Date(t('19:00')).toISOString(), source: 'manual' as const },
     ],
   });
@@ -161,16 +161,16 @@ describe('unlogged time stays unlogged', () => {
   const log: ModeEntry[] = [
     { mode: 'Work' as const, startedAt: new Date(t('09:00')).toISOString(), source: 'auto' as const },
     { mode: 'Work' as const, startedAt: new Date(t('10:00')).toISOString(), source: 'auto' as const, gap: true as const },
-    { mode: 'Tinkering' as const, startedAt: new Date(t('12:00')).toISOString(), source: 'auto' as const },
+    { mode: 'Studio' as const, startedAt: new Date(t('12:00')).toISOString(), source: 'auto' as const },
   ];
   it('a gap entry ends Work instead of letting it run on', () => {
     const segs = modeSegments(log, t('08:00'), t('13:00'));
-    expect(minutesByMode(segs)).toEqual({ Work: 60, Tinkering: 60 });
+    expect(minutesByMode(segs)).toEqual({ Work: 60, Studio: 60 });
     expect(modeGaps(segs, t('08:00'), t('13:00')).map((g) => (g.endMs - g.startMs) / 60_000)).toEqual([60, 120]);
   });
   it('filling a gap with Family keeps the following gap closed', () => {
     const fixed = setModeSpan(log, t('10:00'), t('11:00'), 'Family');
-    expect(minutesByMode(modeSegments(fixed, t('08:00'), t('13:00')))).toEqual({ Work: 60, Family: 60, Tinkering: 60 });
+    expect(minutesByMode(modeSegments(fixed, t('08:00'), t('13:00')))).toEqual({ Work: 60, Family: 60, Studio: 60 });
   });
   it('never logs two gaps in a row', () => {
     const again = appendModeEntry(log.slice(0, 2), { mode: 'Work', startedAt: new Date(t('10:30')).toISOString(), source: 'auto', gap: true });
@@ -206,21 +206,21 @@ describe('typical day (CS-31)', () => {
 
 describe('Move sub-modes and Sleep (16 Dec 2026)', () => {
   it('keeps a sub only on Move, and splits Move time by sub', () => {
-    expect(sanitizeModeEntry({ mode: 'Move', sub: 'BJJ', startedAt: '2026-12-15T18:00:00Z', source: 'manual' })?.sub).toBe('BJJ');
-    expect(sanitizeModeEntry({ mode: 'Work', sub: 'BJJ', startedAt: '2026-12-15T18:00:00Z', source: 'manual' })?.sub).toBeUndefined();
-    expect(sanitizeModeEntry({ mode: 'Move', sub: 'Juggling', startedAt: '2026-12-15T18:00:00Z', source: 'manual' })?.sub).toBeUndefined();
+    expect(sanitizeModeEntry({ mode: 'Move', sub: 'Sport', startedAt: '2026-12-15T18:00:00Z', source: 'manual' })?.sub).toBe('Sport');
+    expect(sanitizeModeEntry({ mode: 'Work', sub: 'Sport', startedAt: '2026-12-15T18:00:00Z', source: 'manual' })?.sub).toBeUndefined();
+    expect(sanitizeModeEntry({ mode: 'Move', sub: '../invalid', startedAt: '2026-12-15T18:00:00Z', source: 'manual' })?.sub).toBeUndefined();
     const t = (hm: string) => new Date(`2026-12-15T${hm}:00Z`).getTime();
     const segs = modeSegments(
       [
-        { mode: 'Move', sub: 'BJJ', startedAt: '2026-12-15T18:00:00Z', source: 'manual' },
-        { mode: 'Move', sub: 'Dog walk', startedAt: '2026-12-15T19:30:00Z', source: 'manual' },
+        { mode: 'Move', sub: 'Sport', startedAt: '2026-12-15T18:00:00Z', source: 'manual' },
+        { mode: 'Move', sub: 'Hiking', startedAt: '2026-12-15T19:30:00Z', source: 'manual' },
         { mode: 'Sleep', startedAt: '2026-12-15T20:00:00Z', source: 'auto' },
       ],
       t('00:00'),
       t('21:00'),
     );
     expect(minutesByMode(segs)).toEqual({ Move: 120, Sleep: 60 });
-    expect(minutesBySub(segs)).toEqual({ BJJ: 90, 'Dog walk': 30 });
+    expect(minutesBySub(segs)).toEqual({ Sport: 90, 'Hiking': 30 });
   });
 });
 
@@ -275,12 +275,12 @@ describe('CS-77 tracked-time accuracy regressions', () => {
 
     const s3 = appendModeEntry(s1, {
       mode: 'Move',
-      sub: 'Dog walk',
+      sub: 'Hiking',
       startedAt: new Date(t(18, '17:20')).toISOString(),
       source: 'manual',
     });
     expect(s3).toHaveLength(2);
-    expect(minutesBySub(modeSegments(s3, t(18, '00:00'), t(18, '18:00')))).toEqual({ Push: 20, 'Dog walk': 40 });
+    expect(minutesBySub(modeSegments(s3, t(18, '00:00'), t(18, '18:00')))).toEqual({ Push: 20, 'Hiking': 40 });
   });
 
   it('refreshes uninterrupted auto sessions after AUTO_REFRESH_MS so 4h+ work is not cut off at 3h', () => {
@@ -288,20 +288,20 @@ describe('CS-77 tracked-time accuracy regressions', () => {
     const within = start + 60 * 60_000;
     const refresh = start + AUTO_REFRESH_MS;
     const end = start + 4 * 3_600_000;
-    let log = appendModeEntry([], { mode: 'Tinkering', startedAt: new Date(start).toISOString(), source: 'auto' });
-    log = appendModeEntry(log, { mode: 'Tinkering', startedAt: new Date(within).toISOString(), source: 'auto' });
+    let log = appendModeEntry([], { mode: 'Studio', startedAt: new Date(start).toISOString(), source: 'auto' });
+    log = appendModeEntry(log, { mode: 'Studio', startedAt: new Date(within).toISOString(), source: 'auto' });
     expect(log).toHaveLength(1);
-    log = appendModeEntry(log, { mode: 'Tinkering', startedAt: new Date(refresh).toISOString(), source: 'auto' });
+    log = appendModeEntry(log, { mode: 'Studio', startedAt: new Date(refresh).toISOString(), source: 'auto' });
     expect(log).toHaveLength(2);
-    expect(minutesByMode(modeSegments(log, t(18, '00:00'), end))).toEqual({ Tinkering: 240 });
+    expect(minutesByMode(modeSegments(log, t(18, '00:00'), end))).toEqual({ Studio: 240 });
   });
 
   it('keeps modeLog sorted and finds chronologically latest entries', () => {
     const log = appendModeEntry(
-      [{ mode: 'Tinkering', startedAt: new Date(t(18, '14:00')).toISOString(), source: 'auto' }],
+      [{ mode: 'Studio', startedAt: new Date(t(18, '14:00')).toISOString(), source: 'auto' }],
       { mode: 'Admin', startedAt: new Date(t(18, '10:00')).toISOString(), source: 'manual' },
     );
-    expect(latestModeEntry(log)?.mode).toBe('Tinkering');
+    expect(latestModeEntry(log)?.mode).toBe('Studio');
     expect(latestManualEntry(log)?.mode).toBe('Admin');
   });
 
@@ -309,13 +309,13 @@ describe('CS-77 tracked-time accuracy regressions', () => {
     const longGapLog: ModeEntry[] = [
       { mode: 'Work', startedAt: new Date(t(18, '09:00')).toISOString(), source: 'auto' },
       { mode: 'Work', startedAt: new Date(t(18, '10:00')).toISOString(), source: 'auto', gap: true },
-      { mode: 'Tinkering', startedAt: new Date(t(18, '18:00')).toISOString(), source: 'auto' },
+      { mode: 'Studio', startedAt: new Date(t(18, '18:00')).toISOString(), source: 'auto' },
     ];
     const filled = setModeSpan(longGapLog, t(18, '14:00'), t(18, '15:00'), 'Family');
     expect(minutesByMode(modeSegments(filled, t(18, '00:00'), t(18, '19:00')))).toEqual({
       Work: 60,
       Family: 60,
-      Tinkering: 60,
+      Studio: 60,
     });
 
     const beforeFirst = setModeSpan(
@@ -347,4 +347,13 @@ describe('CS-77 tracked-time accuracy regressions', () => {
     ]);
     expect(modeGaps(segs, t(18, '23:00'), t(18, '07:00'))).toEqual([]);
   });
+});
+
+it('keeps custom labels only on the sheet that recorded them', () => {
+  expect(shownModes([{ mode: 'Ceramics' }])).toContain('Ceramics');
+  expect(shownModes([])).not.toContain('Ceramics');
+  expect(shownMoveSubs([{ sub: 'Hiking' }])).toContain('Hiking');
+  expect(shownMoveSubs([])).not.toContain('Hiking');
+  for (const mode of ['constructor', '__proto__', '/tmp/private', 'x'.repeat(41)])
+    expect(sanitizeModeEntry({ mode, startedAt: '2026-12-15T18:00:00Z' })).toBeNull();
 });

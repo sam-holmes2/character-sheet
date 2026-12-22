@@ -75,7 +75,7 @@ svg('night-camp', [(0, '#0b1024'), (.6, '#1f2a4a'), (1, '#3a3350')],
     + '<path d="M780,395 q20,-60 20,-70 q10,30 22,70 Z" fill="#ffb347"/><path d="M790,395 q10,-35 12,-44 q8,20 12,44 Z" fill="#ffe29a"/>'
     + ridge(25, 405, 10, 1, '#0a0d18'),
     (.5, .93, .35, '#ff9a40', .55))
-# Tinkering: amber evening hamlet, workshop windows lit
+# Amber evening hamlet, workshop windows lit
 svg('hamlet', [(0, '#2a1d2c'), (.5, '#8a4f3a'), (1, '#e0a25a')],
     stars(31, 40, 120) + ridge(32, 250, 50, 3, '#5a3a34', opacity=.85) + ridge(33, 300, 30, 2, '#3a2626')
     + houses(34, 345, 9, '#24171a', '#ffc766') + pines(35, 360, 14, 60, 120, '#1c1214') + ridge(36, 395, 12, 1, '#140c0e'),

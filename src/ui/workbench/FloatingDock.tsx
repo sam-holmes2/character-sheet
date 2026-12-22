@@ -1,11 +1,14 @@
+import { ChatIcon } from '../components/ChatIcon';
 import { useEffect, useRef } from 'react';
-import { EMBLEMS, PAINTED_ART } from '../../assets/artManifest';
+import { PAINTED_ART } from '../../assets/artManifest';
 import type { DriveSyncSettings } from '../../adapters/drive';
 import { IndexedDbStorageAdapter } from '../../adapters/storage';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
 import { OPEN_WORKOUT_EVENT } from '../../domain/workout';
 import { Tooltip } from '../components/Tooltip';
+import { modeIcon } from '../modeArt';
 import { SensitiveButton } from './SensitiveButton';
+import { NoticeRail } from './NoticeRail';
 import { AiUsageStrip } from './AiUsageStrip';
 import './driveSyncPill.css';
 
@@ -25,6 +28,7 @@ export function FloatingDock({
     todayIso,
     canUndo,
     undo,
+    storageDurability,
     driveStatus,
     driveError,
     driveJoined,
@@ -81,7 +85,7 @@ export function FloatingDock({
   );
 
   return (
-    <>
+    <div className="cs-dock-stack">
       <nav className="cs-floating-dock" aria-label="Primary actions">
         <Tooltip content="Chat & private Journal: Align, Coach, Support, Ground, Log only, and sheet updates">
           <button
@@ -89,11 +93,7 @@ export function FloatingDock({
             className="cs-dock-btn"
             onClick={onOpenChat}
           >
-            <img
-              className="cs-dock-scroll"
-              src={EMBLEMS.scrollLogo}
-              alt=""
-            />
+            <ChatIcon />
             <span>Chat</span>
           </button>
         </Tooltip>
@@ -101,8 +101,8 @@ export function FloatingDock({
         <Tooltip
           content={
             checkedInToday
-              ? 'Check-in saved today — click to review or adjust your 8 measures'
-              : 'Open 8-measure Check-in (+5 XP once today)'
+              ? 'Check-in saved today — click to review or adjust your four readings'
+              : 'Open Check-in (+5 XP once today)'
           }
         >
           <button
@@ -111,9 +111,8 @@ export function FloatingDock({
             onClick={onOpenCheckIn}
           >
             <img
-              src={PAINTED_ART.checkinTavern}
+              src={PAINTED_ART.uiTimer}
               alt=""
-              style={{ width: 20, height: 20, objectFit: 'contain' }}
             />
             <span>Check-in</span>
             {!checkedInToday && <span className="cs-dock-dot" aria-label="Not checked in today" />}
@@ -126,7 +125,7 @@ export function FloatingDock({
             className="cs-dock-btn"
             onClick={() => window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT))}
           >
-            <span aria-hidden="true">🏋</span>
+            <img src={modeIcon('Move')} alt="" />
             <span>Move</span>
           </button>
         </Tooltip>
@@ -140,7 +139,6 @@ export function FloatingDock({
             <img
               src={PAINTED_ART.uiSettings}
               alt=""
-              style={{ width: 18, height: 18, objectFit: 'contain' }}
             />
             <span>Settings</span>
           </button>
@@ -149,22 +147,26 @@ export function FloatingDock({
         <SensitiveButton />
       </nav>
 
-      {canUndo && (
-        <button
-          type="button"
-          className="cs-floating-undo"
-          onClick={undo}
-          title="Undo last sheet change (Cmd/Ctrl+Z)"
-          aria-label="Undo last sheet change"
-        >
-          <span aria-hidden="true">↶</span>
-          <span>Undo</span>
-        </button>
-      )}
-
       <div className="cs-floating-status">
+        {canUndo && (
+          <button
+            type="button"
+            className="cs-floating-undo"
+            onClick={undo}
+            title="Undo last sheet change (Cmd/Ctrl+Z)"
+            aria-label="Undo last sheet change"
+          >
+            <span aria-hidden="true">↶</span>
+            <span>Undo</span>
+          </button>
+        )}
         <AiUsageStrip />
-        {showDrivePill && (
+        {storageDurability === 'memory-only' ? (
+          <button type="button" className="cs-drive-pill cs-floating-drive is-saved-locally"
+            title="Open Settings to export a private copy" onClick={onOpenSettings}>
+            Not saved on device
+          </button>
+        ) : showDrivePill && (
         <button
           type="button"
           className={`cs-drive-pill cs-floating-drive is-${effectiveDriveStatus}`}
@@ -178,6 +180,7 @@ export function FloatingDock({
         </button>
         )}
       </div>
-    </>
+      <NoticeRail />
+    </div>
   );
 }

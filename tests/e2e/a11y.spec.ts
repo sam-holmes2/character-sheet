@@ -18,8 +18,7 @@ test.describe('Accessibility and deep modes', () => {
     await expectA11yClean(page, { baseline: baseline.initial });
 
     if (isMobile) {
-      await page.locator('.csm-bar button[data-tab="more"]').click();
-      await page.locator('.csm-more button', { hasText: 'Allies' }).click();
+      await page.locator('.csm-sections button', { hasText: 'Allies' }).click();
     } else {
       await page.locator('.cs-section-tab[data-tab="allies"]').click();
     }

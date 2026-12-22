@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getCapabilities } from './capabilities';
+import { useSheetStore } from '../state/useSheetStore';
+import type { SheetV2 } from '../domain/types';
 
 /**
  * Global Sensitive toggle: when on, anything that might be awkward for someone else to read
@@ -14,9 +16,23 @@ const DEFAULT_SENSITIVE_WORDS = ['nsfw', 'private', 'confidential', 'password', 
 
 export const SENSITIVE_PATTERN = new RegExp(`\\b(${DEFAULT_SENSITIVE_WORDS.join('|')})\\b`, 'i');
 
-function buildSensitivePattern(extraWords?: string[]): RegExp {
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Keyword list plus (CS-166) the exact names of items marked Sensitive in their pop-out. */
+export function buildSensitivePattern(extraWords?: string[], itemNames: string[] = []): RegExp {
   const words = [...DEFAULT_SENSITIVE_WORDS, ...(extraWords ?? [])].filter(Boolean);
-  return new RegExp(`\\b(${words.join('|')})\\b`, 'i');
+  const names = itemNames.map((n) => n.trim()).filter((n) => n.length >= 2).map(escapeRe);
+  const parts = [`\\b(?:${words.join('|')})\\b`, ...(names.length ? [`(?<![\\p{L}\\p{N}])(?:${names.join('|')})(?![\\p{L}\\p{N}])`] : [])];
+  return new RegExp(parts.join('|'), 'iu');
+}
+
+/** CS-166: names of every Quest, Skill and Enemy the user marked Sensitive. */
+export function sensitiveItemNames(sheet: Pick<SheetV2, 'quests' | 'skills' | 'enemies'>): string[] {
+  return [
+    ...sheet.quests.filter((q) => q.sensitive).map((q) => q.title),
+    ...sheet.skills.filter((s) => s.sensitive).map((s) => s.name),
+    ...sheet.enemies.filter((e) => e.sensitive).map((e) => e.name),
+  ];
 }
 
 export const isSensitiveHidden = (): boolean => localStorage.getItem(KEY) === '1';
@@ -50,7 +66,8 @@ function redactTree(root: ParentNode, pattern: RegExp) {
     if (!el || el.closest('[data-sensitive-exempt]')) continue;
     if (pattern.test(n.textContent ?? '')) {
       // Redact the whole row it sits in when that row is small (a quest card, list item, bar).
-      const row = el.closest('li, .cs-quest-card, .cs-life-item, .cs-card-slot, tr, .cs-inbox-item') ?? el;
+      // CS-48: phone Skill, Enemy and list rows too, so Hiding sensitive conceals the whole row there as well.
+      const row = el.closest('li, .cs-quest-card, .cs-quest-row, .cs-class-card, .cs-life-item, .cs-card-slot, tr, .cs-inbox-item, .csm-skill, .csm-enemy, .csm-card') ?? el;
       row.classList.add(REDACT);
     }
   }
@@ -60,22 +77,27 @@ function redactTree(root: ParentNode, pattern: RegExp) {
 /** Mounted once at the app root. */
 export function useSensitiveRedaction() {
   const [on] = useSensitiveHidden();
+  const { sheet } = useSheetStore();
+  const namesKey = JSON.stringify(sensitiveItemNames(sheet));
   useEffect(() => {
+    const itemNames = JSON.parse(namesKey) as string[];
     document.body.classList.toggle('cs-sensitive-on', on);
     if (!on) {
       document.querySelectorAll(`.${REDACT}`).forEach((el) => el.classList.remove(REDACT));
       return;
     }
-    let pattern = SENSITIVE_PATTERN;
+    let pattern = buildSensitivePattern(undefined, itemNames);
     let queued = false;
     const run = () => {
       queued = false;
+      // Clear first so an item unmarked while hiding comes back at once.
+      document.querySelectorAll(`.${REDACT}`).forEach((el) => el.classList.remove(REDACT));
       redactTree(document.body, pattern);
     };
     run();
     void getCapabilities().then((caps) => {
       if (caps.sensitiveWords?.length) {
-        pattern = buildSensitivePattern(caps.sensitiveWords);
+        pattern = buildSensitivePattern(caps.sensitiveWords, itemNames);
         run();
       }
     });
@@ -86,5 +108,5 @@ export function useSensitiveRedaction() {
     });
     obs.observe(document.body, { subtree: true, childList: true, characterData: true });
     return () => obs.disconnect();
-  }, [on]);
+  }, [on, namesKey]);
 }

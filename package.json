@@ -10,20 +10,21 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/core-build.ts web",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "verify": "node scripts/verify.ts",
     "check:egress": "node scripts/check-egress-dist.ts dist",
-    "build:web": "npm run build && npm run check:egress",
+    "build:web": "npm run build",
     "deploy:web": "CF_PAGES_PROJECT=character-sheet RELEASE_BUILD='npm run build:web' RELEASE_SMOKE_FILTER='loads Character Sheet' node scripts/release-web.ts",
-    "build:android": "npm run build:web && npx cap sync android",
+    "build:android:assets": "node scripts/core-build.ts android-assets",
+    "build:android": "node scripts/core-build.ts android",
     "smoke": "node scripts/smoke.ts",
     "export:public": "vitest run personal/samos-plugin/demo-fingerprint.test.ts && node scripts/export-public.ts",
     "check": "tsc --noEmit && vitest run && node scripts/check-boundary.ts && node scripts/samos-checks.ts && node scripts/smoke.ts",
     "check:boundary": "node scripts/check-boundary.ts",
-    "build:steve": "vite-node scripts/build-steve-demo.ts"
+    "build:steve": "vite-node --mode demo-build scripts/build-steve-demo.ts"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",

@@ -1,3 +1,4 @@
+import { SECTION_TABS, type SectionId } from '../sections';
 import { isUntouchedBlankSheet } from '../../domain/blankSheet';
 import { getActiveActivityWindows } from '../../domain/activityMenu';
 import type { InboxEntry } from '../../domain/types';
@@ -9,6 +10,9 @@ import { EnemiesPanel } from './EnemiesPanel';
 import { InboxBar } from './InboxBar';
 import { CardSlot } from './CardSlot';
 import { QuestBoard } from './QuestBoard';
+import { EMBLEMS } from '../../assets/artManifest';
+import { SheetOverview } from './SheetOverview';
+import './sheetNavigation.css';
 import { SkillsPanel } from './SkillsPanel';
 import { StatsStrip } from './StatsStrip';
 import { WorkoutHost } from '../workout/WorkoutHost';
@@ -18,6 +22,7 @@ interface DailyWorkbenchProps {
   onSelectSkill: (skillId: string) => void;
   onSelectEnemy: (enemyId: string) => void;
   onSelectQuest: (questId: string) => void;
+  onOpenMainQuest: () => void;
   onOpenDomain: (domain: Exclude<DomainViewKind, null>) => void;
   onOpenActivityMenu?: () => void;
   activeActivityTitle?: string | null;
@@ -27,25 +32,11 @@ interface DailyWorkbenchProps {
   onOpenAchievements: () => void;
 }
 
-type SectionId = 'quests' | 'skills' | 'enemies' | 'inventory';
-type TabId = SectionId | Exclude<DomainViewKind, null> | 'achievements';
-/** Tabs under the header: open each section's full pop-out (or switch page when navMode is 'pages'). */
-const SECTION_TABS: readonly { id: TabId; label: string; onPage: boolean }[] = [
-  { id: 'quests', label: 'Quests', onPage: true },
-  { id: 'skills', label: 'Skills', onPage: true },
-  { id: 'enemies', label: 'Enemies', onPage: true },
-  { id: 'inventory', label: 'Inventory', onPage: true },
-  { id: 'allies', label: 'Allies', onPage: false },
-  { id: 'achievements', label: 'Achievements', onPage: false },
-  { id: 'story', label: 'Story', onPage: false },
-  { id: 'stats', label: 'Stats', onPage: false },
-  { id: 'counters', label: 'Counters', onPage: false },
-];
-
 export function DailyWorkbench({
   onSelectSkill,
   onSelectEnemy,
   onSelectQuest,
+  onOpenMainQuest,
   onOpenDomain,
   onOpenActivityMenu,
   activeActivityTitle,
@@ -62,6 +53,7 @@ export function DailyWorkbench({
 
   const pages = sheet.headerConfig.navMode === 'pages';
   const [page, setPage] = useState<SectionId>('quests');
+  const [overview, setOverview] = useState(false);
   const show = (id: SectionId) => !pages || page === id;
 
   const counts: Partial<Record<string, number>> = {
@@ -85,26 +77,41 @@ export function DailyWorkbench({
     onOpenDomain(tab.id as Exclude<DomainViewKind, null>);
   };
 
+  const renderTab = (tab: (typeof SECTION_TABS)[number]) => (
+    <button
+      key={tab.id}
+      type="button"
+      data-tab={tab.id}
+      className={`cs-section-tab ${pages && tab.id === page ? 'is-current' : ''} ${pages && !tab.onPage ? 'is-realm' : ''}`}
+      onClick={() => onTab(tab)}
+    >
+      <span className="cs-section-tab-icon" aria-hidden="true" />
+      <span className="cs-section-label">
+        {tab.label}
+        {counts[tab.id] !== undefined ? <span className="cs-section-tab-count">{counts[tab.id]}</span> : null}
+        {pages && !tab.onPage ? <span aria-hidden="true"> ↗</span> : null}
+      </span>
+    </button>
+  );
+
   return (
     <>
-      <nav className="cs-section-tabs" aria-label="Sections">
-        {SECTION_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            data-tab={tab.id}
-            className={`cs-section-tab ${pages && tab.id === page ? 'is-current' : ''} ${pages && !tab.onPage ? 'is-realm' : ''}`}
-            onClick={() => onTab(tab)}
-          >
-            <span className="cs-section-tab-icon" aria-hidden="true" />
-            {tab.label}
-            {counts[tab.id] !== undefined ? <span className="cs-section-tab-count">{counts[tab.id]}</span> : null}
-            {pages && !tab.onPage ? <span aria-hidden="true"> ↗</span> : null}
-          </button>
-        ))}
+      {overview && <SheetOverview onClose={() => setOverview(false)} onOpenDomain={onOpenDomain} onOpenAchievements={onOpenAchievements} />}
+      <nav className="cs-section-tabs cs-sheet-nav" aria-label="Sections">
+        <button type="button" className="cs-nav-sheet" aria-label="Open Character Sheet" title="Character Sheet"
+          aria-haspopup="dialog" onClick={() => setOverview(true)}>
+          <img src={EMBLEMS.scrollLogo} alt="" />
+          Sheet
+        </button>
+        {SECTION_TABS.map(renderTab)}
       </nav>
 
-      <CardSlot onDiscuss={onDiscussCard} />
+      <CardSlot onDiscuss={onDiscussCard} sheet={sheet} onRelated={(target) => {
+        if (target.kind === 'section') onOpenDomain(target.section);
+        else if (target.kind === 'skill') onSelectSkill(target.id);
+        else if (target.kind === 'enemy') onSelectEnemy(target.id);
+        else onSelectQuest(target.id);
+      }} />
       <InboxBar onChatFromEntry={onChatFromEntry} onChatFromText={onChatFromText} />
 
       <WorkoutHost />
@@ -135,7 +142,7 @@ export function DailyWorkbench({
 
       {show('quests') ? (
         <div id="cs-section-quests" className="cs-section-anchor">
-          <QuestBoard onSelectQuest={onSelectQuest} onOpenDomain={() => onOpenDomain('quests')} />
+          <QuestBoard onOpenMainQuest={onOpenMainQuest} onSelectQuest={onSelectQuest} onOpenDomain={() => onOpenDomain('quests')} />
         </div>
       ) : null}
 

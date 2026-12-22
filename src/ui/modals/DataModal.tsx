@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { isNativeApp } from '../../platform';
+import { driveSyncOffered, isNativeApp } from '../../platform';
 import { probeLocalLlmClient, type AISettings, type LocalLlmEndpointKind } from '../../adapters/ai';
 import type { ChatBackendId } from '../../domain/journalModes';
 import { isAudioMuted, setAudioMuted } from '../../adapters/audio';
@@ -23,7 +23,11 @@ import type { BackdropTheme } from '../../domain/types';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
 import { useEscapeClose } from '../components/useEscapeClose';
 import { useCapabilities } from '../capabilities';
+import { BackupPanel } from './BackupPanel';
+import { openQuickstart } from '../welcome/Quickstart';
 import { OPEN_WELCOME_EVENT } from '../welcome/WelcomeTour';
+import { FolioLookPicker } from '../mobile/FolioHome';
+import { useIsPhone } from '../mobile/useIsPhone';
 
 /** CS-12: replacing the whole sheet starts a fresh shared copy for every synced device. */
 function confirmReplace(action: string): boolean {
@@ -65,12 +69,15 @@ export function DataModal({
     resetToStarter,
     startOwnSheet,
     applyOperations,
+    storageDurability,
+    saveBackup,
     driveStatus,
     driveError,
     connectDrive,
     syncNow,
   } = useSheetStore();
   const caps = useCapabilities();
+  const isPhone = useIsPhone();
   const storageRef = useRef(new IndexedDbStorageAdapter());
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(() => isAudioMuted());
@@ -182,16 +189,6 @@ export function DataModal({
     }
   };
 
-  const handleExport = () => {
-    const blob = new Blob([JSON.stringify(sheet, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `character-sheet-v2-${sheet.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'sheet'}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const handleProbeLocalLlm = async () => {
     const kind: LocalLlmEndpointKind = aiSettings.localLlmKind === 'openai-compat' ? 'openai-compat' : 'ollama';
     const baseUrl =
@@ -254,6 +251,16 @@ export function DataModal({
           </button>
         </div>
 
+        {storageDurability === 'memory-only' && (
+          <div role="alert" data-storage-warning>
+            <p>Changes are not saved on this device. Save a backup before closing.
+              The file includes local logs.</p>
+            <button type="button" className="cs-btn cs-btn-gold" onClick={() => void saveBackup()}>
+              Save a backup
+            </button>
+          </div>
+        )}
+
         <div
           style={{
             display: 'flex',
@@ -303,6 +310,8 @@ export function DataModal({
               <option value="pages">One section per page</option>
             </select>
           </label>
+
+          <FolioLookPicker />
 
           <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
             <span>Work day ends (Work mode after this, or at weekends, counts as out of hours)</span>
@@ -408,9 +417,9 @@ export function DataModal({
           >
             {caps.journalChat && <option value="personal-claude">Personal Claude subscription (Mac loopback)</option>}
             {caps.journalChat && <option value="codex">Codex CLI subscription (Mac loopback)</option>}
-            <option value="local-llm">Local LLM (Ollama / LM Studio on this Mac)</option>
+            <option value="local-llm">Local LLM (Ollama / LM Studio on this computer)</option>
             <option value="offline-triage">Offline Smart Triage (deterministic, no AI)</option>
-            <option value="byo-gemini">Gemini BYO API key (non-journal sheet commands only)</option>
+            <option value="byo-gemini">Gemini with your own key</option>
           </select>
 
           {aiSettings.chatBackend === 'local-llm' && (() => {
@@ -512,17 +521,18 @@ export function DataModal({
               <input
                 className="cs-input"
                 type="password"
-                placeholder="Gemini API key (saved in local IndexedDB)..."
+                placeholder="Gemini API key (stays on this device)"
                 value={aiSettings.geminiKey ?? ''}
                 onChange={(e) => updateAiSettings({ geminiKey: e.target.value })}
               />
               <div className="cs-muted" style={{ fontSize: '0.78rem' }}>
-                Free-tier Gemini prompts may be used for training/review: use only for non-journal sheet commands.
+                {caps.journalChat ? 'For sheet commands only here. ' : ''}Your messages and sheet go to Google. On a free key they may be used to improve its products and read by people.
               </div>
             </>
           )}
         </div>
 
+        {driveSyncOffered() && (
         <div
           style={{
             display: 'flex',
@@ -539,7 +549,8 @@ export function DataModal({
             </strong>
             <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
               <span className="cs-chip">{pendingEdits} unsynced</span>
-              <span className="cs-chip" data-drive-status={driveStatus}>{DRIVE_LABEL[driveStatus]}</span>
+              <span className="cs-chip" data-drive-status={driveStatus} data-storage={storageDurability}>{storageDurability === 'memory-only' && driveStatus === 'saved-locally'
+                ? 'Not synced' : DRIVE_LABEL[driveStatus]}</span>
             </div>
           </div>
           {isNativeApp() ? null : (
@@ -564,6 +575,7 @@ export function DataModal({
           {driveError && <div className="cs-muted" style={{ fontSize: '0.8rem' }}>{driveError}</div>}
           {driveMsg && <div className="cs-muted" style={{ fontSize: '0.8rem' }}>{driveMsg}</div>}
         </div>
+        )}
 
         {isNativeApp() ? (
           <div
@@ -674,8 +686,10 @@ export function DataModal({
         </div>
         )}
 
+        <BackupPanel onRestored={onClose} confirmReplace={confirmReplace} />
+
         <p className="cs-muted" style={{ margin: 0 }}>
-          Import any local v1 or v2 Character Sheet JSON into your browser IndexedDB (never uploaded or committed), or export your canonical v2 sheet.
+          Restoring replaces this sheet. Chats and settings from the backup are added to what is already here.
         </p>
 
         <label
@@ -688,16 +702,13 @@ export function DataModal({
             border: '1px dashed var(--cs-border-strong)',
           }}
         >
-          <span style={{ fontWeight: 600 }}>Import v1 or v2 JSON file</span>
+          <span style={{ fontWeight: 600 }}>Restore a backup or sheet file</span>
           <input type="file" accept=".json,application/json" onChange={(e) => void handleFileChange(e)} />
         </label>
 
         {error && <div style={{ color: '#f29f8f', fontSize: '0.86rem' }}>{error}</div>}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', justifyContent: 'space-between' }}>
-          <button type="button" className="cs-btn cs-btn-gold" onClick={handleExport}>
-            Export SheetV2 JSON
-          </button>
           {import.meta.env.DEV && caps.localSheet && (
             <button
               type="button"
@@ -744,6 +755,18 @@ export function DataModal({
           >
             Show the welcome again
           </button>
+          {isPhone && (
+            <button
+              type="button"
+              className="cs-btn"
+              onClick={() => {
+                onClose();
+                openQuickstart();
+              }}
+            >
+              Open the quickstart
+            </button>
+          )}
         </div>
 
         <div

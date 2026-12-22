@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getClassArt, getCreatureArt } from '../assets/artManifest';
 import { CORE_BESTIARY, coreEnemyFor, withCoreText } from './bestiary';
-import steve from './demo/steve.json';
+import { createDemoSheet } from './demoSheet';
 
 describe('core bestiary', () => {
   it('has one entry per creature, each with art and a counter class that has art', () => {
@@ -22,7 +22,7 @@ describe('core bestiary', () => {
   });
 
   it('is what the Steve demo shows for each of its enemies', () => {
-    for (const enemy of steve.sheet.enemies) {
+    for (const enemy of createDemoSheet('2026-12-21').enemies) {
       const core = coreEnemyFor(enemy.creatureKey);
       expect(core, enemy.creatureKey).toBeDefined();
       expect(enemy.name).toBe(core!.name);
@@ -36,7 +36,7 @@ describe('core bestiary', () => {
       id: 'x', name: 'MINE', creatureKey: 'Ghost', element: 'fire', rank: 4, hp: 9, priority: 2,
       desc: 'mine', counter: 'mine', counterSkillIds: ['s1'],
     });
-    expect(e).toMatchObject({ id: 'x', rank: 4, hp: 9, priority: 2, counterSkillIds: ['s1'], name: 'REPLAYING CONVERSATIONS' });
+    expect(e).toMatchObject({ id: 'x', rank: 4, hp: 9, priority: 2, counterSkillIds: ['s1'], name: 'RUMINATION' });
     expect(withCoreText({ ...e, creatureKey: 'unknown-beast', name: 'KEEP' }).name).toBe('KEEP');
   });
 });

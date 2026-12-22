@@ -91,7 +91,7 @@ export function createStarterSheet(todayIso: string): SheetV2 {
         description: 'Test ideas on a small bench before committing the whole weekend.',
         motto: 'Measure once, brew small.',
         benefits: ['Fast feedback with low fallout'],
-        dangers: ['Tinkering past the point of diminishing returns'],
+        dangers: ['Refining past the point of diminishing returns'],
         counterEnemyIds: ['enemy-hydra'],
       },
       {

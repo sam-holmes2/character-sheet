@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { dueTimeForDate, laterItems, splitDoNowUpcoming, type QuestBoardItem } from '../../domain/questSchedule';
 import type { Quest } from '../../domain/types';
-import { isStrengthQuest, isWorkoutQuest, workoutQuestDisplay } from '../../domain/workout';
+import { isStrengthQuest } from '../../domain/workout';
+import { workoutGuidance } from '../workoutGuidance';
 import { useSheetStore } from '../../state/useSheetStore';
 import { sortBoardItems } from '../../domain/questDue';
 import { getDueCountdown } from '../workbench/QuestBoard';
@@ -19,6 +20,7 @@ export interface QuestLists {
   now: QuestBoardItem[];
   later: QuestBoardItem[];
   doneToday: Quest[];
+  canStart: (quest: Quest) => boolean;
   workoutDue: Quest | null;
   title: (q: Quest) => string;
   why: (q: Quest) => string | null;
@@ -34,12 +36,13 @@ export function useQuestLists(): QuestLists {
   // Same priority order as the desktop board's default.
   const doNow = sortBoardItems(split.doNow, 'priority');
   const upcoming = sortBoardItems(split.upcoming, 'priority');
-  const lift = workoutQuestDisplay(sheet.quests, sheet.workoutLog, sheet.workoutPlan, todayIso);
+  const lift = workoutGuidance(sheet.quests, sheet.workoutLog, sheet.workoutPlan, todayIso);
   return {
     now: doNow,
     later: laterItems(upcoming),
     doneToday: sheet.quests.filter((q) => q.completedDates.includes(todayIso)),
-    workoutDue: doNow.find((i) => isWorkoutQuest(i.quest))?.quest ?? null,
+    canStart: lift.canStart,
+    workoutDue: doNow.find((i) => lift.canStart(i.quest))?.quest ?? null,
     title: (q) => (isStrengthQuest(q) ? lift.title : q.title),
     why: (q) => (isStrengthQuest(q) ? lift.why : q.why?.trim() || null),
     countdown: (q) => getDueCountdown(dueTimeForDate(q, todayIso), now, true),

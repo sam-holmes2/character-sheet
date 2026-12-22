@@ -33,7 +33,7 @@ test.describe('Core smoke', () => {
         await tab.click();
         await expect(tab).toHaveAttribute('aria-current', 'page');
       }
-      await page.locator('.csm-more button', { hasText: 'Allies' }).click();
+      await page.locator('.csm-sections button', { hasText: 'Allies' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);

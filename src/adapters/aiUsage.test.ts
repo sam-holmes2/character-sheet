@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batteryScale, pickAiUsage, STALE_AFTER_SEC } from './aiUsage';
+import { batteryScale, pickAiUsage, pickCodexUsage, STALE_AFTER_SEC } from './aiUsage';
 
 const NOW = Date.parse('2026-12-19T19:30:00Z');
 const T = NOW / 1000 - 30;
@@ -48,5 +48,33 @@ describe('Claude usage bars from the SwiftBar usage state', () => {
   it('scales battery area to plan capacity (Work Max 5x vs Personal Pro)', () => {
     expect(batteryScale('Work') ** 2 / batteryScale('Personal') ** 2).toBeCloseTo(5);
     expect(batteryScale('Someone else')).toBe(1);
+  });
+});
+
+describe('personal Codex usage from the local usage reader', () => {
+  const account = {
+    t: T, plan: 'plus', credits: 1234.56,
+    data: { five_hour: null, seven_day: { utilization: 47, resets_at: '2026-12-26T18:00:00Z' } },
+  };
+
+  it('keeps weekly-only limits separate from credits', () => {
+    expect(pickCodexUsage({ Codex: account }, NOW)).toMatchObject({
+      fiveHourUsed: null, weekUsed: 47, credits: 1234.56, plan: 'plus', status: 'ok',
+    });
+  });
+
+  it('shows credits after a five-hour limit and drops unrecognised details', () => {
+    const data = { ...account.data, five_hour: { utilization: 100, resets_at: '2026-12-19T21:00:00Z' } };
+    const entry = pickCodexUsage({ Codex: { ...account, data, secret: 'private' } }, NOW);
+    expect(entry).toMatchObject({ fiveHourUsed: 100, weekUsed: 47, credits: 1234.56, status: 'bad' });
+    expect(JSON.stringify(entry)).not.toContain('private');
+  });
+
+  it('marks old, future and unavailable readings clearly', () => {
+    expect(pickCodexUsage({})).toBeNull();
+    expect(pickCodexUsage({ Codex: { reason: 'offline' } }, NOW)).toMatchObject({ status: 'stale', reason: 'offline' });
+    for (const t of [T - STALE_AFTER_SEC, T + 100]) {
+      expect(pickCodexUsage({ Codex: { ...account, t } }, NOW)?.status).toBe('stale');
+    }
   });
 });

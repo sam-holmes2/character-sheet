@@ -1,4 +1,4 @@
-export type WordHarnessId = 'antigravity' | 'claude' | 'codex' | 'samos';
+export type WordHarnessId = 'antigravity' | 'claude' | 'codex' | 'journal';
 
 export interface DailyWordCountEntry {
   date: string;

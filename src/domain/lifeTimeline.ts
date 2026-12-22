@@ -1,3 +1,4 @@
+import { extraSport } from './sportSettings';
 /**
  * Story life timeline (CS-34 visual): pure layout helpers plus the v1 life-data importer.
  * Events are what happened (objective); Felt is how it felt (Check-ins, reflections).
@@ -33,6 +34,16 @@ const LANE_CATEGORY: Record<LifeLane, TimelineCategory> = {
   World: 'air',
 };
 
+/** One colour per category: event dots, period bars and the Timeline legend all read this. */
+export const TIMELINE_LEGEND: readonly { category: TimelineCategory; label: string; color: string }[] = [
+  { category: 'foundation', label: 'Home & People', color: '#6fbf4a' },
+  { category: 'work', label: 'Work & Learning', color: '#d4a948' },
+  { category: 'pursuits', label: 'Interests & Play', color: '#b684ff' },
+  { category: 'air', label: 'Reflection & Perspective', color: '#8fa3c4' },
+];
+const CATEGORY_COLOR = Object.fromEntries(TIMELINE_LEGEND.map((l) => [l.category, l.color])) as Record<TimelineCategory, string>;
+export const categoryColor = (category: TimelineCategory): string => CATEGORY_COLOR[category];
+
 const CATEGORY_LANE: Record<TimelineCategory, LifeLane> = {
   air: 'Frameworks',
   work: 'Work / edu',
@@ -41,9 +52,8 @@ const CATEGORY_LANE: Record<TimelineCategory, LifeLane> = {
 };
 
 /** Lanes older sheets used, shown under their core lane. The stored value is left as it was. */
-const LANE_ALIASES: Record<string, LifeLane> = { BJJ: 'Sport' };
 const asLane = (v: unknown): LifeLane | undefined =>
-  LIFE_LANES.includes(v as LifeLane) ? (v as LifeLane) : typeof v === 'string' ? LANE_ALIASES[v] : undefined;
+  LIFE_LANES.includes(v as LifeLane) ? (v as LifeLane) : typeof v === 'string' && extraSport.test(v) ? 'Sport' : undefined;
 export const isLifeLane = (v: unknown): v is LifeLane => LIFE_LANES.includes(v as LifeLane);
 export const laneCategory = (lane: LifeLane): TimelineCategory => LANE_CATEGORY[lane];
 export const laneOf = (item: { lane?: string; category: TimelineCategory }): LifeLane =>

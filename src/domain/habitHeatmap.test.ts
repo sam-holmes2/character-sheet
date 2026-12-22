@@ -30,7 +30,7 @@ describe('habitHeatmap', () => {
     const quests: Quest[] = [
       makeHabit({ id: 'p3', title: 'Mobility', priority: 3, completedDates: ['2026-12-18'] }),
       makeHabit({ id: 'p1-idle', title: 'Wind down', priority: 1, completedDates: [] }),
-      makeHabit({ id: 'p1-older', title: 'BJJ', priority: 1, completedDates: ['2026-12-10'] }),
+      makeHabit({ id: 'p1-older', title: 'Sport', priority: 1, completedDates: ['2026-12-10'] }),
       makeHabit({ id: 'p1-recent', title: 'Book', priority: 1, completedDates: ['2026-12-17'] }),
       makeHabit({ id: 'p2', title: 'Strength', priority: 2, completedDates: ['2026-12-13'] }),
       { ...makeHabit({ id: 'side', title: 'One-off', priority: 1 }), kind: 'side' },
@@ -47,7 +47,7 @@ describe('habitHeatmap', () => {
   });
 
   it('derives minimal short labels without losing full titles', () => {
-    expect(habitShortTitle('Train BJJ')).toBe('BJJ');
+    expect(habitShortTitle('Practice Sport')).toBe('Sport');
     expect(habitShortTitle('Write a short story')).toBe('Short story');
     expect(habitShortTitle('Do a yoga session')).toBe('Yoga');
     expect(habitShortTitle('Do a mobility session')).toBe('Mobility');
@@ -60,7 +60,7 @@ describe('habitHeatmap', () => {
   it('classifies regular quests into groups and preserves P1->P5 priority inside groups', () => {
     const quests: Quest[] = [
       makeHabit({ id: 'mob', title: 'Do a mobility session', priority: 3 }),
-      makeHabit({ id: 'bjj', title: 'Train BJJ', priority: 1 }),
+      makeHabit({ id: 'sport', title: 'Practice Sport', priority: 1 }),
       makeHabit({ id: 'yoga', title: 'Do a yoga session', priority: 2 }),
       makeHabit({ id: 'meditate', title: 'Evening meditation', priority: 1 }),
       makeHabit({ id: 'sketch', title: 'Sketch a landscape', priority: 1 }),
@@ -77,7 +77,7 @@ describe('habitHeatmap', () => {
     const model = buildHabitHeatmap(quests, '2026-12-19', '30d');
     const groups = groupHabitRows(model.rows);
     expect(groups.map((g) => g.id)).toEqual(['Move', 'Recharge', 'Art', 'Home & Admin', 'Other']);
-    expect(groups[0]!.rows.map((r) => `${r.priority}:${r.shortTitle}`)).toEqual(['1:BJJ', '3:Mobility']);
+    expect(groups[0]!.rows.map((r) => `${r.priority}:${r.shortTitle}`)).toEqual(['1:Sport', '3:Mobility']);
     expect(groups[1]!.rows.map((r) => `${r.priority}:${r.shortTitle}`)).toEqual(['1:Evening meditation', '2:Yoga']);
   });
 
@@ -124,8 +124,8 @@ describe('habitHeatmap', () => {
 
   it('maps outcomes onto the normalised 0..100 intensity scale (null when unscheduled/missing)', () => {
     const q = makeHabit({
-      id: 'bjj',
-      title: 'BJJ',
+      id: 'sport',
+      title: 'Sport',
       priority: 1,
       daysOfWeek: [2, 4, 6], // Tue, Thu, Sat (2026-12-19 is Sat)
       completedDates: ['2026-12-15', '2026-12-17'],

@@ -7,7 +7,7 @@ import { canariesFrom, checkDist, parseAllowlist, storySourceValues } from './ch
 describe('dist egress gate', () => {
   const canaries = canariesFrom(
     [{ name: 'Alex', quests: [{ title: 'Private quest title canary' }], at: '2026-12-13T09:00:00.000Z' }],
-    'const defaultTitle = "Keeper of Steady Lanterns";',
+    'const defaultTitle = "Keeper of the Corner Plot";',
   );
 
   it('picks distinctive local strings, not timestamps or short values', () => {

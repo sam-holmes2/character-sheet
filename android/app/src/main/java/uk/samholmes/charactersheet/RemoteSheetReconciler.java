@@ -38,6 +38,10 @@ public final class RemoteSheetReconciler {
 
     public static final class NotifyPrefs {
 
+        /** Match DEFAULT_NATIVE_NOTIFY_PREFS in src/domain/notificationPlan.ts. */
+        static final String QUIET_START = "22:00";
+        static final String QUIET_END = "08:00";
+
         public final boolean checkInEnabled;
         public final boolean questsEnabled;
         public final boolean windDownEnabled;
@@ -54,12 +58,12 @@ public final class RemoteSheetReconciler {
             this.checkInEnabled = checkInEnabled;
             this.questsEnabled = questsEnabled;
             this.windDownEnabled = windDownEnabled;
-            this.quietStart = parseHHMM(quietStart) != null ? quietStart : "22:30";
-            this.quietEnd = parseHHMM(quietEnd) != null ? quietEnd : "08:00";
+            this.quietStart = parseHHMM(quietStart) != null ? quietStart : QUIET_START;
+            this.quietEnd = parseHHMM(quietEnd) != null ? quietEnd : QUIET_END;
         }
 
         public static NotifyPrefs defaults() {
-            return new NotifyPrefs(true, true, true, "22:30", "08:00");
+            return new NotifyPrefs(true, true, true, QUIET_START, QUIET_END);
         }
 
         public boolean anyReconciledEnabled() {
@@ -227,7 +231,7 @@ public final class RemoteSheetReconciler {
         String lastCheckInAt;
         double checkInCadenceHours = 4.0;
         boolean windDownEnabled;
-        String windDownStartTime = "22:30";
+        String windDownStartTime = "";
         final Set<String> windDownActivityTitles = new HashSet<>();
         final Set<String> windDownLoggedDates = new HashSet<>();
     }
@@ -466,13 +470,13 @@ public final class RemoteSheetReconciler {
 
     private static void loadActivityMenus(JSONArray menus, SheetState state) {
         state.windDownEnabled = false;
-        state.windDownStartTime = "22:30";
+        state.windDownStartTime = "";
         state.windDownActivityTitles.clear();
         if (menus == null) return;
         for (int i = 0; i < menus.length(); i++) {
             JSONObject m = menus.optJSONObject(i);
             if (m == null) continue;
-            if ("night-winddown".equals(m.optString("id", "")) && m.optBoolean("enabled", false)) {
+            if ("night-winddown".equals(m.optString("id", ""))) {
                 updateWindDownMenu(m, state);
                 return;
             }
@@ -480,9 +484,10 @@ public final class RemoteSheetReconciler {
     }
 
     private static void updateWindDownMenu(JSONObject menu, SheetState state) {
-        state.windDownEnabled = menu.optBoolean("enabled", false);
+        // Only a wind-down the player asked to come to them. Match ownWindDown in src/domain/activityMenu.ts.
+        state.windDownEnabled = menu.optBoolean("enabled", false) && menu.optBoolean("autoPopup", false);
         String start = nonEmptyString(menu, "startTime");
-        state.windDownStartTime = start != null ? start : "22:30";
+        state.windDownStartTime = start != null ? start : "";
         state.windDownActivityTitles.clear();
         JSONArray acts = menu.optJSONArray("activities");
         if (acts != null) {

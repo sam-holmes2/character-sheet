@@ -578,6 +578,8 @@ export type SheetOperation =
   /** Idempotent by minion id: adds one, or rewords it. */
   | { type: 'upsertMinion'; enemyId: string; minion: Minion }
   | { type: 'removeMinion'; enemyId: string; minionId: string }
+  /** Takes a whole skill, boss or achievement off, with everything saved on it. */
+  | { type: 'removeRow'; targetKind: 'skill' | 'enemy' | 'achievement'; id: string }
   | { type: 'editDetails'; targetKind: DetailsKind; id: string; patch: DetailsPatch }
   | { type: 'editRosterText'; targetKind: 'skill' | 'enemy'; id: string; text: PlayerText }
   /** User-approved score recalibration (CS-86): absolute values, so replaying is a no-op. */

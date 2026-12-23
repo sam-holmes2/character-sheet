@@ -1,5 +1,5 @@
 import { ALLY_ART } from '../assets/allyArt';
-import { DEFAULT_ACTIVITY_MENUS } from './activityMenu';
+import { DEFAULT_ACTIVITY_MENUS, withoutRetiredMenu } from './activityMenu';
 import { cumulativeXpForLevel } from './belts';
 import type { ModeEntry } from './modeInference';
 import type { Recurrence } from './recurrence';
@@ -601,7 +601,7 @@ export function normalizeV2(raw: AnyRec): SheetV2 {
     allies: sheet.allies ?? [],
     inventory: sheet.inventory ?? [],
     story: sheet.story ?? { journal: [], timelineEvents: [], lifePeriods: [] },
-    activityMenus: sheet.activityMenus ?? structuredClone(DEFAULT_ACTIVITY_MENUS),
+    activityMenus: sheet.activityMenus ? withoutRetiredMenu(sheet.activityMenus) : structuredClone(DEFAULT_ACTIVITY_MENUS),
   };
 }
 

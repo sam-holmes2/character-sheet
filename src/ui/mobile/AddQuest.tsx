@@ -1,6 +1,8 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react';
+import { soundsAtRisk } from '../../domain/atRisk';
 import { quickQuest, type QuestRepeat } from '../../domain/quickQuest';
 import { useSheetStore } from '../../state/useSheetStore';
+import { HelpNow } from '../chat/HelpNow';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import { PhoneSheet } from './PhoneSheet';
 
@@ -15,6 +17,9 @@ const DAYS = [
   { day: 5, name: 'Friday' }, { day: 6, name: 'Saturday' }, { day: 0, name: 'Sunday' },
 ];
 
+/** Kept if the sheet is closed by accident, so reopening it brings the words back. */
+let unsent = '';
+
 /**
  * Small sheet from the bottom: name a quest and add it. Repeat and time are optional, and a loose thought
  * can still go to the Inbox.
@@ -25,12 +30,14 @@ export function AddQuest({ onClose, onAdded, returnFocus }: {
   returnFocus: RefObject<HTMLButtonElement | null>;
 }) {
   const { addQuest, appendInboxEntry, todayIso } = useSheetStore();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(unsent);
   const [repeat, setRepeat] = useState<QuestRepeat>('once');
   const [days, setDays] = useState<number[]>([]);
   const [time, setTime] = useState('');
+  const [kept, setKept] = useState('');
   const sent = useRef(false);
 
+  const type = (next: string) => { unsent = next; setText(next); };
   const title = text.trim();
   const ready = Boolean(title) && (repeat !== 'days' || days.length > 0);
   const add = (e?: FormEvent) => {
@@ -38,20 +45,35 @@ export function AddQuest({ onClose, onAdded, returnFocus }: {
     if (!ready || sent.current) return;
     sent.current = true;
     addQuest(quickQuest({ title, repeat, days, time }, todayIso, new Date()));
+    unsent = '';
     onAdded(`Quest added: ${title}`);
   };
   const toInbox = () => {
     if (!title || sent.current) return;
     sent.current = true;
     appendInboxEntry(title);
-    onAdded('Added to Inbox');
+    unsent = '';
+    // The help stays up until they close it, instead of vanishing with the sheet.
+    if (soundsAtRisk(title)) setKept(title);
+    else onAdded('Added to Inbox');
   };
+
+  if (kept) return (
+    <PhoneSheet label="Saved to your Inbox" onClose={onClose} returnFocus={returnFocus}>
+      <div className="csm-quickadd csm-newquest">
+        <h2>Saved to your Inbox</h2>
+        <HelpNow said={[kept]} />
+        <button type="button" className="cs-btn" onClick={onClose}>Close</button>
+      </div>
+    </PhoneSheet>
+  );
 
   return (
     <PhoneSheet label="New quest" onClose={onClose} returnFocus={returnFocus} focusFirst="textarea">
       <form className="csm-quickadd csm-newquest" onSubmit={add}>
         <h2>New quest</h2>
-        <GrowingTextarea value={text} onChange={(e) => setText(e.target.value)} onSubmitKey={() => add()} placeholder="What do you want to do?" aria-label="Quest name" />
+        <GrowingTextarea value={text} onChange={(e) => type(e.target.value)} onSubmitKey={() => add()} placeholder="What do you want to do?" aria-label="Quest name" />
+        <HelpNow said={[title]} />
         <div className="csm-newquest-row" role="group" aria-label="How often">
           {REPEATS.map((r) => (
             <button key={r.id} type="button" className="csm-chip" aria-pressed={repeat === r.id} onClick={() => setRepeat(r.id)}>{r.label}</button>

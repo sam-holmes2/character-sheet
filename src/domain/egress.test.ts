@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { LOCAL_ONLY_KEYS, SYNC_KEYS, mergePulledSheet, toSyncPayload } from './egress';
+import { readdirSync, readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ByoClaudeAdapter, ByoGeminiAdapter } from '../adapters/ai';
+import { askGemini } from '../adapters/gemini';
+import { buildTurn, NEW_COMPANION } from './companion';
+import { buildOutreachPrompt, NEW_OUTREACH } from './outreach';
+import { LOCAL_ONLY_KEYS, SYNC_KEYS, mergePulledSheet, sheetForEndpoint, toSyncPayload } from './egress';
 import { createStarterSheet } from './seedSheet';
 import type { SheetV2 } from './types';
 
@@ -67,5 +72,59 @@ describe('other exits', () => {
     expect(JSON.stringify(sheetForEndpoint(sheet, 'https://agent.example.com'))).not.toContain('RAW-CANARY');
     expect(JSON.stringify(sheetForEndpoint(sheet, 'http://127.0.0.1:43110/'))).toContain('RAW-CANARY');
     expect(toPushSchedule({ id: 'q1', title: 'Secret', dueTime: '08:00' } as never)).toEqual({ questId: 'q1', dueTime: '08:00', daysOfWeek: undefined });
+  });
+});
+
+describe('what an AI is sent', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const quest = { id: 'q-hidden', kind: 'daily', title: 'HIDDEN quest', nextStep: 'HIDDEN step', completedDates: [], sensitive: true } as unknown as SheetV2['quests'][number];
+  /** One sensitive row of each kind beside a plain one, so an empty prompt cannot pass. */
+  const sheet = (): SheetV2 => {
+    const s = sheetWithLocalData();
+    const [skill, enemy] = [s.skills[0], s.enemies[0]];
+    return {
+      ...s,
+      quests: [{ ...quest, id: 'q-plain', title: 'PLAIN quest', nextStep: '', sensitive: false }, quest],
+      skills: [skill, { ...skill, id: 's-hidden', name: 'HIDDEN skill', className: 'HIDDEN class', playerText: undefined, sensitive: true }],
+      enemies: [{ ...enemy, minions: [{ id: 'm-hidden', name: 'HIDDEN minion', sensitive: true }] }, { ...enemy, id: 'e-hidden', name: 'HIDDEN enemy', playerText: undefined, sensitive: true }],
+    };
+  };
+  type Messages = Parameters<typeof buildTurn>[3];
+  // Added from a card in this chat, and marked sensitive afterwards.
+  const chat = [
+    { from: 'ai', text: 'Shall I add it?', at: '2026-12-23T08:00:00.000Z', offered: [{ type: 'addQuest', quest: { ...quest, sensitive: undefined } }] },
+    { from: 'me', text: 'add an enemy too', at: '2026-12-23T08:01:00.000Z' },
+  ] as unknown as Messages;
+
+  const sentBy = async (send: () => Promise<unknown>) => {
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      sent.push(String(init?.body ?? ''));
+      return new Response(JSON.stringify({ models: [{ name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }], candidates: [{ content: { parts: [{ text: '{}' }] } }], content: [{ type: 'text', text: '{}' }] }));
+    });
+    await send().catch(() => undefined);
+    return sent.join('\n');
+  };
+
+  it.each([
+    ['the chat', () => {
+      const turn = buildTurn(sheet(), { ...NEW_COMPANION, interview: 'active' }, '2026-12-23', chat, '09:00');
+      return sentBy(() => askGemini('k', turn.system, turn.messages, turn.schema));
+    }],
+    ['the messages it sends first', async () => buildOutreachPrompt(sheet(), NEW_COMPANION, { ...NEW_OUTREACH.prefs, about: { ...NEW_OUTREACH.prefs.about, quests: true } }, [{ atMs: 0 }], 0)],
+    ['the older chat on Gemini', () => sentBy(() => new ByoGeminiAdapter({ apiKey: 'k' }).proposeSheetOperations('hi', sheet()))],
+    ['the older chat on Claude', () => sentBy(() => new ByoClaudeAdapter({ apiKey: 'k' }).proposeSheetOperations('hi', sheet()))],
+    ['an agent on another machine', async () => JSON.stringify(sheetForEndpoint(sheet(), 'https://agent.example.com'))],
+  ])('%s hears nothing marked sensitive', async (_route, send) => {
+    const sent = await send();
+    expect(sent).toContain('PLAIN quest');
+    expect(sent).not.toContain('HIDDEN');
+  });
+
+  it('has no route that is not tested above', () => {
+    const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f));
+    const asks = files.filter((f) => /\baskGemini\(|api\.anthropic\.com|generativelanguage\.googleapis|api\.openai\.com/.test(readFileSync(`src/${f}`, 'utf8'))).sort();
+    expect(asks, 'A new way of sending to an AI? Build its prompt from sheetForAI(sheet), test it above, then list it here.').toEqual(['adapters/ai.ts', 'adapters/answerChat.ts', 'adapters/gemini.ts', 'adapters/outreach.ts']);
   });
 });

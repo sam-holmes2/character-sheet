@@ -91,9 +91,29 @@ export function isLoopbackUrl(url: string): boolean {
   }
 }
 
-/** Full sheet only to a loopback agent on this Mac; any other host gets the sync payload. */
-export function sheetForEndpoint(sheet: SheetV2, url: string): SheetV2 | Partial<SheetV2> {
-  return isLoopbackUrl(url) ? sheet : toSyncPayload(sheet);
+/**
+ * The only sheet an AI outside this device may be told about: no local-only fields, and nothing marked sensitive.
+ * Every prompt sent to one is built from this (egress.test.ts lists the routes).
+ */
+export function sheetForAI(sheet: SheetV2): SheetV2 {
+  const safe = toSyncPayload(sheet) as SheetV2;
+  const shown = <T extends { sensitive?: boolean }>(rows: readonly T[]) => rows.filter((r) => !r.sensitive);
+  return {
+    ...safe,
+    skills: shown(safe.skills),
+    quests: shown(safe.quests),
+    enemies: shown(safe.enemies).map((e) => (e.minions ? { ...e, minions: shown(e.minions) } : e)),
+  };
+}
+
+/** Ids of everything marked sensitive, for text that is not built from the sheet itself. */
+export function sensitiveIds(sheet: SheetV2): string[] {
+  return [...sheet.skills, ...sheet.quests, ...sheet.enemies, ...sheet.enemies.flatMap((e) => e.minions ?? [])].filter((r) => r.sensitive).map((r) => r.id);
+}
+
+/** Full sheet only to a loopback agent on this Mac; any other host gets what an AI may see. */
+export function sheetForEndpoint(sheet: SheetV2, url: string): SheetV2 {
+  return isLoopbackUrl(url) ? sheet : sheetForAI(sheet);
 }
 
 /** Push relay gets timing only; titles stay on the device (the service worker shows a generic reminder). */

@@ -48,7 +48,7 @@ const VITALS_IDS: readonly MeasureId[] = ['clarity', 'energy', 'health', 'connec
 const MON_TO_SUN_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 
 const HARNESS_META: readonly { id: WordHarnessId; label: string; color: string }[] = [
-  { id: 'antigravity', label: 'AG', color: '#6ec4e8' },
+  { id: 'antigravity', label: 'Other AI', color: '#6ec4e8' },
   { id: 'claude', label: 'Claude', color: '#e08e5a' },
   { id: 'codex', label: 'Codex', color: '#72cf8d' },
   { id: 'journal', label: 'Journal', color: '#d4a948' },
@@ -649,7 +649,7 @@ function StatsUsageTab() {
         </svg>
 
         <div className="cs-stats-kpi-grid" style={{ marginTop: '0.65rem' }}>
-          {HARNESS_META.map((h) => (
+          {HARNESS_META.filter((h) => h.id === 'journal' || harnessTotals[h.id] > 0).map((h) => (
             <div key={h.id} className="cs-chart-box" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.84rem' }}>
                 <span style={{ width: 9, height: 9, borderRadius: '50%', background: h.color, display: 'inline-block' }} />

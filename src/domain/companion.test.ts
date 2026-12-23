@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applySheetOperations } from './actions';
 import { createBlankSheet } from './blankSheet';
-import { buildTurn, depthOf, NEW_COMPANION, offerIsOnSheet, readSheetReply, soundsAtRisk, STYLE_PRESETS, wantsBestModel, type Companion, withStyle } from './companion';
+import { afterNotesEdit, buildTurn, NEW_COMPANION, offerIsOnSheet, readSheetReply, soundsAtRisk, wantsBestModel, type Companion } from './companion';
+import { depthOf, STYLE_PRESETS, withStyle } from './personality';
 
 const DAY = '2026-12-22';
 const buildSystemPrompt = (sheet: ReturnType<typeof createBlankSheet>, companion: Companion, today: string) => buildTurn(sheet, companion, today, [], '18:00').system;
@@ -63,10 +64,37 @@ describe('the sheet’s own chat', () => {
     expect(system('morning')).not.toContain('If they sound low');
   });
 
+  it('nudges only as hard as they asked, and never about health or to shame', () => {
+    const system = (style: string) => buildTurn(createBlankSheet(), { ...NEW_COMPANION, style }, DAY, [{ from: 'me', text: 'morning', at: DAY }], '18:00').system;
+    expect(system('Kind friend')).not.toContain('HOW HARD TO NUDGE');
+    expect(system('Keep me on track')).toContain('STEADY.');
+    expect(system('Be firm')).toMatch(/FIRM, because they asked[\s\S]*Never shame[\s\S]*health, food[\s\S]*stop at once on a hard day/);
+    expect(system('Be firm\nactually, gentler')).not.toContain('HOW HARD TO NUDGE');
+  });
+
+  it('says how long something has slipped once, never twice', () => {
+    const system = (style: string, theirs: string) => buildTurn(createBlankSheet(), { ...NEW_COMPANION, style }, DAY, [{ from: 'me', text: 'hey', at: DAY }, { from: 'ai', text: theirs, at: DAY }, { from: 'me', text: 'later', at: DAY }], '18:00').system;
+    expect(system('Be firm', 'You have put it off for three weeks.')).toContain('Do not say it again');
+    expect(system('Be firm', 'What got in the way?')).not.toContain('Do not say it again');
+    expect(system('Kind friend', 'It has been three weeks!')).not.toContain('Do not say it again');
+    expect(system('Be firm', 'Hi')).toContain('Never use a missed streak, a loss or anything painful');
+  });
+
+  it('asks for recap words in an ordinary moment only, and forgets them with the note they came from', () => {
+    const facts = ['Likes tea', 'Plays bass', 'Has a cat'].map((text, i) => ({ id: `f${i}`, text, at: '2026-12-20T10:00:00.000Z', chatId: 'c', said: text }));
+    const at = `${DAY}T18:00:00.000Z`;
+    const system = (text: string, more: Partial<Companion> = {}) => buildTurn(createBlankSheet(), { ...NEW_COMPANION, facts, ...more }, DAY, [{ from: 'me', text, at }], '18:00').system;
+    expect(system('morning')).toContain('Also fill "recap"');
+    for (const not of [system('awful day'), system('my nan died'), system('morning', { style: 'Just the sheet: brief' }), system('morning', { interview: 'active' }), system('morning', { recap: { text: '', at } })]) expect(not).not.toContain('Also fill "recap"');
+    const had: Companion = { ...NEW_COMPANION, facts, recap: { text: 'You like tea?', at } };
+    expect(afterNotesEdit(had, { ...had, facts: facts.slice(1) }).recap).toEqual({ text: '', at });
+    expect(afterNotesEdit(had, { ...had, style: 'x' }).recap).toBe(had.recap);
+  });
+
   it('keeps the few better replies a free key gets for when they count', () => {
     const best = (text: string, style = 'A coach', hard = false) => wantsBestModel({ ...NEW_COMPANION, style }, [{ from: 'me', text, at: DAY }], hard);
     for (const t of ['morning', 'did my stretches', 'what should I do first today?']) expect(best(t), t).toBe(false);
-    for (const t of ['awful day, got shouted at', 'my nan died in march', 'I can’t cope with this', 'didnt do any of it again', 'I want to die', 'so '.repeat(80)]) expect(best(t, 'playful'), t).toBe(true);
+    for (const t of ['awful day, got shouted at', 'my nan died in march', 'I can’t cope with this', 'didnt do any of it again', 'maybe ill never finish it', 'I want to die', 'so '.repeat(80)]) expect(best(t, 'playful'), t).toBe(true);
     expect(best('ok', 'playful', true)).toBe(true);
     expect(best('why do I always leave things unfinished until the end?', 'go deep with me')).toBe(true);
     // The message after a heavy one still counts.
@@ -122,7 +150,7 @@ describe('changing how the sheet talks', () => {
     const asked = { ...NEW_COMPANION, style: 'Gentle', depth: 'deep' as const };
     expect(depthOf(asked)).toBe('deep');
     for (const style of ['Keep it light and playful', STYLE_PRESETS[0].style, '']) {
-      const next = withStyle(asked, style);
+      const next = withStyle(asked, style, DAY);
       expect(next.depth).toBeUndefined();
       expect(next.style).toBe(style);
       expect(depthOf(next)).toBe(depthOf({ style }));

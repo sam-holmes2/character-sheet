@@ -35,6 +35,7 @@ export async function getCapabilities(): Promise<CsCapabilities> {
           sensitiveWords: Array.isArray(data.sensitiveWords)
             ? data.sensitiveWords.filter((w): w is string => typeof w === 'string' && w.length > 0)
             : undefined,
+          handoffApp: typeof data.handoffApp === 'string' && data.handoffApp ? data.handoffApp : undefined,
         };
         return cached;
       } catch {

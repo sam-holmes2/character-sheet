@@ -116,7 +116,7 @@ public final class BackgroundSyncStore {
                 obj.optBoolean("checkInEnabled", true),
                 obj.optBoolean("questsEnabled", true),
                 obj.optBoolean("windDownEnabled", true),
-                obj.optString("quietStart", "22:30"),
+                obj.optString("quietStart", RemoteSheetReconciler.NotifyPrefs.QUIET_START),
                 obj.optString("quietEnd", "08:00")
             );
         } catch (JSONException e) {

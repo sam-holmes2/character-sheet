@@ -39,6 +39,7 @@ export const OP_EGRESS: { readonly [K in OpType]: 'sync' | 'local' } = {
   editRosterText: 'sync',
   upsertMinion: 'sync',
   removeMinion: 'sync',
+  removeRow: 'sync',
   editDetails: 'sync',
   setScores: 'sync',
   hitEnemy: 'sync',

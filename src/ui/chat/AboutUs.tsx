@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { loadCompanion, saveCompanion } from '../../adapters/companionStore';
-import { STYLE_MAX, STYLE_PRESETS, withStyle, type Companion } from '../../domain/companion';
+import { notesEdited } from '../../adapters/outreach';
+import { afterNotesEdit, type Companion } from '../../domain/companion';
+import { linesOf, pushOf, STYLE_MAX, STYLE_PRESETS, togglePreset, withPush, withStyle, type Push } from '../../domain/personality';
+import { useSheetStore } from '../../state/useSheetStore';
+import { EditorPopout } from '../components/EditorPopout';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import '../welcome/quickstart.css';
 import './sheetChat.css';
@@ -10,9 +14,14 @@ export function SavedAboutUs() {
   const [companion, setCompanion] = useState<Companion | null>(null);
   const [failed, setFailed] = useState<'open' | 'save' | null>(null);
   useEffect(() => { void loadCompanion().then(setCompanion, () => setFailed('open')); }, []);
-  const keep = (next: Companion) => {
+  const { sheet } = useSheetStore();
+  const keep = (edited: Companion) => {
+    const next = companion ? afterNotesEdit(companion, edited, sheet.name) : edited;
     setCompanion(next);
-    void saveCompanion(next).then(() => setFailed(null), () => setFailed('save'));
+    void saveCompanion(next).then(() => {
+      setFailed(null);
+      notesEdited(companion ?? edited, next, sheet);
+    }, () => setFailed('save'));
   };
   return (
     <>
@@ -26,18 +35,45 @@ export function SavedAboutUs() {
 /** What shapes the chat, all of it the player's to read, change and remove. */
 export function AboutUs({ companion, onChange }: { companion: Companion; onChange: (next: Companion) => void }) {
   const [style, setStyle] = useState(companion.style);
+  const change = (next: string) => {
+    const changed = withStyle(companion, next, new Date().toISOString());
+    setStyle(changed.style);
+    if (changed !== companion) onChange(changed);
+  };
+  const [showEarlier, setShowEarlier] = useState(false);
+  const lines = linesOf(style);
+  const push = pushOf({ style });
+  const earlier = [...(companion.styleWas ?? [])].reverse();
   return (
     <section aria-label="Settings">
       <label className="cs-quickstart-field">
-        In your words
-        <GrowingTextarea value={style} maxLength={STYLE_MAX} placeholder="Plain, friendly and quiet" onChange={(e) => setStyle(e.target.value)} onBlur={() => { if (style.trim() !== companion.style) onChange(withStyle(companion, style.trim())); }} />
+        In your words, one thing on each line
+        <GrowingTextarea value={style} maxLength={STYLE_MAX} placeholder="Plain, friendly and quiet" onChange={(e) => setStyle(e.target.value)} onBlur={() => change(style)} />
       </label>
+      <p>You can also just tell me in chat. If two lines clash, I follow the lower one.</p>
       <div className="cs-sheet-chat-options" role="group" aria-label="Quick picks">
         {STYLE_PRESETS.map((p) => (
-          <button key={p.label} type="button" className={`cs-btn ${style === p.style ? 'cs-btn-gold' : ''}`} aria-pressed={style === p.style} onClick={() => { setStyle(p.style); onChange(withStyle(companion, p.style)); }}>{p.label}</button>
+          <button key={p.label} type="button" className={`cs-btn ${lines.includes(p.style) ? 'cs-btn-gold' : ''}`} aria-pressed={lines.includes(p.style)} onClick={() => change(togglePreset(style, p.style))}>{p.label}</button>
         ))}
-        <button type="button" className="cs-btn" disabled={!style} onClick={() => { setStyle(''); onChange(withStyle(companion, '')); }}>Reset</button>
+        <button type="button" className="cs-btn" disabled={!style} onClick={() => change('')}>Reset</button>
       </div>
+      <div className="cs-sheet-chat-options" role="group" aria-label="How firmly I nudge you">
+        <p>How firmly I nudge you</p>
+        {(['gentle', 'steady', 'firm'] as Push[]).map((p) => (
+          <button key={p} type="button" className={`cs-btn ${push === p ? 'cs-btn-gold' : ''}`} aria-pressed={push === p} onClick={() => { if (push !== p) change(withPush(style, p)); }}>{p[0].toUpperCase() + p.slice(1)}</button>
+        ))}
+      </div>
+      {earlier.length ? (
+        <EditorPopout label="Earlier versions" title="Earlier versions" open={showEarlier} onOpenChange={setShowEarlier}>
+          {earlier.map((v, i) => (
+            <div key={`${v.at}-${i}`} className="cs-sheet-chat-fact">
+              <p style={{ whiteSpace: 'pre-line' }}>{v.style}</p>
+              <small>Until {new Date(v.at).toLocaleDateString([], { dateStyle: 'medium' })}</small>
+              <button type="button" className="cs-btn" onClick={() => { change(v.style); setShowEarlier(false); }}>Use this one</button>
+            </div>
+          ))}
+        </EditorPopout>
+      ) : null}
       <h3>What I know about you</h3>
       {companion.facts.length === 0 ? <p>Nothing yet.</p> : <p>What fits the chat is sent to Google with each message.</p>}
       {companion.facts.map((f) => (

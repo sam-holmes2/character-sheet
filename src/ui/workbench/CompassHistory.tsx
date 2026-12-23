@@ -106,7 +106,7 @@ export function ReceiptView({ item, compare }: { item: CompassReceipt; compare: 
           </li>)}</ol>
         </HistoryPanel> : <small>Original wording unavailable</small>}
       </section>)}
-      <p>Dreaming · {reviews[item.dreaming] ?? 'Unknown'}</p>
+      <p>AI review · {reviews[item.dreaming] ?? 'Unknown'}</p>
       {item.outcomes.map((o, i) => <section key={i}>
         <strong>{o.previous ? 'Before your update' : 'Reported outcome'}</strong><When at={o.at} />
         {o.reported.map((change, j) => <p key={j}>{change}</p>)}

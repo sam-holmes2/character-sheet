@@ -174,11 +174,11 @@ describe('quest clean-up replays', () => {
 
   it('sanitizes backfillQuestHistory and applies it idempotently with zero XP', () => {
     const [batch] = sanitizeReplaysForTitles([{ id: 'rp_2026-12-19-habit-backfill', label: 'hist', ops: [
-      { type: 'backfillQuestHistory', questId: 'quest-sparring', dates: ['2026-11-10', 'bad-date', '2026-11-10', '2026-11-06'] },
-      { type: 'backfillQuestHistory', questId: 'quest-sparring', dates: ['not-a-day'] },
+      { type: 'backfillQuestHistory', questId: 'quest-choir', dates: ['2026-11-10', 'bad-date', '2026-11-10', '2026-11-06'] },
+      { type: 'backfillQuestHistory', questId: 'quest-choir', dates: ['not-a-day'] },
     ] }]);
     expect(batch.ops).toEqual([
-      { type: 'backfillQuestHistory', questId: 'quest-sparring', dates: ['2026-11-06', '2026-11-10'], outcome: 'on_time' },
+      { type: 'backfillQuestHistory', questId: 'quest-choir', dates: ['2026-11-06', '2026-11-10'], outcome: 'on_time' },
     ]);
     const sheet = seedForTitles('2026-12-19');
     const beforeXp = sheet.xpTotal;
@@ -186,7 +186,7 @@ describe('quest clean-up replays', () => {
     const after2 = applyForTitles(after1, batch.ops, '2026-12-19').sheet;
     expect(after1.xpTotal).toBe(beforeXp);
     expect(after2).toEqual(after1);
-    const q = after1.quests.find((x) => x.id === 'quest-sparring')!;
+    const q = after1.quests.find((x) => x.id === 'quest-choir')!;
     expect(q.completedDates).toContain('2026-11-06');
     expect(q.completedDates).toContain('2026-11-10');
   });
@@ -210,16 +210,16 @@ describe('quest clean-up replays', () => {
   it('sanitizes removeJournalEntry to importer-made ids only', () => {
     const [batch] = sanitizeReplaysForTitles([{ id: 'rp_2026-12-19-journal-rm', label: 'rm', ops: [
       { type: 'removeJournalEntry', entryId: 'imp-period-week-2026-W43-journal' },
-      { type: 'removeJournalEntry', entryId: 'j-sam-own-entry' },
+      { type: 'removeJournalEntry', entryId: 'j-own-entry' },
     ] }]);
     expect(batch.ops).toEqual([{ type: 'removeJournalEntry', entryId: 'imp-period-week-2026-W43-journal' }]);
     const sheet = seedForTitles('2026-12-19');
     const seeded = applyForTitles(sheet, [
       { type: 'upsertJournalEntry', entry: { id: 'imp-period-week-2026-W43-journal', date: '2026-10-19', kind: 'reflection', text: 'dup' } },
-      { type: 'upsertJournalEntry', entry: { id: 'j-sam-own-entry', date: '2026-10-19', kind: 'reflection', text: 'keep' } },
+      { type: 'upsertJournalEntry', entry: { id: 'j-own-entry', date: '2026-10-19', kind: 'reflection', text: 'keep' } },
     ], '2026-12-19').sheet;
     const after = applyForTitles(seeded, batch.ops, '2026-12-19').sheet;
-    expect(after.story.journal.map((j) => j.id)).toContain('j-sam-own-entry');
+    expect(after.story.journal.map((j) => j.id)).toContain('j-own-entry');
     expect(after.story.journal.map((j) => j.id)).not.toContain('imp-period-week-2026-W43-journal');
   });
 });

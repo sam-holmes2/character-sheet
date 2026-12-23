@@ -69,7 +69,7 @@ export class NoSharedSheetError extends PlainError {
   }
 }
 
-const isDemoSheet = (s: Pick<SheetV2, 'name'>): boolean => s.name === 'Steve' || s.name === 'Rowan' || s.name === 'Adventurer';
+const isDemoSheet = (s: Pick<SheetV2, 'name'>): boolean => s.name === 'Steve' || s.name === 'Adventurer';
 
 /** Set once a visitor chooses "Start my own sheet", so a demo build stops booting Steve. */
 export const OWN_SHEET_KEY = 'cs-own-sheet';
@@ -124,6 +124,8 @@ export interface SheetStoreValue {
   saveBackup: () => Promise<void>;
   loadSafetyCopies: () => Promise<SafetyCopy[]>;
   lastNotice: string | null;
+  /** Goes up with each change that Undo can take back, so a notice knows whether to offer it. */
+  undoableChanges: number;
   recordCheckIn: (patch: Partial<Record<MeasureId, number>>, note?: string, dateIso?: string) => void;
   toggleQuestDoneToday: (questId: string, dateIso?: string) => void;
   setQuestOutcome: (questId: string, outcome: QuestOutcome | 'clear', dateIso?: string) => void;
@@ -202,6 +204,9 @@ interface UndoEntry {
   kind: 'op' | 'replace';
 }
 
+/** What to say once the app has restarted after restoring a backup. */
+const RESTORED = 'cs-restored';
+
 export function SheetProvider({
   children,
   storage: providedStorage,
@@ -233,6 +238,7 @@ export function SheetProvider({
   const [driveError, setDriveError] = useState<string | null>(null);
   const [pendingEdits, setPendingEdits] = useState(0);
   const [lastNotice, setLastNotice] = useState<string | null>(null);
+  const [undoableChanges, setUndoableChanges] = useState(0);
   const [storageDurability, setStorageDurability] = useState<StorageDurability>('device');
   const saveRevision = useRef(0);
   const durabilityRef = useRef<StorageDurability>('device');
@@ -349,6 +355,7 @@ export function SheetProvider({
     const next = [...undoStackRef.current.slice(-(MAX_UNDO_HISTORY - 1)), entry];
     undoStackRef.current = next;
     setUndoStack(next);
+    setUndoableChanges((n) => n + 1);
   }, []);
 
   const commitTransition = useCallback(
@@ -391,6 +398,14 @@ export function SheetProvider({
     },
     [persistNext, runOps, todayIso],
   );
+
+  // Restarting after a full restore clears Undo, so say where the sheet from before went.
+  useEffect(() => {
+    const words = sessionStorage.getItem(RESTORED);
+    if (loading || !words) return;
+    sessionStorage.removeItem(RESTORED);
+    setLastNotice(words);
+  }, [loading]);
 
   /** Whole-sheet replacement (Import, Reset, Drive pull): a fresh checkpoint for every device. */
   const replaceSheet = useCallback(
@@ -456,6 +471,7 @@ export function SheetProvider({
   const importJson = useCallback(
     (raw: unknown) => {
       const { sheet: imported, records, prefs } = parseBackup(raw);
+      const kept = !isUntouchedBlankSheet(sheetRef.current);
       replaceSheet(imported, true);
       for (const [key, value] of Object.entries(prefs)) {
         try {
@@ -464,6 +480,7 @@ export function SheetProvider({
           break; // storage blocked: the sheet still restores
         }
       }
+      setLastNotice(`Imported sheet for ${imported.name}`);
       if (Object.keys(records).length === 0) return;
       void (async () => {
         try {
@@ -471,12 +488,12 @@ export function SheetProvider({
           if ((await saveSheet(sheetRef.current)) !== 'device') return;
           await engineRef.current?.flush();
           // An open chat still holds what it knew before, and would save that over the restored record.
+          sessionStorage.setItem(RESTORED, `${imported.name} is restored.${kept ? ' Your sheet from before is kept in Settings, Restore.' : ''}`);
           window.location.reload();
         } catch {
           setLastNotice('Your sheet is back, but some chats or settings are not. Keep the backup, free up some space on this device and restore it again.');
         }
       })();
-      setLastNotice(`Imported sheet for ${imported.name}`);
     },
     [replaceSheet, saveSheet],
   );
@@ -702,6 +719,7 @@ export function SheetProvider({
       saveBackup,
       loadSafetyCopies,
       lastNotice,
+      undoableChanges,
       recordCheckIn: (patch, note, dateIso) => {
         dispatch([{ type: 'checkIn', patch, note, dateIso: dateIso ?? todayIso }]);
       },
@@ -799,6 +817,7 @@ export function SheetProvider({
       saveBackup,
       loadSafetyCopies,
       lastNotice,
+      undoableChanges,
       dispatch,
       undo,
       importJson,

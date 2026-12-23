@@ -1,8 +1,9 @@
 import { test, expect, savedSheetJson } from './fixtures';
-import { showHeader } from './sections';
+import { giveOwnEvening, showHeader } from './sections';
 
 test('activity-window shows scheduled choices first and removes them at expiry', async ({ page, isMobile }) => {
   await page.clock.install({ time: await page.evaluate(() => new Date(2026, 11, 22, 22, 29).getTime()) });
+  await giveOwnEvening(page);
   await page.goto('/?demo=steve');
   await showHeader(page, isMobile);
   const launch = page.locator('.cs-ring-icon:not(.is-checkin):visible, .csm-icon-btn[aria-label^="Current mode"]:visible, .csm-icon-btn[aria-label="What now?"]:visible');

@@ -64,7 +64,7 @@ describe('core armoury', () => {
 
   it('stays generic: no named person in the shared text', () => {
     const text = CORE_ARMOURY.map((i) => `${i.name} ${i.value} ${i.description}`).join(' ');
-    expect(text).not.toMatch(/\b(Steve|Rowan|he|she|his|her|him)\b/i);
+    expect(text).not.toMatch(/\b(Steve|Juniper|he|she|his|her|him)\b/i);
   });
 
   it('is what the Steve demo shows for each of its items', () => {

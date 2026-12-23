@@ -1,48 +1,59 @@
 import type { ActivityMenuItem, ActivityMenuWindow, JournalEntry } from './types';
 
+/** The one menu that may remind the player and guess when they rest. Its id is stored on every sheet. */
+export const WIND_DOWN_MENU_ID = 'night-winddown';
+
+/**
+ * The same few general ideas for everyone. They wait in the picker: nothing opens or notifies until the
+ * player's own menu sets autoPopup. A person's own activities and bedtime belong on their sheet, never here.
+ */
 export const DEFAULT_ACTIVITY_MENUS: ActivityMenuWindow[] = [
   {
-    id: 'night-winddown',
-    title: 'No-Screen Wind-Down',
-    subtitle: 'After 10:30pm — step away from screens',
-    startTime: '22:30',
-    endTime: '04:00',
+    id: WIND_DOWN_MENU_ID,
+    title: 'Evening ideas',
+    subtitle: 'A few things to try, or add your own',
+    startTime: '19:00',
+    endTime: '22:00',
     enabled: true,
-    autoPopup: true,
+    autoPopup: false,
     activities: [
-      {
-        id: 'act-painting',
-        title: 'Sketching or Craft',
-        note: 'Pencil, watercolour or hands-on craft',
-        durationMins: 25,
-      },
-      {
-        id: 'act-music',
-        title: 'Listening to Music',
-        note: 'Slow album or acoustic set',
-        durationMins: 15,
-      },
-      {
-        id: 'act-stretch',
-        title: 'Stretching',
-        note: 'Floor unwind before bed',
-        durationMins: 15,
-      },
-      {
-        id: 'act-reading',
-        title: 'Reading',
-        note: 'Paper book by warm lamp',
-        durationMins: 25,
-      },
-      {
-        id: 'act-journaling',
-        title: 'Paper Journal',
-        note: 'Pen on paper, zero screens',
-        durationMins: 15,
-      },
+      { id: 'idea-call', title: 'Call a friend', durationMins: 20 },
+      { id: 'idea-read', title: 'Read something', durationMins: 20 },
+      { id: 'idea-bath', title: 'Bath or shower', durationMins: 20 },
+      { id: 'idea-tidy', title: 'Tidy one small thing', durationMins: 10 },
+      { id: 'idea-tomorrow', title: 'Get tomorrow ready', durationMins: 10 },
     ],
   },
 ];
+
+/** The wind-down this sheet's player chose to have come to them, if any. */
+export function ownWindDown(menus: readonly ActivityMenuWindow[]): ActivityMenuWindow | undefined {
+  return menus.find((m) => m.id === WIND_DOWN_MENU_ID && m.enabled && m.autoPopup);
+}
+
+/** Fingerprint of a menu's whole content, so any edit at all makes it a different menu. */
+export function menuFingerprint(m: ActivityMenuWindow): string {
+  const text = JSON.stringify([
+    m.id, m.title, m.subtitle ?? null, m.startTime, m.endTime, m.daysOfWeek ?? null, m.enabled, m.autoPopup,
+    m.activities.map((a) => [a.id, a.title, a.note ?? null, a.durationMins ?? null]),
+  ]);
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+}
+
+/** The menu shipped up to 2.0.4 was one person's evening. Kept only as a fingerprint, to retire it. */
+const RETIRED_MENU = '05e3bac998d9badd';
+
+/** Swaps in the general menu only where the retired one was never changed. Anything edited stays. */
+export function withoutRetiredMenu(menus: ActivityMenuWindow[]): ActivityMenuWindow[] {
+  return menus.map((m) => (menuFingerprint(m) === RETIRED_MENU ? structuredClone(DEFAULT_ACTIVITY_MENUS[0]!) : m));
+}
 
 export function parseHHMM(hhmm: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
@@ -106,7 +117,7 @@ export function getActiveActivityWindows(
 
 /**
  * Stable key for one occurrence of a window: the local date the window opened.
- * An overnight 22:30 -> 04:00 window keeps Saturday's key at Sunday 01:30, so a
+ * An overnight 23:00 -> 04:00 window keeps Saturday's key at Sunday 01:30, so a
  * dismissal before midnight is not undone when the calendar day rolls over.
  */
 export function getWindowOccurrenceKey(

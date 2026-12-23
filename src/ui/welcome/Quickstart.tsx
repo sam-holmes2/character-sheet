@@ -107,7 +107,7 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
     try {
       const doc = read();
       const onlyNamed = isUntouchedBlankSheet({ ...sheet, name: 'Adventurer' });
-      if (!onlyNamed && !window.confirm('Replace what is on your sheet now? You can Undo straight after.')) return;
+      if (!onlyNamed && !window.confirm('Replace what is on your sheet now? The sheet you have now is kept in Settings, Restore.')) return;
       importJson(doc);
       if (words) void savePastedChat(words).catch(() => notify('Your sheet is filled in, but the pasted answer could not be kept in Past chats.'));
       keepOpen(false);

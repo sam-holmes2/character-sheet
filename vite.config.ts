@@ -69,6 +69,12 @@ function defaultCapabilitiesPlugin(): Plugin {
   };
 }
 
+/**
+ * Raise this when something of the owner's moves out of the core into their private add-on, together with
+ * the add-on's `coreContract`. An older add-on would otherwise start and quietly drop what moved.
+ */
+const NEEDS_ADDON = 2;
+
 async function loadOptionalPlugin(): Promise<Plugin> {
   const fs = (await import(/* @vite-ignore */ 'node:' + 'fs')) as {
     existsSync(p: string): boolean;
@@ -134,7 +140,11 @@ async function loadOptionalPlugin(): Promise<Plugin> {
   const mod = (await import(/* @vite-ignore */ url.pathToFileURL(candidate).href)) as {
     localDevSheetPlugin?: () => Plugin;
     default?: () => Plugin;
+    coreContract?: number;
   };
+  if ((mod.coreContract ?? 1) < NEEDS_ADDON) {
+    throw Error('The private add-on is older than this app and would drop personal defaults. Update the add-on, then start again. Nothing was changed.');
+  }
   const factory = mod.localDevSheetPlugin ?? mod.default;
   return factory ? factory() : defaultCapabilitiesPlugin();
 }

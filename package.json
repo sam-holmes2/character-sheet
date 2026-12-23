@@ -21,6 +21,7 @@
     "build:android:assets": "node scripts/core-build.ts android-assets",
     "build:android": "node scripts/core-build.ts android",
     "smoke": "node scripts/smoke.ts",
+    "phone": "node scripts/phone-test.ts",
     "export:public": "vitest run personal/samos-plugin/demo-fingerprint.test.ts && node scripts/export-public.ts",
     "check": "tsc --noEmit && vitest run && node scripts/check-boundary.ts && node scripts/samos-checks.ts && node scripts/smoke.ts",
     "check:boundary": "node scripts/check-boundary.ts",

@@ -175,3 +175,8 @@ dialog.cs-card-reader:not([open]) { display:none }
 .cs-card-reader .cs-card-slot.is-fullscreen {
   scroll-padding-block-start: calc(5rem + env(safe-area-inset-top));
 }
+
+/* Urgent cards: a red chip when anything is urgent, and a badge on the card itself. */
+.cs-card-filters button.is-urgent { border-color:#c0392b; color:#fff; background:#a93226 }
+.cs-card-filters button.is-urgent .cs-card-filter-count { background:#fff; color:#a93226 }
+.cs-card-urgent { display:inline-flex; gap:.4em; align-items:baseline; margin:.25rem 0; padding:.2rem .55rem; border-radius:6px; background:#a93226; color:#fff; font-size:1rem }

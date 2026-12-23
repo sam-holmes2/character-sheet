@@ -85,6 +85,7 @@ export function ScheduledMessages() {
           <label>Until <input type="time" value={chat.to} onChange={(e) => { if (e.target.value > chat.from) setChat({ to: e.target.value }); }} /></label>
           {tick('About my quests', chat.about.quests, (quests) => setChat({ about: { ...chat.about, quests } }))}
           {tick('About things I told you', chat.about.talks, (talks) => setChat({ about: { ...chat.about, talks } }))}
+          {tick('A recap now and then of what you’ve learned about me', chat.about.recaps, (recaps) => setChat({ about: { ...chat.about, recaps } }))}
         </>
       ) : null}
       {tick('Show the words on a locked phone', prefs.showWhenLocked, (showWhenLocked) => setPref({ showWhenLocked }))}

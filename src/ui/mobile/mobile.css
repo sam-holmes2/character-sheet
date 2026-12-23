@@ -134,13 +134,21 @@ dialog.csm-scrim::backdrop { background: transparent; }
 .csm-quickadd .cs-btn { min-height: 46px; padding: 0 1.1rem; }
 
 .csm-toast { position: fixed; left: 0.7rem; right: 5rem; bottom: calc(5.5rem + env(safe-area-inset-bottom)); z-index: 65; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.35rem 0.4rem 0.35rem 0.8rem; min-height: 48px; background: var(--cs-surface-3); border: 1px solid var(--cs-border-strong); border-radius: 8px; box-shadow: 0 4px 14px var(--cs-shadow); }
-.csm-toast span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Above an open card, so a change made there can be undone. Chat and Workout say what changed themselves, and it would cover their controls. */
+.csm-toast { z-index: 95; }
+:root:has(.cs-journal, .cs-wo) .csm-toast { display: none; }
+/* Clear of the big button at the bottom of these pages. */
+:is(.csf-page, .csm-addbtn) ~ .csm-toast { right: 0.7rem; bottom: calc(9.6rem + env(safe-area-inset-bottom)); }
+/* The whole message: some say what was not saved and what to do about it. */
+.csm-toast span { min-width: 0; overflow-wrap: anywhere; }
 .csm-toast button { min-height: 40px; padding: 0 0.8rem; background: none; border: 0; color: var(--cs-quest-gold); font-weight: 600; }
 
 .csm-bar { position: fixed; inset: auto 0 0; z-index: 40; display: flex; flex-wrap: wrap; container: phone-dock / inline-size; max-width: 600px; margin: 0 auto; padding: 0.25rem 0.2rem calc(0.25rem + env(safe-area-inset-bottom)); background: #1d150f; border-top: 1px solid var(--cs-border-strong); }
 .csm-bar button { flex: 1 0 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.1rem; min-height: 56px; padding: 0; background: none; border: 0; font: 600 1rem/1 var(--cs-font-body); white-space: nowrap; color: var(--cs-ink-muted); }
 .csm-bar img { width: 42px; height: 42px; object-fit: contain; border-radius: 6px; opacity: 0.95; }
 .csm-bar .is-current { color: var(--cs-quest-gold); }
+.csm-bar-chat { position: relative; }
+.csm-unseen { position: absolute; top: 0; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--cs-quest-gold); border: 2px solid #1d150f; }
 .csm-bar .is-current img { opacity: 1; }
 .csm-bar .is-raised img { width: 56px; height: 56px; margin-top: -24px; border-radius: 50%; opacity: 1; border: 2px solid var(--cs-brass); background: var(--cs-surface); }
 /* Always one row: a second row would cover the Check-in button above it. Large text caps at what five captions can fit. */

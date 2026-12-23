@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { applySheetOperations } from '../domain/actions';
 import { createBlankSheet } from '../domain/blankSheet';
 import { normalizeV2 } from '../domain/importV1';
-import { buildBackup, mergeRecord, parseBackup, sheetProblem, withSafetyCopy, type SafetyCopy } from './deviceBackup';
+import { DEFAULT_OUTREACH, NEW_OUTREACH, type Outreach } from '../domain/outreach';
+import { buildBackup, mergeRecord, parseBackup, restoreRecord, sheetProblem, withSafetyCopy, type SafetyCopy } from './deviceBackup';
 
 const sheet = (name: string) => ({ ...createBlankSheet('2026-12-22'), name });
 const day = (n: number, hour = 9) => new Date(Date.UTC(2026, 11, n, hour));
@@ -80,6 +81,18 @@ describe('backup file', () => {
     expect(mergeRecord({ style: '', facts: [], interview: 'none' }, old)).toEqual(old);
     const mine = { style: 'Coach', facts: [fact('f2', '2026-12-20')], interview: 'active' };
     expect(mergeRecord(mine, old)).toEqual({ ...mine, facts: [fact('f1', '2026-12-01'), fact('f2', '2026-12-20')], chatId: 'c1' });
+  });
+
+  it('how often it messages comes back on a new phone, which is still asked before anything pops up', () => {
+    const chosen = { ...DEFAULT_OUTREACH, everyDays: 2, from: '12:00' };
+    const back = (existing: unknown, restored: unknown) => restoreRecord('outreach', existing, restored) as Outreach;
+    expect(back(NEW_OUTREACH, { ...NEW_OUTREACH, asked: true, prefs: chosen })).toMatchObject({ asked: false, prefs: chosen });
+    // They had turned messages off, so there is nothing to ask.
+    expect(back(NEW_OUTREACH, { ...NEW_OUTREACH, asked: true, prefs: { ...chosen, on: false } })).toMatchObject({ asked: true, prefs: { on: false } });
+    // An answer already given on this phone wins, and an older backup without the choice changes nothing.
+    const mine = { ...NEW_OUTREACH, asked: true, prefs: { ...DEFAULT_OUTREACH, everyDays: 7 } };
+    expect(back(mine, { ...NEW_OUTREACH, asked: true, prefs: chosen }).prefs.everyDays).toBe(7);
+    expect(back(NEW_OUTREACH, {})).toEqual(NEW_OUTREACH);
   });
 
   it('restoring never removes a key or a message already on the device', () => {

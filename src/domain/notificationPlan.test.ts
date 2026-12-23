@@ -101,7 +101,10 @@ describe('notificationPlan', () => {
 
   it('schedules night wind-down unless logged or dismissed today, and uses separate ID bands', () => {
     const now = new Date(2026, 11, 19, 18, 0, 0);
-    const sheet = createDemoSheet('2026-12-19');
+    const shared = createDemoSheet('2026-12-19');
+    // The shared ideas wait to be opened. Only a menu the player set to come to them sends anything.
+    expect(planNotifications(shared, DEFAULT_NATIVE_NOTIFY_PREFS, now).some((p) => p.id === WINDDOWN_NOTIFICATION_ID)).toBe(false);
+    const sheet = { ...shared, activityMenus: shared.activityMenus.map((m) => ({ ...m, startTime: '21:15', autoPopup: true })) };
     const planned = planNotifications(sheet, DEFAULT_NATIVE_NOTIFY_PREFS, now);
     const windDown = planned.find((p) => p.id === WINDDOWN_NOTIFICATION_ID);
     expect(windDown).toBeDefined();

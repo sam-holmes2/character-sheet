@@ -18,7 +18,7 @@ describe('core bestiary', () => {
 
   it('stays generic: no named person in the shared text', () => {
     const text = CORE_BESTIARY.map((e) => `${e.name} ${e.desc} ${e.counter}`).join(' ');
-    expect(text).not.toMatch(/\b(Steve|Rowan|he|she|his|her|him)\b/i);
+    expect(text).not.toMatch(/\b(Steve|Juniper|he|she|his|her|him)\b/i);
   });
 
   it('is what the Steve demo shows for each of its enemies', () => {

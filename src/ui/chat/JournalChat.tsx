@@ -31,12 +31,14 @@ import {
   type JournalReply,
   type LocalLlmConfig,
 } from '../../domain/journalModes';
+import { AT_RISK_REPLY, soundsAtRisk, STILL_AT_RISK_REPLY } from '../../domain/atRisk';
 import type { InboxEntry, SheetOperation, SheetV2 } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
 import { useEscapeClose } from '../components/useEscapeClose';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import { useCapabilities } from '../capabilities';
 import { aiChatWanted, SheetChat, wantAiChat } from './SheetChat';
+import { HelpNow } from './HelpNow';
 import { SavedChats, useSavedChats } from './SavedChats';
 
 /**
@@ -188,6 +190,9 @@ function sessionTabLabel(s: ChatSession, idx: number): string {
   }
   return `Chat ${idx + 1}`;
 }
+
+/** Stays for the next few messages, and shows whatever answers them, or if nothing can. */
+const lately = (s: ChatSession) => [s.cardNote, ...s.messages.slice(-8).filter((m) => m.role === 'user').map((m) => m.text)];
 
 export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, onClose }: JournalChatProps) {
   const { sheet, todayIso, applyOperations, canUndo, undo } = useSheetStore();
@@ -353,6 +358,10 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     const activeBackend = backendRef.current;
     const activeLocalLlm = localLlmRef.current;
     const activeGeminiKey = geminiKeyRef.current;
+    // Someone at risk gets help first: no commands are looked for, and nothing they say changes the sheet.
+    const said = [...history].reverse().find((m) => m.role === 'user')?.text ?? '';
+    const atRisk = soundsAtRisk(said);
+    const stillAtRisk = atRisk || history.slice(-8).some((m) => m.role === 'user' && soundsAtRisk(m.text));
 
     updateSession(targetSessionId, (s) => ({
       ...s,
@@ -418,6 +427,10 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
           }));
           return;
         }
+        if (atRisk) {
+          updateSession(targetSessionId, (s) => ({ ...s, messages: [...s.messages, { id: `a-${Date.now()}`, role: 'ai', text: AT_RISK_REPLY }] }));
+          return;
+        }
         const adapter =
           activeBackend === 'byo-gemini'
             ? new ByoGeminiAdapter({ apiKey: activeGeminiKey })
@@ -435,7 +448,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
             {
               id: `a-${Date.now()}`,
               role: 'ai',
-              text: proposal.reply,
+              text: hasOps || !stillAtRisk ? proposal.reply : STILL_AT_RISK_REPLY,
               backendLabel: CHAT_BACKEND_LABELS[activeBackend],
               proposedOps: hasOps ? proposal.operations : undefined,
               applied: shouldAutoApply,
@@ -456,7 +469,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
           history.map(({ role, text }) => ({ role, text })),
           sheet,
         );
-        const hasOps = res.operations.length > 0;
+        const hasOps = !atRisk && res.operations.length > 0;
         const shouldAutoApply = hasOps && autoApplyRef.current;
         if (shouldAutoApply) {
           applyBatch(res.operations, targetSession.seedEntry);
@@ -518,7 +531,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
         }));
         return;
       }
-      const hasOps = Boolean(body.proposedOps && body.proposedOps.length > 0);
+      const hasOps = !atRisk && Boolean(body.proposedOps && body.proposedOps.length > 0);
       const shouldAutoApply = hasOps && autoApplyRef.current;
       if (shouldAutoApply && body.proposedOps) {
         applyBatch(body.proposedOps, targetSession.seedEntry);
@@ -541,7 +554,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
             mode: body.mode ?? undefined,
             account: body.account,
             ...(localTag ? { backendLabel: localTag } : {}),
-            proposedOps: body.proposedOps,
+            proposedOps: hasOps ? body.proposedOps : undefined,
             applied: shouldAutoApply,
           },
         ],
@@ -554,7 +567,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
             ? err instanceof Error && err.message
               ? err.message
               : 'Could not run that chat request.'
-            : 'The local Chat bridge is not reachable. It runs on the Mac at 127.0.0.1.',
+            : 'That chat is not connected right now. Try again, or pick another in Settings.',
       }));
     } finally {
       updateSession(targetSessionId, (s) => ({ ...s, busy: false }));
@@ -976,7 +989,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
                   : backend === 'byo-gemini'
                     ? 'Gemini BYO is for non-journal sheet commands (add, edit, shift or log quests and measures).'
                     : (!import.meta.env.DEV || !caps.journalChat) && (backend === 'personal-claude' || backend === 'codex')
-                      ? 'Private Claude/Codex chat runs on the Mac (127.0.0.1). Switch to Offline Smart Triage, Local LLM, or Gemini in Settings.'
+                      ? 'That chat is not available here. Pick another in Settings.'
                       : active.lead === 'ai'
                         ? 'AI leads: pick a mode or click AI leads to open with a question.'
                         : `Write freely, or ask to update your sheet. ${active.mode === 'auto' ? 'Auto follows what you need.' : MODE_INFO[active.mode].blurb}.`}
@@ -1045,6 +1058,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
           {active.busy ? <p className="cs-journal-typing">…</p> : null}
         </div>
 
+        <HelpNow said={lately(active)} />
         {active.error ? <p className="cs-card-error">{active.error}</p> : null}
         {active.handoff ? (
           <div className="cs-journal-handoff">
@@ -1063,12 +1077,12 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
                 updateSession(active.id, (s) => ({ ...s, handedOff: true }));
               }}
             >
-              Continue in Antigravity
+              Continue in {caps.handoffApp ?? 'another AI app'}
             </button>
             {active.handedOff ? (
               <span>Copied. Paste it into a new chat in your local AI project.</span>
             ) : (
-              <span>Copies the chat so far and opens Antigravity.</span>
+              <span>Copies the chat so far.</span>
             )}
           </div>
         ) : null}

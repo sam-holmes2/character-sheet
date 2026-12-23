@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankSheet } from './blankSheet';
 import { buildTurn, NEW_COMPANION, readSheetReply } from './companion';
-import { addFacts, holdBackSensitive, keepSummary, noteAsked, openThreads, settleThreads, stretchesOf, summariesAfterEdit, whatToSend, type ChatSummary, type KnownFact } from './recall';
+import { addFacts, holdBackSensitive, keepSummary, noteAsked, openThreads, recapNotes, safeRecap, settleThreads, stretchesOf, summariesAfterEdit, whatToSend, type ChatSummary, type KnownFact } from './recall';
 
 const DAY = '2026-12-22';
 const daysAgo = (n: number) => new Date(Date.parse(DAY) - n * 86_400_000).toISOString();
@@ -157,8 +157,8 @@ describe('what goes with each message', () => {
     const turn = buildTurn(createBlankSheet(), mine, DAY, long, '18:00');
     expect(turn.system.length + turn.messages.reduce((n, m) => n + m.text.length, 0)).toBeLessThan(17_000);
     expect(turn.system).not.toContain('CREATURES\n');
-    // A budget for a short chat too. Raise it only on purpose: every message pays for it.
-    expect(buildTurn(createBlankSheet(), { ...mine, facts: MONTHS.slice(0, 5) }, DAY, [me('hello')], '18:00').system.length).toBeLessThan(7_250);
+    // A budget for a short chat too. Raise it only on purpose: every message pays for it, unlike a weekly recap.
+    expect(buildTurn(createBlankSheet(), { ...mine, recap: { text: '', at: `${DAY}T00:00:00.000Z` }, facts: MONTHS.slice(0, 5) }, DAY, [me('hello')], '18:00').system.length).toBeLessThan(7_250);
     expect(buildTurn(createBlankSheet(), mine, DAY, [me('can I have a new skill?')], '18:00').system).toContain('CREATURES\n');
     expect(buildTurn(createBlankSheet(), { ...mine, interview: 'active' }, DAY, long, '18:00').system).toContain('CREATURES\n');
   });
@@ -200,6 +200,16 @@ describe('sensitive things', () => {
     expect(learn([], ['Still grieving their grandad'], '', { summaries }).ask).toEqual([]);
     expect(learn([], ['Behind on the loan'], '', { summaries }).ask).toEqual([{ text: 'Behind on the loan', kind: 'avoid', sensitive: true }]);
     expect(learn([], ['Still grieving their grandad'], 'They miss their grandad since he died.', { facts: [fact('Their grandad died in spring', 9)] })).toMatchObject({ ask: [], summary: 'They miss their grandad since he died.' });
+  });
+
+  it('takes not wanting to talk about it as a no: it is not kept and never asked, then or later', () => {
+    for (const said of ['i dont want to talk about it', 'I’d rather not talk about my nan', 'can we leave it there', 'let’s change the subject', 'don’t really want to go into it']) {
+      const got = holdBackSensitive({ remember: [{ text: 'Their nan died in March', kind: 'avoid', sensitive: true }, { text: 'Does not want to talk about their nan', kind: 'avoid' }, { text: 'Got a dog' }], summary: 'Their nan died in March. They got a dog.' }, { facts: [], chatId: 'c', from: 'start', said });
+      expect(got, said).toMatchObject({ remember: [{ text: 'Got a dog' }], summary: 'They got a dog.', ask: [] });
+      const summaries = keepSummary([], { chatId: 'c', from: 'start', at: daysAgo(0), text: got.summary, sensitive: got.sensitive });
+      expect(learn([], ['Misses their nan since she died'], '', { summaries }).ask, said).toEqual([]);
+    }
+    for (const said of ['i dont talk to him much', 'my nan died in march', 'not chatting to dad']) expect(learn([], ['Their nan died in March'], '', { said }).ask, said).toHaveLength(1);
   });
 
   it('still asks when it only turned up in the summary', () => {
@@ -256,5 +266,29 @@ describe('what a reply adds to memory', () => {
     const known = [fact('Likes tea', 5), fact('Has a cat', 5)];
     expect(summariesAfterEdit(saved, known, [known[1]])!.map((s) => s.text)).toEqual(['They like tea.', 'They have a cat.']);
     expect(summariesAfterEdit(saved, known, known)).toEqual(saved);
+  });
+});
+
+describe('weekly recap', () => {
+  const now = `${DAY}T18:00:00.000Z`;
+  const three = [fact('Likes tea', 3), fact('Plays bass in a band', 2), fact('Their cat is called Biscuit', 1)];
+
+  it('is written only when enough is new, at most weekly, and never from anything sensitive', () => {
+    expect(recapNotes(three, undefined, now)).toEqual(three.map((f) => f.text));
+    expect(recapNotes(three.slice(1), undefined, now)).toEqual([]);
+    expect(recapNotes(three, { text: 'x', at: daysAgo(6) }, now)).toEqual([]);
+    expect(recapNotes(three, { text: 'x', at: daysAgo(8) }, now)).toHaveLength(3);
+    const more = [...three, fact('Their nan died in March', 1), fact('Is seeing a new flatmate', 1, { sensitive: true }), fact('Never mention the marathon', 1, { kind: 'avoid' })];
+    expect(recapNotes(more, undefined, now)).toEqual(three.map((f) => f.text));
+  });
+
+  it('is dropped whole if it touches something sensitive, agreed to or not', () => {
+    expect(safeRecap('You like tea and play bass. Have I got that right?', three, undefined)).toBe(true);
+    expect(safeRecap('You like tea and miss your nan since she died?', three, undefined)).toBe(false);
+    expect(safeRecap('You like tea and trained for the marathon?', [...three, fact('Never mention the marathon', 1, { kind: 'avoid' })], undefined)).toBe(false);
+    expect(safeRecap('Hi Moss, you like tea?', three, [{ chatId: 'c', from: 's', at: now, text: '', sensitive: ['Moss is behind on the loan'] }], 'Moss')).toBe(true);
+    expect(safeRecap('', three, undefined)).toBe(false);
+    expect(safeRecap(`${'You like tea. '.repeat(20)}Right?`, three, undefined)).toBe(false);
+    for (const wrong of ['Moss likes tea. Is that right?', 'You like tea.']) expect(safeRecap(wrong, three, undefined)).toBe(false);
   });
 });

@@ -6,10 +6,11 @@ import { targetKey } from './sportSettings.ts';
  * quest imports (Todoist migration, removable by batch) are accepted.
  */
 import { ROUTINE_IDS, type RoutineExercise, type WorkoutEntry, type WorkoutPlan, type WorkoutRoutines, type WorkoutSession } from './workout.ts';
+import { parseHHMM } from './activityMenu.ts';
 import { LEGACY_REST_KINDS, REST_KINDS, type RestKind } from './restTimers.ts';
 import type { Recurrence } from './recurrence';
 import { validModeLabel, type ModeId } from './modeInference.ts';
-import type { EnemyInfoPatch, EnemyRank, EnemyScore, NewEnemyInput, NewQuestInput, NewSkillInput, SheetOperation, SkillInfoPatch, SkillScore } from './types';
+import type { ActivityMenuWindow, EnemyInfoPatch, EnemyRank, EnemyScore, NewEnemyInput, NewQuestInput, NewSkillInput, SheetOperation, SkillInfoPatch, SkillScore } from './types';
 import { CORE_CLASSES } from './catalogue';
 import { coreEnemyFor } from './bestiary';
 import { isHarness, sanitizeQuestLinks } from './types';
@@ -161,6 +162,25 @@ export function sanitizeWorkoutPlanPatch(raw: unknown): Partial<WorkoutPlan> | n
   return Object.keys(patch).length ? patch : null;
 }
 
+/** A player's own activity menu from a replay: known fields only, and real times. */
+export function sanitizeActivityMenu(raw: unknown): ActivityMenuWindow | null {
+  const m = (raw ?? {}) as Record<string, unknown>;
+  const id = (v: unknown) => (typeof v === 'string' && /^[a-z0-9-]{1,60}$/.test(v) ? v : undefined);
+  const time = (v: unknown) => (typeof v === 'string' && parseHHMM(v) !== null ? v : undefined);
+  const [menuId, title, startTime, endTime] = [id(m.id), str(m.title, 80), time(m.startTime), time(m.endTime)];
+  if (!menuId || !title || !startTime || !endTime) return null;
+  const activities = (Array.isArray(m.activities) ? m.activities : []).slice(0, 40).flatMap((x) => {
+    const a = (x ?? {}) as Record<string, unknown>;
+    const [aId, aTitle, note] = [id(a.id), str(a.title, 80), str(a.note, 160)];
+    if (!aId || !aTitle) return [];
+    const mins = Number.isInteger(a.durationMins) && (a.durationMins as number) > 0 && (a.durationMins as number) <= 600 ? (a.durationMins as number) : undefined;
+    return [{ id: aId, title: aTitle, ...(note ? { note } : {}), ...(mins ? { durationMins: mins } : {}) }];
+  });
+  if (!activities.length) return null;
+  const subtitle = str(m.subtitle, 160);
+  return { id: menuId, title, ...(subtitle ? { subtitle } : {}), startTime, endTime, enabled: m.enabled === true, autoPopup: m.autoPopup === true, activities };
+}
+
 /** A logged session from a replay: allowlisted fields only. */
 export function sanitizeWorkoutSession(raw: unknown): WorkoutSession | null {
   const x = (raw ?? {}) as Record<string, unknown>;
@@ -281,6 +301,7 @@ export interface ReplayBatch {
     | { type: 'setScores' }
     | { type: 'updateQuest' }
     | { type: 'setWorkoutPlan' }
+    | { type: 'upsertActivityMenu' }
     | { type: 'saveWorkout' }
     | { type: 'setQuestOutcome' }
     | { type: 'backfillQuestHistory' }
@@ -514,6 +535,9 @@ export function sanitizeReplays(raw: unknown): ReplayBatch[] {
       } else if (o?.type === 'setWorkoutPlan') {
         const patch = sanitizeWorkoutPlanPatch(o.patch);
         if (patch) ops.push({ type: 'setWorkoutPlan', patch });
+      } else if (o?.type === 'upsertActivityMenu') {
+        const menu = sanitizeActivityMenu(o.menu);
+        if (menu) ops.push({ type: 'upsertActivityMenu', menu });
       } else if (o?.type === 'saveWorkout') {
         const session = sanitizeWorkoutSession(o.session);
         if (session) ops.push({ type: 'saveWorkout', session });

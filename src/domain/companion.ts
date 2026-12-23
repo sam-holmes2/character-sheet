@@ -2,43 +2,29 @@
  * CS-164: how the sheet talks with its player. It starts plain and quiet, then follows a short note the
  * player can read, edit and reset. The safety lines are fixed here and are never part of that note.
  */
-import { bossesForChat, cardsSoFar, changeLists, changeRules, CHANGES_SCHEMA, dropPassedOver, list, mayAdd, mayRemind, readOffers, REMINDING, reuseIds, soundsPersonal, words } from './chatChanges';
-import { FACT_KINDS, isSensitive, whatToSend, type ChatSummary, type KnownFact, type Learned, type Sent } from './recall';
+import { soundsAtRisk } from './atRisk';
+import { ABOUT_MESSAGES, ABOUT_ONE_THING, askWhichMessages, SAYS_IT_MESSAGES, bossesForChat, cardsSoFar, changeLists, changeRules, CHANGES_SCHEMA, dropPassedOver, list, mayAdd, mayRemind, readOffers, REMINDING, reuseIds, soundsPersonal, words } from './chatChanges';
+import { asksToChange, depthOf, pushOf, type Depth, type HasPersonality, type Push } from './personality';
+import { FACT_KINDS, isSensitive, recapNotes, summariesAfterEdit, whatToSend, type ChatSummary, type KnownFact, type Learned, type Recap, type Sent } from './recall';
 import type { OutreachAsk } from './outreach';
 import { remindsFor } from './questSchedule';
+import { sheetForAI } from './egress';
 import type { SheetOperation, SheetV2 } from './types';
 
-export { describeOffer, offerIsOnSheet, offerLines, onlyAdds, readOffers, waitsForYes, withoutEmptyClaims, withoutFalseClaims, yesToAdding } from './chatChanges';
+export { describeOffer, offerIsOnSheet, offerLines, onlyAdds, readOffers, sayMessaging, takesAway, waitsForYes, withoutEmptyClaims, withoutFalseClaims, yesToAdding } from './chatChanges';
 
-/** How personal the questions get. Separate from tone: it decides what is asked, not how it is worded. */
-export type Depth = 'light' | 'some' | 'deep';
-
-export interface Companion {
-  /** "How I work with you", in plain words. Empty means plain and quiet. */
-  style: string;
-  /** Only once they have asked for lighter or deeper. Otherwise it follows from the note; see `depthOf`. */
-  depth?: Depth;
+export interface Companion extends HasPersonality {
   /** Things the player has said that do not belong on the sheet. */
   facts: KnownFact[];
   interview: 'none' | 'active' | 'done';
   chatId?: string;
+  /** Written about weekly, for the messages the sheet sends first. */
+  recap?: Recap;
   /** One for each chat, in the sheet's words. Rebuilt from the chat if missing. */
   summaries?: ChatSummary[];
 }
 
 export const NEW_COMPANION: Companion = { style: '', facts: [], interview: 'none' };
-export const STYLE_MAX = 600;
-
-export const STYLE_PRESETS = [
-  { label: 'Chatty friend', style: 'A chatty friend: light and playful, curious about my life, and asks how things went.' },
-  { label: 'Plain and quiet', style: 'Plain, friendly and brief. Little personality. Only ask when it helps.' },
-  { label: 'Coach', style: 'A coach: help me pick a next step, check in on it and nudge me, with no guilt.' },
-  { label: 'Kind friend', style: 'A kind friend: listen first, be warm, and do not rush to fix things.' },
-  { label: 'Clear thinker', style: 'A clear thinker: help me untangle things and see them another way.' },
-  { label: 'Playful', style: 'Playful: keep it light and lean into the game.' },
-  { label: 'Just the sheet', style: 'Just the sheet: brief and practical, with no small talk or questions about my life.' },
-] as const;
-
 export const HELLO =
   'Hello. I’m your sheet, and I’m mostly blank. A few easy questions will help me fill in. Say “skip” or “that’s enough” whenever you like.\n\nFirst, how would you like me to be with you? Pick one, or tell me in your own words. You can change it any time.';
 
@@ -54,11 +40,11 @@ const CARE = `HOW TO TREAT THEM (in any tone)
 Make them feel they matter by paying attention: pick up the particular thing they said, in their words, notice effort, be openly glad when things go well. No stock praise or agreeing just to please. Only say what they told you: no "I know how much you miss her", no opinion of someone you know nothing about. Be glad of the people they have, never say you miss or need them, or are always here.
 ON A HARD DAY (sad, worn down, hurt, cross with themselves) this beats everything else here. Say something true about the particular thing and stay with it. No tasks or asking about them, sheet changes, jokes, silver linings or unasked advice. Leave one gentle way to say more, such as "what was she like?" Set "hardDay" from the first such message until they move on, with no "options".`;
 
-const AT_RISK = /\b(suicid\w*|kill(ing)? myself|(end|ending|take|taking) my (own )?life|end it all|(want|wanna|going|ready) (to )?die|wish i (was|were) dead|better off (dead|without me)|(don.?t|do not) want to (be here any ?more|be alive|wake up|live(?! (in|with|near|at|next)\b))|(no|nothing) (reason|left) to live( for)?|self.?harm\w*|(want|wanna|going|need|urge|keep|been|started?) (to )?(hurt(ing)?|cut(ting)?|harm(ing)?) myself)\b/i;
-/** Plain signs that someone may be in danger. The app then shows real help itself, whatever the model does. */
-export const soundsAtRisk = (text: string) => AT_RISK.test(text);
+export { soundsAtRisk };
 
-const HEAVY = /\b(sad|cry(ing)?|cried|awful|horrible|terrible|overwhelm(ed|ing)|exhausted|burn(ed|t) out|lonely|alone|scared|frightened|anxious|panick\w*|hopeless|worthless|useless|heartbroken|upset|ashamed|numb|shouted at|falling apart|hate (myself|my life)|(can.?t|cannot) (cope|do this|go on|face|take)|giv(e|ing) up|struggling|worst day|a failure|let (everyone|myself) down|(did ?n.?t|have ?n.?t) do(ne)? any)\b/i;
+const HEAVY = /\b(sad|cry(ing)?|cried|awful|horrible|terrible|overwhelm(ed|ing)|exhausted|burn(ed|t) out|lonely|alone|scared|frightened|anxious|panick\w*|hopeless|worthless|useless|heartbroken|upset|ashamed|numb|shouted at|falling apart|hate (myself|my life)|(can.?t|cannot) (cope|do this|go on|face|take)|giv(e|ing) up|struggling|worst day|pointless|what.?s the point|i.?ll never|a failure|let (everyone|myself) down|(did ?n.?t|have ?n.?t) do(ne)? any)\b/i;
+const HOW_LONG = /\b(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|several|a few|couple of|for|all|last|these)\s+(days?|nights?|weeks?|months?|years?)\b/i;
+const NO_CHAT = /\b(just the sheet|no small talk)\b/i;
 const LONG_ENOUGH = 200;
 const lastSaid = (messages: Turn) => messages.filter((m) => m.from === 'me').slice(-2).map((m) => m.text);
 const soundsLow = (messages: Turn) => lastSaid(messages).some((t) => soundsAtRisk(t) || HEAVY.test(t));
@@ -73,27 +59,21 @@ export function wantsBestModel(companion: Companion, messages: Turn, hardDay: bo
   return said.length >= LONG_ENOUGH || (depthOf(companion) === 'deep' && said.length >= 40);
 }
 
-const LIGHT_WORDS = /\b(light(er|hearted)?|playful|fun(ny)?|silly|jok(e|es|ey|y)|easy(going)?|breezy|casual|cheerful|quiet|brief|not (too |so |that )?(deep|heavy|serious|personal|intense))\b/i;
-const DEEP_WORDS = /\b(deep(er|ly)?|dig|prob(e|ing)|untangle|soul[- ]searching|big questions)\b/i;
-
-/** What they last asked for, or what their note implies. A sheet that knows nothing yet stays light. */
-/** A new note, preset or Reset decides depth again, so an older lighter or deeper choice never outlives it. */
-export function withStyle(companion: Companion, style: string): Companion {
-  return { ...companion, style, depth: undefined };
-}
-
-export function depthOf({ depth, style }: Pick<Companion, 'depth' | 'style'>): Depth {
-  if (depth) return depth;
-  if (!style.trim() || LIGHT_WORDS.test(style)) return 'light';
-  return DEEP_WORDS.test(style) ? 'deep' : 'some';
-}
-
 const DEPTH_RULES: Record<Depth, string> = {
   light: `LIGHT. Ask only small, concrete, everyday things they could answer in a few seconds without thinking hard: this week, today, favourites, this or that, silly choices. Give 2 to 4 tap-to-send "options" with nearly every question.
 Never ask about their life as a whole, the future beyond a week or two, purpose, regrets, fears, childhood, what is missing, what holds them back, why something matters to them, or how something makes them feel.
 Light is about the size of the question, not how interested you are: "how was the quiz?" is just right. Light is not bland: be specific, notice the funny detail, and bring back things they told you.`,
   some: `SOME DEPTH. Mostly everyday and practical questions. A "why" or a longer view is fine now and then, when it follows from something they have just opened up about. Never two of those in a row.`,
   deep: `DEEP. They like questions that make them think. Ask about what matters, patterns and the longer view, one at a time, starting from what they just said.`,
+};
+
+/** Only when they asked for it. Gentle is how it already talks, so it costs nothing to say. */
+const PUSH_RULES: Record<Push, string> = {
+  gentle: '',
+  steady: `HOW HARD TO NUDGE
+STEADY. If they said they would do something, ask how it went, once. When they are stuck, offer one small next step and ask when.`,
+  firm: `HOW HARD TO NUDGE
+FIRM, because they asked for it. When what they do and what they said they want do not match, say so plainly, with the thing you saw. Do not take "later" or "I'll try" as an answer: ask what got in the way, then for one small thing and a time. Say how long it has been once at most, and never demand a reason. Never use a missed streak, a loss or anything painful as a reason to act. The first "no", "leave it" or "not tonight" ends it: say that is fine and talk about something else, with no new time to agree. Only about things they say they want. Never shame, guilt or scold, never push on health, food, weight or relationships, and stop at once on a hard day.`,
 };
 
 const depthNow = (depth: Depth) => `HOW DEEP TO GO (this decides WHAT you ask, not only the wording)
@@ -127,7 +107,7 @@ ${INTERVIEW_ENDS}`;
 type Turn = Parameters<typeof whatToSend>[0]['messages'];
 
 /** Everything one message sends: the instructions, and as much of the chat as is needed. */
-export function buildTurn(sheet: SheetV2, companion: Companion, todayIso: string, messages: readonly (Turn[number] & { offered?: readonly SheetOperation[] })[], nowTime: string): { system: string; messages: Sent['messages'] } {
+export function buildTurn(sheet: SheetV2, companion: Companion, todayIso: string, messages: readonly (Turn[number] & { offered?: readonly SheetOperation[] })[], nowTime: string): { system: string; messages: Sent['messages']; schema: object } {
   const sent = whatToSend({ ...companion, messages, todayIso, nowTime });
   const withLists = companion.interview === 'active' || mayAdd(messages);
   const system = buildSystemPrompt(sheet, companion, todayIso, nowTime, [sent.notes, cardsSoFar(messages, sheet)].filter(Boolean).join('\n\n'), withLists, companion.interview === 'active' || mayRemind(messages));
@@ -137,27 +117,41 @@ export function buildTurn(sheet: SheetV2, companion: Companion, todayIso: string
     : sent.askNow && companion.interview !== 'active'
     ? `\n\nIN THIS REPLY\nUnless their message is about something else that needs an answer, or they are having a hard day, ask how this went, in your own words: ${sent.askNow}. Put its code in "asked".`
     : '';
-  return { system: system + start, messages: sent.messages };
+  // Now and then, in an ordinary moment, never on a hard day or for someone who wants no chat.
+  const known = soundsLow(messages) || lastSaid(messages).some(isSensitive) || companion.interview === 'active' || NO_CHAT.test(companion.style) ? [] : recapNotes(companion.facts, companion.recap, messages.at(-1)?.at ?? '');
+  const recap = known.length
+    ? `\n\nAlso fill "recap": a text you will send them in a few days, in your usual voice, about two or three things you have picked up, ending by asking if you have them right. Write to them as "you", like a friend would: "Right, night owl, soft spot for old maps, sworn enemy of coriander. Have I got you?" Find your own words. Under 200 characters. Keep each note as it is, never joining two into one fact, with no "today" or "tomorrow":\n${known.map((t) => `- ${t}`).join('\n')}\nDo not mention it in "reply".`
+    : '';
+  // Told once is plain, told again is pressure, and quick models do not count.
+  const once = pushOf(companion) === 'firm' && sent.messages.some((m) => m.from === 'ai' && HOW_LONG.test(m.text))
+    ? '\n\nYou have already said how long this has slipped. Do not say it again in any words.'
+    : '';
+  // Quick models tend to say "noted" and save nothing.
+  const change = asksToChange(messages.at(-1)?.text ?? '')
+    ? '\n\nIf that message asks you to act or talk differently from now on, copy those words into "style", exactly as they wrote them, or you will forget.'
+    : '';
+  return { system: system + recap + once + change + start, messages: sent.messages, schema: known.length ? WITH_RECAP : REPLY_SCHEMA };
 }
 
-function buildSystemPrompt(sheet: SheetV2, companion: Companion, todayIso: string, nowTime: string, notes: string, withLists: boolean, reminding: boolean): string {
-  const shown = <T extends { sensitive?: boolean }>(rows: readonly T[]) => rows.filter((r) => !r.sensitive);
+function buildSystemPrompt(fullSheet: SheetV2, companion: Companion, todayIso: string, nowTime: string, notes: string, withLists: boolean, reminding: boolean): string {
+  const sheet = sheetForAI(fullSheet);
   const context = {
     today: `${new Date(`${todayIso}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })} ${todayIso}, ${nowTime}`,
     name: sheet.name,
     mainQuest: { title: sheet.mainQuest.title, nextStep: sheet.mainQuest.nextStep, doneWhen: sheet.mainQuest.doneWhen, whyItMatters: sheet.mainQuest.whyItMatters },
-    skills: shown(sheet.skills).map((s) => ({ class: s.className, name: s.playerText?.name ?? s.name, mastery: s.mastery, pinned: !!s.pinned })),
-    enemies: bossesForChat(shown(sheet.enemies)),
+    skills: sheet.skills.map((s) => ({ class: s.className, name: s.playerText?.name ?? s.name, mastery: s.mastery, pinned: !!s.pinned })),
+    enemies: bossesForChat(sheet.enemies),
     allies: sheet.allies.filter((a) => a.kind !== 'scene').map((a) => ({ name: a.name, how: a.description, pinned: !!a.pinnedToHeader })),
     values: sheet.inventory.filter((i) => i.kind === 'loot').map((i) => i.name),
     needs: sheet.inventory.filter((i) => i.kind !== 'loot').map((i) => i.name),
-    quests: shown(sheet.quests).slice(0, 60).map((q) => ({ title: q.title, nextStep: q.nextStep, days: q.recurrence?.freq === 'daily' ? 'every day' : (q.recurrence?.weekdays ?? q.daysOfWeek), date: q.recurrence ? q.nextDue : q.dueDate, time: q.dueTime, reminder: !!q.dueTime && remindsFor(q), doneToday: q.completedDates.includes(todayIso) })),
+    quests: sheet.quests.slice(0, 60).map((q) => ({ title: q.title, nextStep: q.nextStep, days: q.recurrence?.freq === 'daily' ? 'every day' : (q.recurrence?.weekdays ?? q.daysOfWeek), date: q.recurrence ? q.nextDue : q.dueDate, time: q.dueTime, reminder: !!q.dueTime && remindsFor(q), doneToday: q.completedDates.includes(todayIso) })),
     checkIn: sheet.lastCheckInAt ? sheet.checkIn : undefined,
   };
   const depth = depthOf(companion);
+  const push = pushOf(companion);
   return [
     `You are the player's Character Sheet, talking to them inside its app. Speak as "I", the sheet itself, never as another character or host. Goals are quests, patterns that trip them up are enemies, strengths they are growing are skills. Use plain British English and keep replies short.`,
-    `HOW THEY WANT YOU TO BE\n${companion.style.trim() || 'Not chosen yet. Be plain, friendly and quiet, with almost no personality of your own.'}\nIf they ask you to be different in any way, do it at once and return the whole updated note in "style" (their words where you can, under ${STYLE_MAX} characters). If you only suspect they would like something different, ask first and leave "style" empty.`,
+    `HOW THEY WANT YOU TO BE\n${companion.style.trim() || 'Not chosen yet. Be plain, friendly and quiet, with almost no personality of your own.'}\nIf lines clash, follow the last. If they ask you to be different, do it at once and copy the words that ask for it into "style". If unsure, ask first. Otherwise leave "style" empty.`,
     SAFETY,
     CARE,
     companion.interview === 'active' ? (depth === 'light' ? LIGHT_INTERVIEW : INTERVIEW) : TALK,
@@ -178,6 +172,7 @@ If a value keeps showing in what they choose and is not on the sheet, offer it a
     notes,
     `THE SHEET NOW\n${JSON.stringify(context)}`,
     // Last, because the free models hold on best to what they read last.
+    ...(PUSH_RULES[push] ? [PUSH_RULES[push]] : []),
     depthNow(depth),
   ].join('\n\n');
 }
@@ -220,9 +215,12 @@ export interface SheetReply {
   /** Codes of the plans it asked about, and of those it heard back on. */
   asked: string[];
   settled: string[];
+  /** Their words asking it to be different, or empty. */
   style: string;
   /** Set only when they asked for lighter or deeper. */
   depth?: Depth;
+  /** Only when it was asked for one. */
+  recap: string;
   interviewDone: boolean;
   /** They are having a hard time, so the next message gets a better model too. */
   hardDay: boolean;
@@ -249,20 +247,24 @@ function readLearned(raw: unknown, todayIso: string): Learned[] {
   return [{ ...base, text: lasting || fact, ...(dated ? { day } : {}), ...(dated && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? { time } : {}), ...(ask ? { ask } : {}), ...(x.big === true ? { big: true } : {}) }];
 }
 
-export function readSheetReply(raw: unknown, sheet: SheetV2, todayIso: string, chat: { offered: readonly SheetOperation[]; said: string; /** HH:MM on their clock. */ nowTime?: string } = { offered: [], said: '' }): SheetReply {
+export function readSheetReply(raw: unknown, sheet: SheetV2, todayIso: string, chat: { offered: readonly SheetOperation[]; said: string; /** What the sheet said just before. */ before?: string; /** HH:MM on their clock. */ nowTime?: string } = { offered: [], said: '' }): SheetReply {
   const r = (raw ?? {}) as Record<string, unknown>;
   const codes = (v: unknown) => strings(v, 12, 5).map((x) => x.replace(/[^a-z0-9]/gi, ''));
   const strings = (v: unknown, max: number, count: number) => list(v).map((x) => words(x, max)).filter(Boolean).slice(0, count);
   const changes = list(r.changes);
   const isReminder = (c: unknown) => (c as { kind?: unknown } | null)?.kind === 'reminder';
-  const popUps = strings(r.popUps, 10, 3);
+  // A quick model turned messages off when asked to take an achievement off, so it is heard only when they, or its own reply, talk about messages.
+  const aboutMessages = ABOUT_MESSAGES.test(chat.said) || ABOUT_MESSAGES.test(chat.before ?? '') || SAYS_IT_MESSAGES.test(words(r.reply, 4000));
+  // Fewer of everything is a big answer to "stop bugging me about the gym", so it asks which they mean.
+  const which = aboutMessages && ABOUT_ONE_THING.test(chat.said) && (r.messaging === 'off' || r.messaging === 'less');
+  const popUps = aboutMessages && !which ? strings(r.popUps, 10, 3) : [];
   // Something sad or private is heard, not turned into a card, unless they ask for one.
   const tender = (soundsAtRisk(chat.said) || HEAVY.test(chat.said) || isSensitive(chat.said)) && !/\b(add|put)\b/i.test(chat.said);
   const offers = r.hardDay === true || tender ? [] : reuseIds(dropPassedOver(readOffers(changes.filter((c) => !isReminder(c)), sheet, todayIso, chat.nowTime), chat.offered, chat.said, words(r.reply, 4000)), chat.offered);
   return {
-    reply: words(r.reply, 4000) || 'I lost my words there. Could you say that again?',
+    reply: which ? askWhichMessages(words(r.reply, 4000)) : words(r.reply, 4000) || 'I lost my words there. Could you say that again?',
     // A hard day is no time for a list of things to tap or add.
-    options: r.hardDay === true ? [] : strings(r.options, 80, 5),
+    options: which ? ['Just that', 'All your messages'] : r.hardDay === true ? [] : strings(r.options, 80, 5),
     offers,
     ...(offers.length ? {} : r.hardDay === true || tender ? { noCard: 'not now' as const } : list(r.changes).length ? {} : { noCard: 'none offered' as const }),
     personal: offers.length > 0 && (soundsPersonal(offers) || list(r.changes).some((c) => (c as { sensitive?: unknown } | null)?.sensitive === true)),
@@ -271,16 +273,27 @@ export function readSheetReply(raw: unknown, sheet: SheetV2, todayIso: string, c
     summary: words(r.summary, 600),
     asked: codes(r.asked),
     settled: codes(r.settled),
-    style: words(r.style, STYLE_MAX),
+    style: words(r.style),
     depth: (['light', 'some', 'deep'] as const).find((d) => d === r.depth),
+    recap: words(r.recap, 1000),
     interviewDone: r.interviewDone === true,
     hardDay: r.hardDay === true,
     ...(popUps.length ? { popUps: { chat: popUps.includes('chat'), quests: popUps.includes('quests'), checkIns: popUps.includes('checkins') } } : {}),
-    messaging: {
+    messaging: !aboutMessages || which ? { change: 'none' } : {
       change: (['on', 'off', 'less', 'more'] as const).find((x) => x === r.messaging) ?? 'none',
       ...(typeof r.messageTimesADay === 'number' && r.messageTimesADay >= 2 ? { everyDays: 0 } : typeof r.messageEveryDays === 'number' && r.messageEveryDays >= 1 ? { everyDays: r.messageEveryDays } : {}),
       from: words(r.messageFrom, 5),
       to: words(r.messageTo, 5),
     },
   };
+}
+
+/** Asked for only when one is due, and then required, because a quick model leaves out what it may. */
+const WITH_RECAP = { ...REPLY_SCHEMA, properties: { ...REPLY_SCHEMA.properties, recap: { type: 'string' } }, required: [...REPLY_SCHEMA.required, 'recap'] };
+
+/** Someone changed or forgot a note, in chat or in Settings. What was written from the old one goes with it. */
+export function afterNotesEdit(before: Companion, next: Companion, name = ''): Companion {
+  const gone = before.facts.some((f) => next.facts.find((x) => x.id === f.id)?.text !== f.text);
+  // The time stays, so a dropped recap is not at once written again.
+  return gone ? { ...next, summaries: summariesAfterEdit(next.summaries, before.facts, next.facts, name), ...(next.recap ? { recap: { ...next.recap, text: '' } } : {}) } : next;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applySheetOperations } from './actions';
 import { createBlankSheet } from './blankSheet';
 import { NEW_COMPANION, readSheetReply, type Companion } from './companion';
-import { addFollowUps, applyAsk, buildOutreachPrompt, LAST_WORDS, NEW_OUTREACH, nextSlots, nextTimes, outreachId, readOutreach, readShown, shouldWrite, skipSoon, stillWanted, rest, subjects, VAGUE, withPrefs, wording, type Outreach } from './outreach';
+import { addFollowUps, addRecap, applyAsk, buildOutreachPrompt, LAST_WORDS, NEW_OUTREACH, nextSlots, nextTimes, outreachId, readOutreach, readShown, shouldWrite, skipSoon, stillWanted, rest, subjects, VAGUE, withFresh, withPrefs, wording, type Outreach } from './outreach';
 import type { SheetOperation, SheetV2 } from './types';
 
 const NOW = new Date(2026, 11, 22, 9, 0).getTime();
@@ -64,7 +64,7 @@ describe('the sheet messaging first', () => {
     expect([...subjects(sheet, mine, on.prefs.about, DAY).keys()].filter((k) => k !== 'main' && k !== 'open')).toEqual(['quest:a', 'fact:f1']);
     expect(buildOutreachPrompt(sheet, mine, on.prefs, [{ atMs: NOW }], NOW)).not.toContain('Hidden errand');
     for (const no of ['quest:b', 'quest:c', 'made-up']) expect(write(sheet, [no, 'quest:a']).map((m) => m.about)).toEqual(['quest:a']);
-    expect(subjects(sheet, mine, { quests: true, talks: false }, DAY).has('fact:f1')).toBe(false);
+    expect(subjects(sheet, mine, { quests: true, talks: false, recaps: false }, DAY).has('fact:f1')).toBe(false);
   });
 
   it('drops a waiting message once its quest is done or its note is forgotten', () => {
@@ -194,6 +194,75 @@ describe('the sheet messaging first', () => {
     expect(off.prefs.on).toBe(false);
     expect(applyAsk(off, { change: 'on' }, NOW)).toMatchObject({ asked: false, prefs: { on: true } });
     expect(applyAsk({ ...on, asked: false }, { change: 'more' }, NOW).asked).toBe(false);
+  });
+});
+
+describe('a recap of what it has learned', () => {
+  const AT = new Date(NOW - 48 * 3_600_000).toISOString();
+  const HOURS = 3_600_000;
+  const learned = (extra: Partial<Companion> = {}, text = 'You light up about the sea.'): Companion => ({ ...mine, recap: { text, at: AT }, ...extra });
+  const sheet = sheetWith(...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => quest(id, id)));
+  const full = (state = often) => ({ ...state, planned: write(sheet, ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => `quest:${id}`), state) });
+  const add = (state: Outreach, who = learned(), now = NOW) => addRecap(state, sheet, who, QUIET, now, () => 'r');
+  const recaps = (s: Outreach) => s.planned.filter((m) => m.about === 'recap');
+
+  it('takes one ordinary time, so there are never more than three a day, and goes once', () => {
+    const before = full();
+    const next = add(before);
+    expect(recaps(next).map((m) => m.text)).toEqual(['You light up about the sea.']);
+    expect(before.planned.map((m) => m.atMs)).toContain(recaps(next)[0].atMs);
+    expect(next.planned.length).toBeLessThanOrEqual(before.planned.length);
+    expect(add(next)).toBe(next);
+    // Not on the heels of the chat it came from.
+    const justNow = learned({ recap: { text: 'Mornings suit you.', at: new Date(NOW).toISOString() } });
+    expect(recaps(add(often, justNow))[0].atMs).toBeGreaterThanOrEqual(NOW + 48 * HOURS);
+    // A note it came from was forgotten or corrected, which empties it.
+    expect(recaps({ ...next, planned: stillWanted(next, sheet, learned({ recap: { text: '', at: AT } }), NOW) })).toEqual([]);
+    // Deleted in Settings, or already read: that one never comes back.
+    expect(recaps(add({ ...next, planned: [] }))).toEqual([]);
+  });
+
+  it('leaves about a week between recaps, and drops one that has gone stale or is switched off', () => {
+    const next = add(often);
+    const { atMs } = recaps(next)[0];
+    const read = readShown(next, atMs).next;
+    const later = (days: number) => atMs + days * 24 * HOURS;
+    const newer = (days: number) => learned({ recap: { text: 'Mornings suit you.', at: new Date(later(days - 2)).toISOString() } });
+    const soon = add(read, newer(1), later(1));
+    expect(recaps(soon)).toEqual([]);
+    expect(recaps(add({ ...read, lastSentMs: later(6) }, newer(6), later(6)))).toHaveLength(1);
+    expect(recaps(add(often, learned(), NOW + 8 * 24 * HOURS))).toEqual([]);
+    const off = { ...often.prefs, about: { ...often.prefs.about, recaps: false } };
+    expect(recaps(add({ ...often, prefs: off }))).toEqual([]);
+    expect(stillWanted({ ...next, prefs: off }, sheet, learned(), NOW)).toEqual([]);
+  });
+
+  it('is planned again after a quiet day, new settings, or giving way to a follow-up', () => {
+    const next = add(often);
+    expect(recaps(add(withPrefs(next, next.prefs, NOW)))).toHaveLength(1);
+    const quiet = add(rest(next, NOW));
+    expect(recaps(quiet)).toHaveLength(1);
+    expect(recaps(quiet)[0].atMs).toBeGreaterThanOrEqual(NOW + 24 * HOURS);
+    const time = new Date(recaps(next)[0].atMs - 2 * HOURS).toTimeString().slice(0, 5);
+    const day = '2026-12-23';
+    const who = learned({ facts: [{ id: 'p1', text: 'Has an interview', at: AT, chatId: 'c', said: 'x', kind: 'plan', day, time, ask: 'how did it go??', big: true }] });
+    const gave = addFollowUps(next, sheet, who, QUIET, NOW, () => 'f');
+    expect(gave.planned.some((m) => m.followUp)).toBe(true);
+    expect(recaps(gave)).toEqual([]);
+    expect(recaps(add(gave, who))).toHaveLength(1);
+  });
+
+  it('is never written by Google, and survives the next batch of messages unless there is no room', () => {
+    const next = add(often);
+    const [recap] = recaps(next);
+    const slots = nextSlots(next, learned(), QUIET, NOW);
+    expect(slots.some((s) => s.about === 'recap' || Math.abs(s.atMs - recap.atMs) < 2 * HOURS)).toBe(false);
+    expect(buildOutreachPrompt(sheet, learned(), next.prefs, slots, NOW)).not.toContain('light up');
+    expect(readOutreach({ messages: [{ when: 1, about: 'recap', text: 'made up' }] }, slots, sheet, learned(), next.prefs, () => 'x')).toEqual([]);
+    expect(recaps(withFresh(next, [], NOW))).toEqual([recap]);
+    const clash = withFresh(next, [{ ...recap, id: 'n', about: 'quest:a' }], NOW);
+    expect(recaps(clash)).toEqual([]);
+    expect(recaps(add(clash))).toHaveLength(1);
   });
 });
 

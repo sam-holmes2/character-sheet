@@ -21,7 +21,7 @@ const GAMEPLAY_IDS: readonly MeasureId[] = ['rest', 'move', 'nourish', 'care'];
 const VITALS_IDS: readonly MeasureId[] = ['clarity', 'energy', 'health', 'connection'];
 
 const HARNESS_META: readonly { id: WordHarnessId; label: string; color: string }[] = [
-  { id: 'antigravity', label: 'AG', color: '#6ec4e8' },
+  { id: 'antigravity', label: 'Other AI', color: '#6ec4e8' },
   { id: 'claude', label: 'Claude', color: '#e08e5a' },
   { id: 'codex', label: 'Codex', color: '#72cf8d' },
   { id: 'journal', label: 'Journal', color: '#d4a948' },
@@ -313,7 +313,7 @@ export function StatsStrip({ onOpenDomain }: StatsStripProps = {}) {
           </svg>
 
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.7rem', color: 'var(--cs-ink-muted)', marginTop: '0.15rem' }}>
-            {HARNESS_META.map((h) => (
+            {HARNESS_META.filter((h) => h.id === 'journal' || wordDays.some((d) => (d.byHarness[h.id] ?? 0) > 0)).map((h) => (
               <span key={h.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.22rem' }}>
                 <span style={{ width: 7, height: 7, borderRadius: '50%', background: h.color, display: 'inline-block' }} />
                 {h.label}

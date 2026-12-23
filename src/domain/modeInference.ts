@@ -1,3 +1,4 @@
+import { parseHHMM } from './activityMenu.ts';
 import { extraSport } from './sportSettings.ts';
 /**
  * CS-33: on-device "current mode" inference.
@@ -108,9 +109,17 @@ export interface ModeSignals {
   calendarNowTitles: readonly string[];
   /** Latest manual correction, which wins for MANUAL_HOLD_MINS. */
   lastManual?: ModeEntry | null;
+  /** When this player's own wind-down opens (HH:MM). Without one, an evening is never guessed to be Rest. */
+  windDownStart?: string;
 }
 
 export const MANUAL_HOLD_MINS = 90;
+
+const DAY_MINS = 24 * 60;
+/** Night is over at 06:00. */
+const NIGHT_END_MINS = 6 * 60;
+/** A wind-down counts as Rest for an hour, then as Sleep. */
+const WIND_DOWN_MINS = 60;
 
 /** Deterministic priority: manual correction > Move calendar event > live session > night rest. */
 export function inferMode(s: ModeSignals): { mode: ModeId; source: 'auto' | 'manual' } | null {
@@ -122,10 +131,11 @@ export function inferMode(s: ModeSignals): { mode: ModeId; source: 'auto' | 'man
   if (s.calendarNowTitles.some((t) => MOVE_PATTERN.test(t) || extraSport.test(t))) return { mode: 'Move', source: 'auto' };
   if (s.recentSessionMode) return { mode: s.recentSessionMode, source: 'auto' };
   const mins = s.now.getHours() * 60 + s.now.getMinutes();
-  // Wind-down from 22:30, asleep from 23:30 until 06:00.
-  if (mins >= 23 * 60 + 30 || mins < 6 * 60) return { mode: 'Sleep', source: 'auto' };
-  if (mins >= 22 * 60 + 30) return { mode: 'Rest', source: 'auto' };
-  return null;
+  const start = parseHHMM(s.windDownStart ?? '');
+  if (start === null) return mins < NIGHT_END_MINS ? { mode: 'Sleep', source: 'auto' } : null;
+  const intoNight = (mins - start + DAY_MINS) % DAY_MINS;
+  if (intoNight >= (NIGHT_END_MINS - start + DAY_MINS) % DAY_MINS) return null;
+  return { mode: intoNight < WIND_DOWN_MINS ? 'Rest' : 'Sleep', source: 'auto' };
 }
 
 /** Seconds without keyboard or mouse input after which a Work session counts as background. */

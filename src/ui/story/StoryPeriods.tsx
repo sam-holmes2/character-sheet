@@ -100,8 +100,12 @@ export function mergePeriods(journal: readonly JournalEntry[], bridgePeriods: re
   return [...out.values()].sort((a, b) => b.start.localeCompare(a.start));
 }
 
+/** Chapters that turn a Reflection into a summary (`parsePeriodChapter`). */
+const CHAPTER_EXAMPLE = { week: '2026-W12', month: '2026-03', year: '2026' } as const;
+
 export function StoryPeriods({ granularity }: { granularity: PeriodGranularity }) {
   const { sheet } = useSheetStore();
+  const caps = useCapabilities();
   const bridge = useStoryBridge();
   const periods = useMemo(
     () => mergePeriods(sheet.story.journal, bridge.state === 'ok' ? bridge.data.periods : [], granularity),
@@ -111,16 +115,16 @@ export function StoryPeriods({ granularity }: { granularity: PeriodGranularity }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }} data-testid="story-periods">
-      {bridge.state === 'off' && (
+      {caps.storySources && bridge.state === 'off' && (
         <div className="cs-muted" style={{ fontSize: '0.78rem' }}>
-          Draft accounts and source quotes load from the Mac dev server (127.0.0.1). Showing confirmed summaries only.
+          Drafts did not load. Showing confirmed summaries only.
         </div>
       )}
       {bridge.state === 'loading' && <div className="cs-muted" style={{ fontSize: '0.78rem' }}>Loading period accounts…</div>}
       {periods.length === 0 && bridge.state !== 'loading' && (
         <div className="cs-panel" style={{ textAlign: 'center', padding: '1.5rem' }}>
           <p className="cs-muted" style={{ margin: 0 }}>
-            No {granularity} summaries yet. Dreaming stages them for review as cards.
+            No {granularity} summaries yet.{granularity !== 'quarter' && ` To add one, record a Reflection with the chapter “${granularity}:${CHAPTER_EXAMPLE[granularity]}”.`}
           </p>
         </div>
       )}
@@ -199,7 +203,7 @@ function PeriodCard({ period }: { period: PeriodView }) {
               )}
             </div>
           ))}
-          {/* Quotes not tied to a paragraph (e.g. Dreaming's mibQuotes) */}
+          {/* Quotes not tied to a paragraph (mibQuotes) */}
           {b.quotes
             .map((q, i) => ({ q, i }))
             .filter(({ i }) => !b.paragraphs.some((p) => p.quotes.includes(i)))

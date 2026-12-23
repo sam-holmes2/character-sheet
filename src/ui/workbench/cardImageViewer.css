@@ -1,0 +1,45 @@
+/* CS-519: open a card picture full screen with the answers still in reach. */
+.cs-card-images button.cs-card-image-stage { position: relative; width: 100%; border: 0; cursor: zoom-in; }
+.cs-card-image-open {
+  position: absolute; right: 8px; bottom: 8px; padding: 6px 12px; border: 1px solid #c89750; border-radius: 8px;
+  background: #211b18f2; color: #ffe2a1; font: 600 1rem/1.3 var(--cs-font-body);
+}
+.cs-card-images button.cs-card-image-stage:hover .cs-card-image-open { background: #483522; }
+.cs-card-images button.cs-card-image-stage:focus-visible { outline-offset: -3px; }
+
+dialog.cs-card-reader .cs-fullscreen-modal.cs-card-slot.is-fullscreen.is-viewing-image {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); align-items: start; gap: 16px;
+  width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 0 16px 0 0; border: 0; border-radius: 0;
+}
+dialog.cs-card-reader .cs-card-slot.is-fullscreen.is-viewing-image > div { width: 100%; min-width: 0; margin: 0; }
+.is-viewing-image .cs-card-slot-main > :is(
+  .cs-card-header, .cs-compass-refine, .cs-compass-labels, .cs-card-navigation, .cs-card-images
+) { display: none; }
+dialog.cs-card-reader .cs-card-slot.is-fullscreen.is-viewing-image .cs-card-slot-main .cs-card-slot-answers {
+  grid-template-columns: minmax(0, 1fr); padding-bottom: 24px;
+}
+.cs-card-viewer {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-direction: column; height: 100dvh;
+  background: #0e0c0b; padding-top: env(safe-area-inset-top);
+}
+.cs-card-viewer-bar { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; }
+.cs-card-viewer-bar button {
+  min-height: 44px; padding: 6px 14px; border: 1px solid #977144; border-radius: 8px;
+  background: #2d2421; color: #fff1d6; font: 600 1rem var(--cs-font-body); cursor: pointer;
+}
+.cs-card-viewer-bar button[aria-pressed='true'] { background: #5a4122; border-color: #f7c06c; }
+.cs-card-viewer-stage { flex: 1; min-height: 0; display: flex; overflow: auto; overscroll-behavior: contain; }
+.cs-card-viewer-stage img { width: 100%; height: 100%; object-fit: contain; }
+.cs-card-viewer-stage.is-actual img { flex: none; width: 160%; height: auto; margin: auto; }
+.cs-card-viewer p { margin: 0; padding: 8px; font-size: 1rem; }
+
+@media (max-width: 800px) {
+  dialog.cs-card-reader .cs-fullscreen-modal.cs-card-slot.is-fullscreen.is-viewing-image {
+    grid-template-columns: minmax(0, 1fr); padding: 0 0 env(safe-area-inset-bottom); scroll-padding-block-start: 58dvh;
+  }
+  dialog.cs-card-reader .cs-card-slot.is-fullscreen.is-viewing-image > .cs-card-slot-main { padding-inline: 12px; }
+  .cs-card-viewer { height: 56dvh; }
+  /* Leave room for the phone keyboard while typing. Tapping the picture makes it large again. */
+  .is-viewing-image:has(.cs-card-viewer.is-typing) { scroll-padding-block-start: 32dvh; }
+  .cs-card-viewer.is-typing { height: 30dvh; }
+}

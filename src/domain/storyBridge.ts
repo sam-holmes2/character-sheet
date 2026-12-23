@@ -74,7 +74,8 @@ export interface StorySnippetResponse {
 }
 
 export interface ModelReadSection {
-  path: 'TELOS.md' | 'AISB/OBSERVATIONS.md';
+  /** Matches one of the response's `files`; the private add-on decides which files there are. */
+  path: string;
   heading: string;
   body: string;
   highlight: boolean;
@@ -83,7 +84,7 @@ export interface ModelReadSection {
 export interface ModelReadResponse {
   ok: boolean;
   sections: ModelReadSection[];
-  files: { path: string; modifiedAt: string | null }[];
+  files: { path: string; modifiedAt: string | null; title?: string; blurb?: string }[];
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

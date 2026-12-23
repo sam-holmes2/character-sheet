@@ -1,4 +1,5 @@
-import { sheetForEndpoint, toSyncPayload } from '../domain/egress';
+import { AT_RISK_REPLY, REAL_PEOPLE, soundsAtRisk } from '../domain/atRisk';
+import { sheetForAI, sheetForEndpoint, toSyncPayload } from '../domain/egress';
 import { askGemini } from './gemini';
 import { addDaysIso, dayOfWeekFromIso } from '../domain/belts';
 import { nextOccurrence, parseRecurrence, type Recurrence } from '../domain/recurrence';
@@ -49,7 +50,7 @@ export interface AISettings {
 }
 
 /** CS-230: roster creation and player wording are the player's own saves, never a model's. */
-const PLAYER_ONLY_OPS: ReadonlySet<SheetOperation['type']> = new Set(['addSkill', 'addEnemy', 'editRosterText', 'upsertMinion', 'removeMinion', 'editDetails']);
+const PLAYER_ONLY_OPS: ReadonlySet<SheetOperation['type']> = new Set(['addSkill', 'addEnemy', 'editRosterText', 'upsertMinion', 'removeMinion', 'removeRow', 'editDetails']);
 
 export function modelOperations(raw: unknown): SheetOperation[] {
   return Array.isArray(raw) ? (raw as SheetOperation[]).filter((op) => !PLAYER_ONLY_OPS.has(op?.type)) : [];
@@ -139,6 +140,8 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
       return `Minion "${op.minion.name}"`;
     case 'removeMinion':
       return `Remove a minion of "${sheet.enemies.find((e) => e.id === op.enemyId)?.name ?? op.enemyId}"`;
+    case 'removeRow':
+      return `Remove "${[...sheet.skills, ...sheet.enemies].find((x) => x.id === op.id)?.name ?? sheet.achievements.find((x) => x.id === op.id)?.title ?? op.id}"`;
     case 'editDetails':
       return `Change the words on "${[...sheet.allies, ...sheet.inventory, ...sheet.story.lifePeriods].find((x) => x.id === op.id)?.name ?? [...sheet.achievements, ...sheet.story.timelineEvents].find((x) => x.id === op.id)?.title ?? op.id}"`;
     case 'editRosterText': {
@@ -538,6 +541,7 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
   }
 
   private propose(input: string, sheet: SheetV2, withRoster: boolean): AIProposal {
+    if (soundsAtRisk(input)) return { summary: 'Kept as you wrote it.', operations: [], reply: AT_RISK_REPLY };
     const todayIso = this.getTodayIso();
     const clauses = input
       .split(/\n+|;\s*/)
@@ -560,7 +564,7 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
         summary: 'No automatic sheet diff matched; kept in Inbox for review.',
         operations: [],
         reply:
-          'No sheet command matched. Try "add p1 quest Fix roof tomorrow at 09:00", "edit Buy chalk p2", "delete quest Buy chalk", "missed sparring today, going tomorrow", "did midday walk", "knight mastery 70%", "hit perfectionist -25", or "rest 80, mindset 75".',
+`I’ve no AI, so I only understand sheet updates, like "add quest fix roof tomorrow at 09:00", "delete quest fix roof", "did laundry", "hit temptation -25" or "rest 80, mindset 75". ${REAL_PEOPLE}`,
       };
     }
 
@@ -589,7 +593,7 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
       if (title) return { type: 'updateMainQuest', patch: { title } };
     }
 
-    // 2. Add quest: "add daily 22:30 stretch" / "add [p1] [main|side|regular] quest <title> ..."
+    // 2. Add quest: "add daily 08:15 vitamins" / "add [p1] [main|side|regular] quest <title> ..."
     const addDailyMatch =
       /^(?:add|new|create)\s+(daily|regular)\s+(?:quest[:\s-]+)?(.+)$/i.exec(clause);
     if (addDailyMatch) {
@@ -845,9 +849,8 @@ function recOr(r: Recurrence): Recurrence {
   return r;
 }
 
-function buildCompactSheetPrompt(input: string, fullSheet: SheetV2): string {
-  // Cloud chat only ever sees allowlisted sync fields (src/domain/egress.ts).
-  const sheet = toSyncPayload(fullSheet) as SheetV2;
+/** Give it `sheetForAI(sheet)` for any model that is not on this device. */
+function buildCompactSheetPrompt(input: string, sheet: SheetV2): string {
   const compactContext = {
     name: sheet.name,
     mainQuest: sheet.mainQuest.title,
@@ -912,7 +915,7 @@ export class ByoGeminiAdapter implements AIAdapter {
   async proposeSheetOperations(input: string, sheet: SheetV2): Promise<AIProposal> {
     const key = this.options.apiKey.trim();
     if (!key) throw new Error('Add your Gemini key first.');
-    return toProposal(await askGemini(key, 'You update a Character Sheet. Answer only in JSON.', [{ from: 'me', text: buildCompactSheetPrompt(input, sheet) }]));
+    return toProposal(await askGemini(key, 'You update a Character Sheet. Answer only in JSON.', [{ from: 'me', text: buildCompactSheetPrompt(input, sheetForAI(sheet)) }]));
   }
 }
 
@@ -939,7 +942,7 @@ export class ByoClaudeAdapter implements AIAdapter {
       throw new Error('Claude API key is required');
     }
 
-    const prompt = buildCompactSheetPrompt(input, sheet);
+    const prompt = buildCompactSheetPrompt(input, sheetForAI(sheet));
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {

@@ -7,6 +7,8 @@ import { makeId } from '../../domain/actions';
 import type { InboxEntry, OutlineNode, SheetOperation } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
 import { Tooltip } from '../components/Tooltip';
+import { soundsAtRisk } from '../../domain/atRisk';
+import { HelpNow } from '../chat/HelpNow';
 import { SECTION_EMBLEMS } from '../format';
 
 interface InboxBarProps {
@@ -99,6 +101,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [proposed, setProposed] = useState<ProposedTriageBatch | null>(null);
   const [noMatchMsg, setNoMatchMsg] = useState<string | null>(null);
+  const [helpWith, setHelpWith] = useState('');
   const inputRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
 
   const syncHeights = () => {
@@ -268,7 +271,14 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
     setNoMatchMsg(null);
   };
 
+  // Help shows as soon as it is typed, and stays once the words are saved or cleared.
+  useEffect(() => {
+    const urgent = nodes.find((n) => soundsAtRisk(n.text));
+    if (urgent) setHelpWith(urgent.text);
+  }, [nodes]);
+
   const previewOutlineTriage = async () => {
+    if (nodes.some((n) => soundsAtRisk(n.text))) return;
     const nonEmpty = nodes
       .map((n, idx) => ({ node: n, idx, text: n.text.trim() }))
       .filter((x) => x.text.length > 0);
@@ -329,6 +339,11 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
     setNoMatchMsg(null);
     const ai = new LocalDeterministicTriageAdapter(() => todayIso);
     const proposal = await ai.proposeInboxOperations(entry.text, sheet);
+    if (soundsAtRisk(entry.text)) {
+      setProposed(null);
+      setHelpWith(entry.text);
+      return;
+    }
     if (proposal.operations.length === 0) {
       setProposed(null);
       setNoMatchMsg(`No automatic diff matched "${entry.text}" — open Chat to discuss.`);
@@ -532,6 +547,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
         </div>
       )}
 
+      <HelpNow said={[helpWith]} />
       {noMatchMsg && (
         <div className="cs-diff-preview" style={{ borderLeftColor: 'var(--cs-brass)' }}>
           <div className="cs-muted" style={{ fontSize: '0.82rem' }}>{noMatchMsg}</div>

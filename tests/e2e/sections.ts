@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect } from './fixtures';
+import { expect, savedSheetJson } from './fixtures';
 
 /**
  * How a person reaches each part of the sheet. Desktop: the Home panels and the Character Sheet overview.
@@ -118,4 +118,30 @@ export async function importSheet(page: Page, sheet: object, phone: boolean) {
   await settings.locator('input[type="file"]').setInputFiles({
     name: 'robin.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(sheet)),
   });
+}
+
+/** The shared ideas never open by themselves, so these tests need a player with their own late list that does. */
+const ownEvening = {
+  id: 'night-winddown', title: 'Lights out soon', startTime: '22:30', endTime: '04:00', enabled: true, autoPopup: true,
+  activities: ['Reading', 'Brush teeth', 'Feed the goldfish', 'Lock the shed', 'Set an alarm'].map((title, i) => ({ id: `own-${i}`, title })),
+};
+
+/** Opens Steve's sheet, gives it that list and leaves the app on a page that has not loaded it yet. */
+export async function giveOwnEvening(page: Page) {
+  await page.goto('/?demo=steve');
+  await expect.poll(() => savedSheetJson(page)).toContain('"name":"Steve"');
+  // Away from the app first, so nothing it saves can land on top.
+  await page.route('**/seed', (r) => r.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,"><title>Seed</title>' }));
+  await page.goto('/seed');
+  await page.evaluate((menu) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('character_sheet_v2');
+    open.onsuccess = () => {
+      const tx = open.result.transaction('kv', 'readwrite');
+      const kv = tx.objectStore('kv');
+      const get = kv.get('sheet');
+      get.onsuccess = () => kv.put({ ...get.result, activityMenus: [menu] }, 'sheet');
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+      tx.onabort = () => reject(tx.error);
+    };
+  }), ownEvening);
 }

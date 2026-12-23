@@ -291,6 +291,9 @@ function sameMatter(a: string, b: string): boolean {
 }
 /** Looser, for the chat they are in: the funeral flowers are still about nan, so passing over one question passes over both. */
 const sameSubject = (a: string, b: string) => (isSensitive(a) && kindOfSensitive(a) === kindOfSensitive(b)) || meets(roots(a), roots(b)) > 1;
+/** Said by someone who would rather leave a subject. That is a no to keeping it, so it is never asked. */
+export const wantsToLeaveIt = (said: string) =>
+  /\b((don.?t|do not|not|rather not|can.?t|cannot) (\w+ ){0,3}(talk|speak|discuss|chat|think|get into|go into|go there)\b(?! to\b)|leave (it|that)( there| alone| be)?\b|drop it|change the subject|talk about something else|(none of|not) your business|forget (it|i said))/i.test(said);
 const ASKED_TO_REMEMBER = /\b(remember|don.?t forget|keep in mind|note that)\b/i;
 
 /**
@@ -302,7 +305,8 @@ export function holdBackSensitive(
   known: { facts: readonly KnownFact[]; summaries?: readonly ChatSummary[]; chatId: string; from: string; said: string; /** The player's own name, which says nothing about what a line is about. */ name?: string },
 ) {
   const agreed = (text: string) => known.facts.some((f) => (f.sensitive || isTender(f) || kindOfSensitive(f.text) >= 0) && sameMatter(f.text, text));
-  const open = ASKED_TO_REMEMBER.test(known.said);
+  const leaveIt = wantsToLeaveIt(known.said);
+  const open = !leaveIt && ASKED_TO_REMEMBER.test(known.said);
   const held = (f: Learned) => (f.sensitive || kindOfSensitive(f.text) >= 0) && !agreed(f.text);
   // A model that only put it in the summary still leads to the question, so they get to choose.
   const missed: Learned[] = learned.remember.some(held) || kindOfSensitive(known.said) < 0 ? [] : (learned.summary.match(/[^.!?]+[.!?]*/g) ?? []).map((t) => ({ text: t.trim() })).filter(held).slice(0, 1);
@@ -315,11 +319,11 @@ export function holdBackSensitive(
   const secret = roots([...before, ...fresh.map((f) => f.text)].filter((t) => !agreed(t)).join(' '));
   for (const w of roots(known.name ?? '')) secret.delete(w);
   return {
-    remember: [...learned.remember.filter((f) => !held(f)), ...(open ? fresh : [])],
+    remember: [...learned.remember.filter((f) => !held(f) && !(leaveIt && f.kind === 'avoid')), ...(open ? fresh : [])],
     full: learned.summary,
     summary: sentences.filter((text) => open || (!held({ text }) && meets(roots(text), secret) === 0)).join('').trim(),
     sensitive: open ? mine : [...mine, ...fresh.map((f) => f.text).filter((t) => !mine.some((x) => sameMatter(x, t)))],
-    ask: open ? [] : fresh.filter((f) => !before.some((x) => sameMatter(x, f.text)) && !mine.some((x) => sameSubject(x, f.text))),
+    ask: open || leaveIt ? [] : fresh.filter((f) => !before.some((x) => sameMatter(x, f.text)) && !mine.some((x) => sameSubject(x, f.text))),
   };
 }
 
@@ -342,4 +346,30 @@ export function summariesAfterEdit(summaries: readonly ChatSummary[] | undefined
   const since = gone.map((f) => f.at).sort()[0];
   const without = (text: string) => (text.match(/[^.!?]+[.!?]*\s*/g) ?? []).filter((t) => meets(roots(t), words) === 0).join('').trim();
   return summaries.map((s) => (s.at < since ? s : { ...s, text: without(s.text), ...(s.full ? { full: without(s.full) } : {}) }));
+}
+
+/** A short "here is what I have picked up, is that right?", written inside a reply and sent later as a message. */
+export interface Recap {
+  text: string;
+  at: string;
+}
+const RECAP_EVERY_MS = 7 * DAY_MS;
+const RECAP_NEW = 3;
+/** What fits in a notification. A longer one would be cut mid-sentence. */
+const RECAP_MAX = 240;
+const RECAP_NOTES = 6;
+
+/** What a recap may be written from: things learned since the last one, none of them sensitive. Empty when little is new. */
+export function recapNotes(facts: readonly KnownFact[], recap: Recap | undefined, nowIso: string): string[] {
+  if (recap && Date.parse(nowIso) - Date.parse(recap.at) < RECAP_EVERY_MS) return [];
+  const fresh = facts.filter((f) => (!recap || f.at > recap.at) && !f.sensitive && !isTender(f) && !isSensitive(f.text));
+  return fresh.length < RECAP_NEW ? [] : fresh.slice(-RECAP_NOTES).map((f) => f.text);
+}
+
+/** Dropped whole, and written again another time, if any of it touches something sensitive or reads wrong. */
+export function safeRecap(text: string, facts: readonly KnownFact[], summaries: readonly ChatSummary[] | undefined, name = ''): boolean {
+  const own = roots(name);
+  const secret = [...facts.filter((f) => f.sensitive || isTender(f)).map((f) => f.text), ...(summaries ?? []).flatMap((s) => s.sensitive ?? [])];
+  // A quick model sometimes writes about them, or forgets to ask.
+  return /\byou/i.test(text) && /\?\s*$/.test(text) && text.length <= RECAP_MAX && !isSensitive(text) && secret.every((t) => meets(new Set([...roots(t)].filter((w) => !own.has(w))), roots(text)) === 0);
 }

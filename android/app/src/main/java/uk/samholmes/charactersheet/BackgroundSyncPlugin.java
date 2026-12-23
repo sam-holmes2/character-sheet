@@ -35,7 +35,7 @@ public class BackgroundSyncPlugin extends Plugin {
                 prefsObj.optBoolean("checkInEnabled", true),
                 prefsObj.optBoolean("questsEnabled", true),
                 prefsObj.optBoolean("windDownEnabled", true),
-                prefsObj.optString("quietStart", "22:30"),
+                prefsObj.optString("quietStart", RemoteSheetReconciler.NotifyPrefs.QUIET_START),
                 prefsObj.optString("quietEnd", "08:00")
             )
             : RemoteSheetReconciler.NotifyPrefs.defaults();

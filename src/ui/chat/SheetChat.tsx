@@ -3,14 +3,16 @@ import type { AISettings } from '../../adapters/ai';
 import { describeSheetOperation } from '../../adapters/ai';
 import { loadChat, saveChat, type LoggedMessage } from '../../adapters/chatLog';
 import { loadCompanion, saveCompanion } from '../../adapters/companionStore';
-import { askGemini, GeminiError } from '../../adapters/gemini';
+import { answerChat, cutOff, message, newId, type ToCarryOut } from '../../adapters/answerChat';
+import { GeminiError } from '../../adapters/gemini';
 import { IndexedDbStorageAdapter } from '../../adapters/storage';
 import { EMBLEMS } from '../../assets/artManifest';
-import { buildTurn, HELLO, NEW_COMPANION, offerIsOnSheet, offerLines, onlyAdds, readSheetReply, REPLY_SCHEMA, soundsAtRisk, STYLE_PRESETS, waitsForYes, wantsBestModel, withoutEmptyClaims, withoutFalseClaims, yesToAdding, type Companion } from '../../domain/companion';
-import { addFacts, holdBackSensitive, keepSummary, noteAsked, settleThreads, SITTING_GAP_MS, stretchesOf, summariesAfterEdit, type Learned } from '../../domain/recall';
+import { afterNotesEdit, describeOffer, HELLO, NEW_COMPANION, offerIsOnSheet, offerLines, onlyAdds, soundsAtRisk, takesAway, yesToAdding, type Companion } from '../../domain/companion';
+import { linesOf, STYLE_PRESETS, togglePreset, withStyle } from '../../domain/personality';
+import { addFacts, noteAsked, SITTING_GAP_MS, type Learned } from '../../domain/recall';
 import { canMessageFirst, requestNativeNotifyPermission } from '../../adapters/nativeNotify';
 import { allowQuestReminders, choosePopUps, type PopUps } from '../../adapters/notify';
-import { announceReply, moveShownToChat, SHEET_MESSAGE_EVENT, updateOutreach } from '../../adapters/outreach';
+import { announceReply, loadOutreach, moveShownToChat, notesEdited, SHEET_MESSAGE_EVENT, updateOutreach } from '../../adapters/outreach';
 import { applyAsk, HOW_OFTEN, howOften, NEW_OUTREACH, rest, skipSoon, withPrefs, type Outreach, type OutreachPrefs } from '../../domain/outreach';
 import type { InboxEntry, SheetOperation, SheetV2 } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
@@ -18,6 +20,7 @@ import { GrowingTextarea } from '../components/GrowingTextarea';
 import { ScheduledMessages } from '../components/ScheduledMessages';
 import { KeySetup } from '../welcome/KeySetup';
 import { AboutUs } from './AboutUs';
+import { HelpNow } from './HelpNow';
 import { SavedChats } from './SavedChats';
 import '../welcome/quickstart.css';
 import { stickToEnd } from './stickToEnd';
@@ -43,13 +46,8 @@ export function wantAiChat(wanted: boolean): void {
   }
 }
 
-const newId = () => crypto.randomUUID();
 const SHOWN = 60;
 const dayLine = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-const message = (from: 'me' | 'ai', text: string, offered?: SheetOperation[]): LoggedMessage => ({
-  id: newId(), from, text, at: new Date().toISOString(), ...(from === 'ai' ? { via: 'Gemini' } : {}), ...(offered?.length ? { offered } : {}),
-});
-
 /** CS-164: the sheet itself, talking. Every message is saved before it is sent, so nothing loses its place. */
 export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
   seedText?: string | null;
@@ -79,6 +77,8 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
   const [blocked, setBlocked] = useState(false);
   const here = useRef(true);
   const storage = useRef(new IndexedDbStorageAdapter());
+  /** Who it was before its last reply changed its personality, for Undo. */
+  const [styleBefore, setStyleBefore] = useState<Companion | null>(null);
   const hardDay = useRef(false);
   const log = useRef<HTMLDivElement>(null);
   const logRef = useCallback((el: HTMLDivElement | null) => {
@@ -97,6 +97,15 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
     companionRef.current = next;
     setCompanion(next);
     track(saveCompanion(next));
+  };
+  const editNotes = (edited: Companion) => {
+    const before = companionRef.current;
+    const next = afterNotesEdit(before, edited, sheetRef.current.name);
+    companionRef.current = next;
+    setCompanion(next);
+    const kept = saveCompanion(next);
+    track(kept);
+    void kept.then(() => notesEdited(before, next, sheetRef.current), () => undefined);
   };
   const store = (id: string, m: LoggedMessage) => track(saveChat({ id, source: 'app', startedAt: m.at, messages: [m] }));
 
@@ -128,6 +137,7 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
     chatIdRef.current = id;
     setChatId(id);
     setShown(SHOWN);
+    setStyleBefore(null);
     hardDay.current = false;
     setProblem('');
     setAsking(null);
@@ -151,6 +161,7 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
       const chat = mine.chatId ? await loadChat(mine.chatId).catch(() => undefined) : undefined;
       if (!live) return;
       setKey(settings?.geminiKey ?? '');
+      companionRef.current = mine;
       setCompanion(mine);
       if (chat && mine.chatId) {
         chatIdRef.current = mine.chatId;
@@ -161,6 +172,8 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
         startChat(mine, mine.interview !== 'done');
       }
       setReady(true);
+      // Before anything it sent meanwhile joins the chat, so their message is still the last. A failure leaves "Try again".
+      if (chat && settings?.geminiKey && cutOff(chat.messages, Date.now(), navigator.onLine)) await answer(chat.messages, false, settings.geminiKey);
       if (canMessageFirst()) await takeShown(chatIdRef.current).catch(() => undefined);
     })();
     return () => {
@@ -197,63 +210,57 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
     setProblem('');
   };
 
-  /** Answers the last saved message. Safe to repeat: a failed turn adds nothing. */
-  const answer = async (history: LoggedMessage[], justAdded = false) => {
-    const id = chatIdRef.current;
-    const mine = companionRef.current;
-    setBusy(true);
-    setProblem('');
-    try {
-      const turn = buildTurn(sheetRef.current, { ...mine, chatId: id }, todayIso, history, new Date().toTimeString().slice(0, 5));
-      const raw = await askGemini(key, turn.system, turn.messages, REPLY_SCHEMA, !wantsBestModel(mine, history, hardDay.current));
-      const said = history[history.length - 1];
-      const r = readSheetReply(raw, sheetRef.current, todayIso, { offered: history.flatMap((m) => m.offered ?? []), said: said.text, nowTime: new Date().toTimeString().slice(0, 5) });
-      hardDay.current = r.hardDay;
-      const atRisk = soundsAtRisk(said.text);
-      const offers = atRisk ? [] : r.offers;
-      const waits = offers.length > 0 && waitsForYes(offers, { personal: r.personal, agreed: yesToAdding(history.slice(0, -1), said.text, offers, true) }, sheetRef.current);
-      // With no new card, one they tapped just before this may be what it means.
-      const last = history[history.length - 2]?.offered ?? [];
-      const added = justAdded || (last.length > 0 && last.every((op) => offerIsOnSheet(op, sheetRef.current)));
-      const honest = r.noCard && !added ? withoutEmptyClaims(r.reply, atRisk || r.noCard === 'not now') : withoutFalseClaims(r.reply, waits ? offers : [], sheetRef.current, justAdded);
-      const reply = message('ai', honest, atRisk ? [] : [...r.reminders, ...offers]);
-      store(id, reply);
-      if (r.reminders.length && !atRisk) {
-        const added = applyOperations(r.reminders, todayIso).sheet;
-        sheetRef.current = added;
-        setLastAdded({ id: reply.id, sheet: added });
-        // Asking for a reminder is a yes to the notification it needs.
-        if (canMessageFirst()) void allow().then(() => allowQuestReminders(added));
-      }
-      if (canMessageFirst() && (!here.current || document.hidden)) {
+  /** What a reply asked for beyond its words. Runs once for each reply, even if the chat was closed meanwhile. */
+  const carryOut = (id: string, reply: LoggedMessage, todo: ToCarryOut) => {
+    if (todo.reminders.length) {
+      const added = applyOperations(todo.reminders, todayIso).sheet;
+      sheetRef.current = added;
+      setLastAdded({ id: reply.id, sheet: added });
+      // Asking for a reminder is a yes to the notification it needs.
+      if (canMessageFirst()) void allow().then(() => allowQuestReminders(added));
+    }
+    if (canMessageFirst()) {
+      if (!here.current || document.hidden) {
         void announceReply(reply.text).catch(() => undefined);
         // If the chat was closed and opened again meanwhile, it picks the reply up from here.
         if (!here.current) window.dispatchEvent(new Event(SHEET_MESSAGE_EVENT));
       }
-      const now = companionRef.current;
-      const from = stretchesOf(history).at(-1)!.from;
-      // A note corrected or forgotten while this was being written must not come back in the summary.
-      const learned = holdBackSensitive({ ...r, summary: now.facts === mine.facts ? r.summary : '' }, { ...now, chatId: id, from, said: said.text, name: sheetRef.current.name });
-      if (r.style || r.depth || learned.remember.length || learned.full || learned.sensitive.length || r.asked.length || r.settled.length || (r.interviewDone && now.interview === 'active')) {
-        keep({
-          ...now,
-          style: r.style || now.style,
-          depth: r.depth ?? now.depth,
-          interview: r.interviewDone && now.chatId === id && now.interview === 'active' ? 'done' : now.interview,
-facts: addFacts(settleThreads(noteAsked(now.facts, r.asked, reply.at), r.settled, reply.at), learned.remember, { at: said.at, chatId: id, said: said.text, newId }),
-          summaries: keepSummary(now.summaries, { chatId: id, from, at: reply.at, text: learned.summary, full: learned.full, sensitive: learned.sensitive }),
-        });
-        // A plan just saved or settled changes what is waiting on the phone.
-        if (canMessageFirst()) change((o) => o);
+      // A plan just saved or settled changes what is waiting on the phone.
+      if (todo.learned) change((o) => o);
+      if (todo.popUps) void setPopUps(todo.popUps);
+      if (asksAboutMessages(todo.messaging)) change((o) => applyAsk(o, todo.messaging, Date.now()));
+    }
+    if (todo.addNow && chatIdRef.current === id) accept(reply);
+  };
+
+  const messagingChanges = async ({ popUps, messaging }: Pick<ToCarryOut, 'popUps' | 'messaging'>) => {
+    if (!canMessageFirst() || (!popUps && !asksAboutMessages(messaging))) return false;
+    if (popUps) return true;
+    const now = await loadOutreach();
+    return applyAsk(now, messaging, Date.now()) !== now;
+  };
+
+  /** Answers the last saved message. Safe to repeat: a failed turn adds nothing. */
+  const answer = async (history: LoggedMessage[], justAdded = false, withKey = key) => {
+    const id = chatIdRef.current;
+    setBusy(true);
+    setProblem('');
+    try {
+      const { reply, options: next, atRisk, hardDay: hard, personal, ask, styleBefore: was, companion: known } = await answerChat({
+        key: withKey, chatId: id, history, todayIso, hardDay: hardDay.current, justAdded, sheet: () => sheetRef.current, companion: () => companionRef.current, saveReply: store, saveCompanion: keep, carryOut, messagingChanges,
+      });
+      hardDay.current = hard;
+      // Written for a chat that was closed since: take on what it learned, so the next save does not undo it.
+      if (known && known !== companionRef.current) {
+        companionRef.current = known;
+        setCompanion(known);
       }
-      if (canMessageFirst() && r.popUps) void setPopUps(r.popUps);
-      if (canMessageFirst() && (r.messaging.change !== 'none' || r.messaging.everyDays || r.messaging.from)) change((o) => applyAsk(o, r.messaging, Date.now()));
       if (chatIdRef.current !== id) return;
+      setStyleBefore(was);
       setMessages((prev) => (prev.some((m) => m.id === reply.id) ? prev : [...prev, reply]));
-      setOptions(atRisk ? [] : r.options);
+      setOptions(next);
       // One question about something personal at a time: the offer itself is the ask.
-      setAsking(learned.ask.length && !atRisk && !r.personal ? { things: learned.ask, said } : null);
-      if (offers.length && !waits) accept(reply);
+      setAsking(ask.length && !atRisk && !personal ? { things: ask, said: history[history.length - 1] } : null);
     } catch (err) {
       if (chatIdRef.current === id) setProblem(err instanceof GeminiError ? `${err.message} Your message is saved.` : 'That did not work. Your message is saved. Try again.');
     } finally {
@@ -271,14 +278,21 @@ facts: addFacts(settleThreads(noteAsked(now.facts, r.asked, reply.at), r.settled
     setInput('');
     setOptions([]);
     setAsking(null);
+    setStyleBefore(null);
     const preset = messages.length === 1 && STYLE_PRESETS.find((p) => p.label === text);
-    if (preset) keep({ ...companionRef.current, style: preset.style, depth: undefined });
+    if (preset) keep(withStyle(companionRef.current, linesOf(companionRef.current.style).includes(preset.style) ? companionRef.current.style : togglePreset(companionRef.current.style, preset.style), mine.at));
     // A plain yes to the card just above is the same as tapping it.
     const card = messages[messages.length - 1];
     const agreed = !!card && yesToAdding(messages, text, (card.offered ?? []).filter((op) => !offerIsOnSheet(op, sheetRef.current)));
     if (agreed && card) accept(card);
     void answer(next, agreed);
     if (canMessageFirst()) change((o) => (soundsAtRisk(text) ? rest : skipSoon)(o, Date.now()));
+  };
+
+  const undoStyle = () => {
+    // Puts the depth back too, for a note from before it had a line of its own.
+    if (styleBefore) keep({ ...withStyle(companionRef.current, styleBefore.style, new Date().toISOString()), depth: styleBefore.depth });
+    setStyleBefore(null);
   };
 
   const rememberIt = () => {
@@ -303,8 +317,10 @@ facts: addFacts(settleThreads(noteAsked(now.facts, r.asked, reply.at), r.settled
     setAccepted((prev) => new Set([...prev].filter((x) => x !== id)));
   };
 
+  const styleLine = styleBefore ? linesOf(companion.style).filter((l) => !linesOf(styleBefore.style).includes(l)).at(-1) : undefined;
   // Stays for the next few messages, and shows even if Google is slow, down or will not answer.
-  const needsHelp = messages.slice(-8).some((m) => m.from === 'me' && soundsAtRisk(m.text));
+  const lately = messages.slice(-8).filter((m) => m.from === 'me').map((m) => m.text);
+  const needsHelp = lately.some(soundsAtRisk);
   const askToMessage = canMessageFirst() && !busy && !needsHelp && (outreach.paused || (!outreach.asked && messages.some((m) => m.from === 'me') && messages[messages.length - 1].from === 'ai'));
   const waiting = messages.length > 0 && messages[messages.length - 1].from === 'me' && !busy;
 
@@ -333,7 +349,7 @@ facts: addFacts(settleThreads(noteAsked(now.facts, r.asked, reply.at), r.settled
           </div>
         ) : notes ? (
           <div className="cs-sheet-chat-page">
-            <AboutUs companion={companion} onChange={(next) => keep({ ...next, summaries: summariesAfterEdit(next.summaries, companion.facts, next.facts, sheet.name) })} />
+            <AboutUs companion={companion} onChange={editNotes} />
             {canMessageFirst() ? <ScheduledMessages /> : null}
             <button type="button" className="cs-btn" onClick={() => { setNotes(false); startChat(companionRef.current, true); }}>Interview me again</button>
             <button type="button" className="cs-btn" onClick={() => { if (window.confirm('Remove your Gemini key from this device? Your chats and notes stay.')) void useKey('', 'offline-triage').then(() => setNotes(false)); }}>
@@ -350,8 +366,12 @@ facts: addFacts(settleThreads(noteAsked(now.facts, r.asked, reply.at), r.settled
                 const before = all[i - 1] ?? messages[messages.length - all.length - 1];
                 const newSitting = before && Date.parse(m.at) - Date.parse(before.at) >= SITTING_GAP_MS;
                 const offers = m.offered ?? [];
-                const adds = onlyAdds(offers);
                 const done = offers.length > 0 && (accepted.has(m.id) || offers.every((op) => offerIsOnSheet(op, sheet)));
+                // A reminder is set at once, so it is not among what still waits for a tap.
+                const isSet = done ? [] : offers.filter((op) => (op.type === 'addQuest' || op.type === 'updateQuest') && offerIsOnSheet(op, sheet));
+                const open = offers.filter((op) => !isSet.includes(op));
+                const adds = onlyAdds(open, sheet);
+                const removes = open.length > 0 && open.every(takesAway);
                 return (
                   <Fragment key={m.id}>
                   {newSitting ? <p className="cs-sheet-chat-day">{dayLine(m.at)}</p> : null}
@@ -359,20 +379,21 @@ facts: addFacts(settleThreads(noteAsked(now.facts, r.asked, reply.at), r.settled
                     <p>{m.text}</p>
                     {offers.length ? (
                       <div className="cs-diff-preview cs-sheet-chat-offer">
+                        {isSet.map((op, n) => <p key={n}>✓ {describeOffer(op, offers, sheet)}</p>)}
                         <ul className="cs-diff-list">
-                          {offerLines(offers, sheet, (op) => describeSheetOperation(op, sheet)).map((line, i) => (
+                          {offerLines(open, sheet, (op) => describeSheetOperation(op, sheet)).map((line, i) => (
                             <li key={i}>
                               {line.text}
                               {line.minions.length ? <ul>{line.minions.map((name, n) => <li key={n}>{name}</li>)}</ul> : null}
                             </li>
                           ))}
                         </ul>
-                        {done ? null : <p className="cs-sheet-chat-waiting">{adds ? 'Not added yet' : 'Not changed yet'}</p>}
+                        {done ? null : <p className="cs-sheet-chat-waiting">{adds ? 'Not added yet' : removes ? 'Not removed yet' : 'Not changed yet'}</p>}
                         <button type="button" className={`cs-btn ${done ? 'cs-btn-emerald' : 'cs-btn-gold'}`} disabled={done} onClick={() => accept(m)}>
-                          {adds ? (done ? 'On your sheet' : 'Tap to add') : done ? 'Done' : 'Tap to change'}
+                          {adds ? (done ? 'On your sheet' : 'Tap to add') : done ? (removes ? 'Removed' : 'Done') : removes ? 'Tap to remove' : 'Tap to change'}
                         </button>
-                        {done && lastAdded?.id === m.id && lastAdded.sheet === sheet ? (
-                          <button type="button" className="cs-btn" onClick={() => takeBack(m.id)}>Undo</button>
+                        {lastAdded?.id === m.id && lastAdded.sheet === sheet ? (
+                          <button type="button" className="cs-btn" onClick={() => takeBack(m.id)}>{done ? 'Undo' : 'Undo reminder'}</button>
                         ) : null}
                       </div>
                     ) : null}
@@ -382,17 +403,18 @@ facts: addFacts(settleThreads(noteAsked(now.facts, r.asked, reply.at), r.settled
               })}
               {busy ? <p className="cs-journal-typing" role="status">Writing<span aria-hidden="true">…</span></p> : null}
             </div>
-            {needsHelp ? (
-              <div className="cs-sheet-chat-help" role="note" aria-label="Help right now">
-                <p>You matter. Please talk to a real person now, free, day or night: Samaritans on <a href="tel:116123">116 123</a> in the UK and Ireland, <a href="tel:988">988</a> in the US and Canada, or findahelpline.com anywhere else.</p>
-                <p>In danger right now? Call <a href="tel:999">999</a>, <a href="tel:911">911</a> or your local emergency number.</p>
-              </div>
-            ) : null}
+            <HelpNow said={lately} />
             {askToMessage ? <AskToMessage outreach={outreach} onPick={(pick) => void setPopUps(pick)} onAnswer={(prefs) => void setMessaging(prefs)} /> : null}
             {blocked ? <p role="alert" className="cs-card-error">Your phone is blocking my notifications, so messages and reminders only show in here. To get them, allow notifications in Settings here or in your phone’s settings.</p> : null}
             {problem ? <p role="alert" className="cs-card-error">{problem}</p> : null}
             {waiting ? <button type="button" className="cs-btn cs-btn-gold" onClick={() => void answer(messages)}>{problem ? 'Try again' : 'Carry on'}</button> : null}
             {saved ? null : <p role="alert" className="cs-card-error">This chat is not being saved on this device. Free up some space to keep it.</p>}
+            {styleBefore && !busy ? (
+              <div className="cs-sheet-chat-options" role="status">
+                <p>Personality updated{styleLine ? <>: “{styleLine}”</> : null}</p>
+                <button type="button" className="cs-btn" aria-label="Undo personality change" onClick={undoStyle}>Undo</button>
+              </div>
+            ) : null}
             {asking && !busy ? (
               <div className="cs-sheet-chat-options" role="group" aria-label="Want me to remember that?">
                 <p>Want me to remember that? I’d keep: {asking.things.map((t) => `“${t.text}”`).join(' ')}</p>
@@ -420,6 +442,8 @@ facts: addFacts(settleThreads(noteAsked(now.facts, r.asked, reply.at), r.settled
 }
 
 /** Said once, early on, and again if several messages in a row went unanswered. */
+const asksAboutMessages = (m: ToCarryOut['messaging']) => m.change !== 'none' || !!m.everyDays || !!m.from;
+
 function AskToMessage({ outreach, onPick, onAnswer }: { outreach: Outreach; onPick: (pick: PopUps) => void; onAnswer: (prefs: OutreachPrefs) => void }) {
   const { prefs, paused } = outreach;
   const [pops, setPops] = useState<PopUps>({ chat: true, quests: true, checkIns: false });

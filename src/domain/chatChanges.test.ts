@@ -3,7 +3,7 @@ import { describeSheetOperation } from '../adapters/ai';
 import { applySheetOperations } from './actions';
 import { createBlankSheet } from './blankSheet';
 import { catalogueView } from './catalogueView';
-import { alike, cardsSoFar, changeLists, describeOffer, dropPassedOver, mayAdd, offerIsOnSheet, offerLines, readOffers, saysYes, soundsPersonal, waitsForYes, withoutEmptyClaims, withoutFalseClaims, yesToAdding } from './chatChanges';
+import { alike, cardsSoFar, changeLists, describeOffer, dropPassedOver, mayAdd, offerIsOnSheet, offerLines, readOffers, sayMessaging, saysYes, soundsPersonal, waitsForYes, withoutEmptyClaims, withoutFalseClaims, yesToAdding } from './chatChanges';
 import { buildTurn, NEW_COMPANION, readSheetReply } from './companion';
 import { toSyncPayload } from './egress';
 import { normalizeV2 } from './importV1';
@@ -115,7 +115,30 @@ describe('everything else from the chat', () => {
       expect(applyRevert(next, inverseOf(sheet, next)!)).toEqual(sheet);
     }
     const two = apply(sheet, [{ type: 'upsertInventoryItem', item: { id: 'i2', kind: 'essential', name: 'Juno', description: '', priority: 1 } }]);
-    expect(offer(two, { kind: 'remove', name: 'Juno' }, { kind: 'change', name: 'Juno', why: 'x' }, { kind: 'remove', name: 'Later' })).toEqual([]);
+    expect(offer(two, { kind: 'remove', name: 'Juno' }, { kind: 'change', name: 'Juno', why: 'x' })).toEqual([]);
+  });
+
+  it('takes a whole skill, boss or achievement off only on a tap, says what goes with it, and Undo brings it all back', () => {
+    const sheet = apply(createBlankSheet(), [
+      { type: 'addSkill', skill: { id: 'skill-knots', name: 'Knots' } },
+      { type: 'adjustSkillMastery', skillId: 'skill-knots', mastery: 40 },
+      { type: 'addEnemy', enemy: { id: 'enemy-hoarder', name: 'The Craft Hoarder', artKey: 'dragon' } },
+      { type: 'upsertMinion', enemyId: 'enemy-hoarder', minion: { id: 'm1', name: 'A third glue gun' } },
+      { type: 'togglePin', targetKind: 'enemy', id: 'enemy-hoarder' },
+      { type: 'upsertAchievement', achievement: { id: 'ach-quilt', title: 'First quilt', date: '2026-11', description: '' } },
+    ]);
+    for (const [name, line, key] of [['Knots', 'Remove skill: Knots, with its 40% mastery', 'skills'], ['The Craft Hoarder', 'Remove enemy: The Craft Hoarder, with its minion', 'enemies'], ['First quilt', 'Remove achievement: First quilt', 'achievements']] as const) {
+      const ops = offer(sheet, { kind: 'remove', name });
+      expect(said(ops, sheet)).toEqual([line]);
+      expect(waitsForYes(ops, { personal: false, agreed: true }, sheet, 'apply')).toBe(true);
+      expect(yesToAdding([{ text: `Shall I remove ${name}?` }], 'yes', ops)).toBe(false);
+      expect(yesToAdding([{ text: `${name} it is.` }], 'yes', ops)).toBe(false);
+      const next = apply(sheet, ops);
+      expect(next[key]).toHaveLength(0);
+      expect(offerIsOnSheet(ops[0], next)).toBe(true);
+      expect(apply(next, ops)).toEqual(next);
+      expect(applyRevert(next, inverseOf(sheet, next)!)).toEqual(sheet);
+    }
   });
 });
 
@@ -216,6 +239,7 @@ describe('asking first', () => {
     expect(honest("A third glue gun? Crikey! I've popped that detail into the Craft Hoarder's minions. Are you ready?")).toBe('A third glue gun? Crikey! Are you ready?');
     expect(honest('Done! The achievement is logged, and the glue gun is officially one of the minions. What next?')).toBe('What next?');
     expect(honest('The quest is on the board. What next?')).toBe('What next?');
+    expect(honest('All gone! Anything else?')).toBe('Anything else?');
     expect(honest("It's on the sheet now.")).toBe('Here it is, ready when you are.');
     expect(honest('Added! And ah, the classic coffee trick.')).toBe('Ah, the classic coffee trick.');
     // Ordinary words stay, and so does the offer itself.
@@ -223,6 +247,72 @@ describe('asking first', () => {
     // A yes that did add something may be confirmed, but not together with what still waits.
     expect(honest('Added! Taxes are now on your sheet too.', true)).toBe('Added!');
     expect(honest('Added!', false, [])).toBe('Added!');
+  });
+
+  it('keeps what it says about a reminder it did set, beside a card that waits', () => {
+    const reminders: SheetOperation[] = [{ type: 'addQuest', quest: { id: 'q-water', title: 'Water the ferns', kind: 'regular' } } as SheetOperation];
+    const ally = offer(sheet, { kind: 'ally', name: 'Odell', person: true });
+    const honest = (reply: string) => withoutFalseClaims(reply, ally, sheet, false, { reminders });
+    for (const fine of ["I've set your reminder for 6.", 'I’ve added watering the ferns for 6.', "I've set a reminder to water the ferns. Shall I add Odell?"]) expect(honest(fine)).toBe(fine);
+    expect(honest("I've set your reminder. I've added Odell too.")).toBe("I've set your reminder.");
+    expect(honest('I have set that reminder for 6 and added Odell as an ally. Lovely ferns.')).toBe('Your reminder is set. Lovely ferns.');
+    expect(honest("Added! I've set your reminder.")).toBe("I've set your reminder.");
+    expect(withoutEmptyClaims("I've added your reminder.", true, { reminders })).toBe("I've added your reminder.");
+    expect(withoutFalseClaims("I've set your reminder.", ally, sheet, false)).toBe('Here it is, ready when you are.');
+    expect(withoutEmptyClaims("I've removed Knots.", false)).toBe('That is still on your sheet, so say “remove it” if you want it gone.');
+  });
+
+  it('keeps what it says about how it talks, when that did change beside a card that waits', () => {
+    const walk = offer(sheet, { kind: 'quest', title: 'Walk by the canal' });
+    const honest = (reply: string, newStyle = 'shorter replies please') => withoutFalseClaims(reply, walk, sheet, false, { newStyle });
+    for (const fine of ["Got it, I've changed how I talk. Fancy the walk?", 'Done, shorter replies from now on.']) {
+      expect(honest(fine)).toBe(fine);
+      expect(honest(fine, '')).not.toBe(fine);
+    }
+    expect(honest("I've changed how I talk. I've added the walk too.")).toBe("I've changed how I talk.");
+    expect(honest("I've changed how I talk and added the walk to your sheet. Ready?")).toBe('I have changed how I talk. Ready?');
+    expect(honest('Added! Shorter it is.')).toBe('Shorter it is.');
+    expect(honest('Done!')).toBe('I have changed how I talk.');
+    expect(withoutEmptyClaims("I've taken the cat questions out.", false, { newStyle: 'stop asking about the cat' })).toBe("I've taken the cat questions out.");
+  });
+
+  it('keeps what it says about messaging them, when that did change beside a card that waits', () => {
+    const walk = offer(sheet, { kind: 'quest', title: 'Walk by the canal' });
+    const honest = (reply: string, messaging = true) => withoutFalseClaims(reply, walk, sheet, false, { messaging });
+    for (const fine of ["Done, I'll message you less.", "I've updated my messages. Fancy the walk?", 'Sorted, you will hear from me less often.']) {
+      expect(honest(fine)).toBe(fine);
+      expect(honest(fine, false)).not.toBe(fine);
+    }
+    expect(honest("I've updated my messages and added the walk. Ready?")).toBe('I have changed when I message you. Ready?');
+    expect(honest("I've added the walk.")).toBe('I have changed when I message you.');
+    expect(withoutFalseClaims("I've changed how I talk. Done, I'll message you less.", walk, sheet, false, { messaging: true, newStyle: 'be blunt' })).toBe("I've changed how I talk. Done, I'll message you less.");
+  });
+
+  it('changes its own messages only when they are talked about', () => {
+    const read = (said: string, before = '') => readSheetReply({ reply: 'x', changes: [], messaging: 'off', popUps: ['chat'] }, sheet, DAY, { offered: [], said, before });
+    // A real one: it turned every message off.
+    expect(read('take the quilt one off again').messaging).toEqual({ change: 'none' });
+    expect(read('take the quilt one off again')).not.toHaveProperty('popUps');
+    for (const said of ['stop messaging me', 'no more notifications please', 'leave me alone for a bit']) expect(read(said).messaging.change, said).toBe('off');
+    expect(read('yes', 'Shall I stop messaging you first?').messaging.change).toBe('off');
+    for (const said of ['talk to me less', 'stop bugging me', 'once a day is plenty', 'only in the evenings please', 'pause until Monday', 'less often please', 'turn them back on', 'give me some space this week']) expect(read(said).messaging.change, said).toBe('off');
+    // Words nobody listed still count when its own reply says what it is doing, so it never says one thing and does another.
+    const reply = { reply: 'Okay, I will stop messaging you.', changes: [], messaging: 'off' };
+    expect(readSheetReply(reply, sheet, DAY, { offered: [], said: 'enough now', before: '' }).messaging.change).toBe('off');
+  });
+
+  it('asks whether they mean one thing or every message', () => {
+    const read = (said: string, before = '') => readSheetReply({ reply: 'Fair enough. I will stop messaging you.', changes: [], messaging: 'off' }, sheet, DAY, { offered: [], said, before });
+    for (const said of ['stop bugging me about the gym', 'stop asking me to go for a walk', "don't message me about work"]) {
+      expect(read(said), said).toMatchObject({ messaging: { change: 'none' }, reply: 'Fair enough. Do you mean just that, or all my messages?', options: ['Just that', 'All your messages'] });
+    }
+    expect(read('All your messages', 'Do you mean just that, or all my messages?').messaging.change).toBe('off');
+    for (const said of ['stop talking to me', 'text me less, about once a day', 'stop messaging me about everything', 'stop bugging me']) expect(read(said).messaging.change, said).toBe('off');
+  });
+
+  it('always says so when it changed when it messages them', () => {
+    expect(sayMessaging('Done.')).toBe('Done. I have changed when I message you.');
+    expect(sayMessaging('I will message you less often.')).toBe('I will message you less often.');
   });
 
   it('says so when it claims to have added something and offered no card', () => {

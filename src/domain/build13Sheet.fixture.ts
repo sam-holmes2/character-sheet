@@ -206,17 +206,17 @@ export const build13Sheet = {
   "activityMenus": [
     {
       "id": "night-winddown",
-      "title": "No-Screen Wind-Down",
-      "subtitle": "After 10:30pm — step away from screens",
-      "startTime": "22:30",
-      "endTime": "04:00",
+      "title": "Kitchen evening",
+      "subtitle": "After dinner",
+      "startTime": "20:00",
+      "endTime": "21:30",
       "enabled": true,
       "autoPopup": true,
       "activities": [
         {
-          "id": "act-painting",
-          "title": "Sketching or Craft",
-          "note": "Pencil, watercolour or hands-on craft",
+          "id": "act-dough",
+          "title": "Prove some dough",
+          "note": "Ready to bake tomorrow",
           "durationMins": 25
         }
       ]

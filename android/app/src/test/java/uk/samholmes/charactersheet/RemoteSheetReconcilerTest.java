@@ -149,7 +149,7 @@ public class RemoteSheetReconcilerTest {
             "{\"id\":\"q-skip\",\"kind\":\"regular\",\"nextDue\":\"2026-12-19\",\"dueTime\":\"19:00\",\"notifyReminder\":true,\"recurrence\":{\"freq\":\"daily\",\"interval\":1,\"anchor\":\"2026-12-01\"},\"completedDates\":[]}," +
             "{\"id\":\"q-moved\",\"kind\":\"side\",\"dueDate\":\"2026-12-19\",\"dueTime\":\"18:00\",\"notifyReminder\":true,\"completedDates\":[]}" +
             "],\"lastCheckInAt\":\"2026-12-19T10:00:00.000Z\",\"headerConfig\":{\"checkInCadenceHours\":4}," +
-            "\"activityMenus\":[{\"id\":\"night-winddown\",\"enabled\":true,\"startTime\":\"22:30\",\"activities\":[{\"title\":\"Wind down\"}]}]," +
+            "\"activityMenus\":[{\"id\":\"night-winddown\",\"enabled\":true,\"autoPopup\":true,\"startTime\":\"22:30\",\"activities\":[{\"title\":\"Wind down\"}]}]," +
             "\"story\":{\"journal\":[]}},\"opsCursor\":{}}"
         );
         String macShard =

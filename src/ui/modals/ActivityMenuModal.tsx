@@ -26,7 +26,7 @@ export function ActivityMenuModal({ open, initialWindowId, onClose }: ActivityMe
   const mode = useCurrentMode(now);
   const [moveOpen, setMoveOpen] = useState(false);
 
-  // A time window (e.g. the 22:30 wind-down) only adds its few suggestions; editing windows lives in data.
+  // A time window (e.g. evening ideas) only adds its few suggestions; editing windows lives in data.
   const active = getActiveActivityWindows(sheet.activityMenus, now);
   const window = active.find((m) => m.id === initialWindowId) ?? active[0];
   const close = () => onClose(window?.id);

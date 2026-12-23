@@ -1,10 +1,11 @@
 import { test, expect, savedSheetJson } from './fixtures';
-import { showHeader } from './sections';
+import { giveOwnEvening, showHeader } from './sections';
 
 test.use({ welcomeSeen: false });
 
 test('welcome-activity: overnight Welcome owns Escape, Activity stays available and returns on reload', async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 11, 22, 3) });
+  await giveOwnEvening(page);
   await page.goto('/?demo=steve');
   const welcome = page.getByRole('dialog', { name: 'Welcome to Character Sheet' });
   const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
@@ -33,6 +34,7 @@ test('welcome-activity: overnight Welcome owns Escape, Activity stays available 
 
 test('welcome-activity: an automatic window starting during the tour leaves the tour and new sheet usable', async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 11, 22, 22, 29) });
+  await giveOwnEvening(page);
   await page.goto('/?demo=steve');
   await page.getByRole('button', { name: 'Show me around' }).click();
   await page.clock.fastForward(120000);

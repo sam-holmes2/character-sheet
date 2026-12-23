@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { filterQuestions, type QuestionFilters, type CardTarget, CARD_CATEGORIES, type CardCategory, type CardImage, type CardQueue, groupComparisonPairs, OTHER, type CardAction, type CsCard } from '../../domain/cardBridge';
+import { filterQuestions, type QuestionFilters, type CardTarget, CARD_CATEGORIES, type CardCategory, type CardImage, type CardQueue, groupComparisonPairs, OTHER, type CardAction, type CsCard, URGENT_REASONS } from '../../domain/cardBridge';
 import type { JournalCard } from '../../domain/journalModes';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import { useEscapeClose } from '../components/useEscapeClose';
@@ -7,6 +7,7 @@ import { useSensitiveHidden } from '../sensitiveMode';
 import { useCapabilities } from '../capabilities';
 import { CardSteps } from './CardSteps';
 import { CardFeedback } from './CardFeedback';
+import { CardImageViewer } from './CardImageViewer';
 import { feedbackDraft, sendFeedback, writeFeedback, QuestionConflict } from '../../domain/cardFeedback';
 import './cardList.css';
 import './cardActions.css';
@@ -60,12 +61,14 @@ interface CardSlotProps {
   onDiscuss?: (card: JournalCard) => void;
 }
 
-function ComparisonTile({ img, asListItem }: { img: CardImage; asListItem: boolean }) {
+function ComparisonTile({ img, asListItem, onOpen }: { img: CardImage; asListItem: boolean; onOpen: (src: string, opener: HTMLElement) => void }) {
   return (
     <figure className="cs-card-image-tile" role={asListItem ? 'listitem' : undefined}>
-      <div className="cs-card-image-stage">
+      <button type="button" className="cs-card-image-stage" aria-label={`Open ${img.label ?? 'image'} full screen`}
+        onClick={(e) => onOpen(img.src, e.currentTarget)}>
         <img src={img.src} alt={img.label ?? 'Comparison option'} loading="lazy" />
-      </div>
+        <span className="cs-card-image-open" aria-hidden="true">Full screen</span>
+      </button>
       {img.label || img.caption ? (
         <figcaption className="cs-card-image-meta">
           {img.label ? <strong>{img.label}</strong> : null}
@@ -115,7 +118,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
   // Refresh the content and rank without replacing the question under the user's cursor.
   const [readingId, setReadingId] = useState<string>();
   const [listIndex, setListIndex] = useState(0);
-  const [queue, setQueue] = useState<Pick<CardQueue, 'total' | 'counts'>>({ total: 0, counts: {} });
+  const [queue, setQueue] = useState<Pick<CardQueue, 'total' | 'counts' | 'categories'>>({ total: 0, counts: {} });
   const [drafts, setDrafts] = useState(readDrafts);
   const [collapsed, setCollapsed] = useState(() => !standalone && localStorage.getItem(COLLAPSED_KEY) === '1');
   const [modal, setExpanded] = useState(false);
@@ -151,6 +154,19 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
   const [feedbackVersion, setFeedbackVersion] = useState(0);
   const [receipt, setReceipt] = useState('');
   const [sensitiveHidden] = useSensitiveHidden();
+  const [viewing, setViewing] = useState<string | null>(null);
+  const imageOpener = useRef<HTMLElement | null>(null);
+  const openImage = (src: string, opener: HTMLElement) => {
+    imageOpener.current = opener;
+    setViewing(src);
+  };
+  // 22 Dec 2026: picture cards open big by default, question and options beside; Back keeps that card small.
+  const keptSmall = useRef(new Set<string>());
+  const closeImage = () => {
+    if (visibleId.current) keptSmall.current.add(visibleId.current);
+    setViewing(null);
+    requestAnimationFrame(() => imageOpener.current?.focus());
+  };
 
   const load = useCallback(async (force = false) => {
     if (!import.meta.env.DEV || !caps.cards) return;
@@ -167,6 +183,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
         cards?: CsCard[];
         total?: number;
         counts?: CardQueue['counts'];
+        categories?: unknown[];
         snoozed?: CsCard[];
       };
       if (stale()) return;
@@ -184,7 +201,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
       setAllCards(list);
       setSnoozed((body.snoozed ?? []).map((c) => (c as { private?: boolean }).private === true ? { ...c, sensitive: true } : c));
       if (!body.snoozed?.length) setShowSnoozed(false);
-      setQueue({ total: body.total ?? 0, counts: body.counts ?? {} });
+      setQueue({ total: body.total ?? 0, counts: body.counts ?? {}, ...(Array.isArray(body.categories) ? { categories: body.categories.filter((c: unknown): c is string => typeof c === "string") } : {}) });
       if (!list.length && !category && !body.snoozed?.length) setExpanded(false);
     } catch {
       if (stale()) return;
@@ -243,9 +260,9 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
 
   const filters = (
     <div className="cs-card-filters" role="group" aria-label="Compass topics">
-      {(['', ...CARD_CATEGORIES] as const)
+      {(['', ...(queue.categories ?? CARD_CATEGORIES)])
         // Empty topics are noise; the chosen one stays so the user can step back out of it.
-        .filter((c) => c === '' || c === category || (queue.counts[c] ?? 0) > 0)
+        .filter((c) => c === '' || c === 'Urgent' || c === category || (queue.counts[c] ?? 0) > 0)
         .map((c) => {
           const n = c ? (queue.counts[c] ?? 0) : queue.total;
           // All browses the queue one card at a time.
@@ -264,7 +281,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
             pickCategory(c);
           };
           return (
-            <button key={c || 'all'} type="button" className={on ? 'is-on' : ''} aria-busy={on && changingTopic} aria-pressed={on && !changingTopic} title={c ? undefined : 'Browse every waiting question'} onClick={choose}>
+            <button key={c || 'all'} type="button" className={[on ? 'is-on' : '', c === 'Urgent' && n > 0 ? 'is-urgent' : ''].filter(Boolean).join(' ')} aria-busy={on && changingTopic} aria-pressed={on && !changingTopic} title={c ? undefined : 'Browse every waiting question'} onClick={choose}>
               {c || 'All'}
               <span className="cs-card-filter-count">{n}</span>
             </button>
@@ -360,6 +377,8 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
     visibleId.current = changingTopic ? undefined : card?.id;
     if (!expanded || rank < 0) setReadingId(undefined);
     editingFeedback.current = false;
+    const firstImage = card?.images?.[0]?.src;
+    setViewing(expanded && !changingTopic && card && firstImage && !keptSmall.current.has(card.id) ? firstImage : null);
     setReceipt('');
     // A privacy switch can swap the question under the cursor; the old draft stays with its own card.
     editing.current = false;
@@ -398,6 +417,9 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
         {refined && <button type="button" disabled={busy} onClick={() => refine({})}>Clear filters</button>}
       </div>
     )}
+    {card && !changingTopic && card.urgent && (
+      <div className="cs-card-urgent" role="status"><strong>Urgent</strong> {URGENT_REASONS[card.urgent]}</div>
+    )}
     {card && !changingTopic && (card.category || card.topic || card.subject || card.element || related) && (
       <div className="cs-compass-labels">
         {Array.from(new Set([card.category, card.topic, card.subject, card.element].filter(Boolean))).join(' · ')} {related}
@@ -413,7 +435,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
           ref={reader}
           className="cs-backdrop is-center cs-backdrop-fullscreen cs-card-reader"
           aria-label={label}
-          onCancel={(event) => { event.preventDefault(); closeReader(); }}
+          onCancel={(event) => { event.preventDefault(); if (viewing) closeImage(); else closeReader(); }}
         >
           <section
             className={`cs-fullscreen-modal cs-card-slot is-fullscreen ${kindClass}`}
@@ -709,10 +731,12 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const viewed = card.images?.some((i) => i.src === viewing) ? viewing : null;
   return wrapSlot(
-    `is-${card.kind}`,
+    `is-${card.kind} ${viewed ? 'is-viewing-image' : ''}`,
     card.title,
     <>
+      {viewed && <CardImageViewer images={card.images!} src={viewed} onPick={setViewing} onClose={closeImage} />}
       <div className="cs-card-slot-main">
         {header}
         {navigation}
@@ -734,8 +758,8 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
                 >
                   {layout.pairs.map(([before, after]) => (
                     <div key={`${before.src}-${after.src}`} className="cs-card-image-pair" role="listitem">
-                      <ComparisonTile img={before} asListItem={false} />
-                      <ComparisonTile img={after} asListItem={false} />
+                      <ComparisonTile img={before} asListItem={false} onOpen={openImage} />
+                      <ComparisonTile img={after} asListItem={false} onOpen={openImage} />
                     </div>
                   ))}
                 </div>
@@ -748,7 +772,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
                 aria-label="Visual comparison"
               >
                 {layout.images.map((img) => (
-                  <ComparisonTile key={img.src} img={img} asListItem />
+                  <ComparisonTile key={img.src} img={img} asListItem onOpen={openImage} />
                 ))}
               </div>
             );

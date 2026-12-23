@@ -61,7 +61,7 @@ export type WorkoutRoutines = Record<RoutineId, RoutineExercise[]>;
 export interface WorkoutPlan {
   /** Editable routines; once set they replace the quest-step routines. */
   routines?: WorkoutRoutines;
-  /** Short form cue per exercise key; overrides the built-in cue. */
+  /** Short form cue per exercise key. The shared app has none of its own. */
   cues?: Record<string, string>;
   /** What to aim for next time per exercise key, written by the PT review. */
   targets?: Record<string, string>;
@@ -93,37 +93,6 @@ export interface PlanExercise {
 
 const ROUTINE_RE = /^\s*(pull workout|push workout|mobility routine|flexibility routine)\s*:\s*(.+)$/i;
 const WEIGHT_RE = /\s(\d+(?:\.\d+)?)\s*(kg)?(\s*x\s*2)?(?=\s*(\(|$))/i;
-
-/** Built-in minimal cues; one line each, readable from across the room. */
-export const DEFAULT_CUES: Record<string, string> = {
-  'pull:pull-up': 'Dead hang start, chest to bar, slow down',
-  'pull:chin-up': 'Full hang, elbows to ribs, 3s lower',
-  'pull:cable-lift': 'Ribs down, soft elbows, feel the lats stretch',
-  'pull:db-high-pull': 'Lead with elbows, wrists below elbows',
-  'pull:lannister-side-bend': 'Slow, no twisting, squeeze the obliques',
-  'pull:db-row': 'Flat back, pull to the hip, pause at top',
-  'pull:db-curl-isolation': 'Elbows pinned, no swing, slow lower',
-  'pull:y-raise': 'Thumbs up, shoulders down, light and strict',
-  'pull:single-leg-rdl': 'Hips square, long spine, hinge not squat',
-  'pull:back-extension': 'Hinge at hips, squeeze glutes at top',
-  'push:db-chest-press': 'Shoulder blades back, 3s lower, no bounce',
-  'push:seated-db-overhead-press': 'Ribs down, press straight up, no arch',
-  'push:db-lateral-raise': 'Lead with elbows, stop at shoulder height',
-  'push:overhead-db-triceps': 'Elbows in, full stretch, no flare',
-  'push:split-squat': 'Front knee over toes, torso tall, slow down',
-  'push:weighted-cossack-squat': 'Heel down, chest up, go only as deep as clean',
-  'push:single-leg-hip-thrust': 'Ribs down, drive through heel, pause at top',
-  'push:calf-raise': 'Full stretch at bottom, 2s hold at top',
-  'warmup:face-pulls': 'Pull to forehead, thumbs back, squeeze',
-  'warmup:90-90-hip-rotations': 'Tall spine, rotate from the hips',
-  'warmup:banded-foot-eversion': 'Slow, controlled, ankle only',
-  'warmup:atg-split-squat': 'Knee past toes, back leg long, ease in',
-  'warmup:side-lying-hip-abduction': 'Toes forward, lead with heel',
-  'warmup:leg-swings': 'Relaxed, grow the range each swing',
-  'warmup:frog-rock': 'Rock back slowly, breathe into the hips',
-  'warmup:bar-hang': 'Relax the shoulders, breathe',
-  'warmup:dislocators': 'Wide grip, straight arms, no forcing',
-};
 
 export function exerciseSlug(name: string): string {
   return name
@@ -209,7 +178,7 @@ export function buildWorkoutPlan(
       section,
       stepWeight: ex.weight,
       nextWeight: ex.nextWeight,
-      cue: ex.cue ?? plan?.cues?.[ex.key] ?? DEFAULT_CUES[ex.key],
+      cue: ex.cue ?? plan?.cues?.[ex.key],
       target: plan?.targets?.[ex.key],
     })),
   );
@@ -312,7 +281,6 @@ export function upsertSession(log: readonly WorkoutSession[] | undefined, sessio
 // ---- Training nudge ------------------------------------------------------------------
 
 export const DEFAULT_LIFTS_PER_WEEK = 2;
-export const DEFAULT_SPORT_PER_WEEK = 3;
 
 function parseIso(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number);
@@ -369,8 +337,6 @@ export function trainingNudge(
   const start = weekStartIso(todayIso);
   const inWeek = (d: string) => d >= start && d <= todayIso;
   const liftsTarget = plan?.liftsPerWeek ?? DEFAULT_LIFTS_PER_WEEK;
-  const savedTarget = plan && Reflect.get(plan, targetKey);
-  const sportTarget = plan?.sportPerWeek ?? (typeof savedTarget === 'number' ? savedTarget : DEFAULT_SPORT_PER_WEEK);
 
   const strengthQuest = quests.find((q) => !isSport(q.title) && STRENGTH_RE.test(q.title) && q.kind === 'regular');
   const sportQuest = quests.find((q) => isSport(q.title) && q.kind === 'regular');
@@ -387,6 +353,9 @@ export function trainingNudge(
   const todayDow = parseIso(todayIso).getDay();
   const sportDays = sportQuest?.recurrence?.weekdays ?? sportQuest?.daysOfWeek ?? [];
   const sportToday = sportDays.includes(todayDow);
+  const savedTarget = plan && Reflect.get(plan, targetKey);
+  // With no target set, aim for the days this player already scheduled.
+  const sportTarget = plan?.sportPerWeek ?? (typeof savedTarget === 'number' ? savedTarget : Math.max(1, sportDays.length));
   const sportDoneToday = sportDates.includes(todayIso);
 
   // Days left in the week (today included) that have no sport.

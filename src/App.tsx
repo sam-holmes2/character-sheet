@@ -34,6 +34,7 @@ function CharacterSheetShell() {
   const phone = useIsPhone();
   const { sheet, loading, todayIso, applyOperations, undo, syncNow, getLatestSheet, notify } = useSheetStore();
   const autoPoppedWindowsRef = useRef<Set<string>>(new Set());
+  const lastTapMs = useRef(0);
   const [detail, setDetail] = useState<DetailSelection>(null);
   const [domainView, setDomainView] = useState<DomainViewKind>(null);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
@@ -134,6 +135,11 @@ function CharacterSheetShell() {
 
   /** Opens the place a notification or home screen shortcut points to. */
   const openRoute = useCallback((route: NotificationRoute) => {
+    if (route.kind !== 'activity-menu') {
+      // They came for something else, so the mode picker must not cover it.
+      lastTapMs.current = Date.now();
+      setActivityMenuOpen(false);
+    }
     if (route.kind === 'quest') {
       void (async () => {
         await syncNow();
@@ -200,7 +206,7 @@ function CharacterSheetShell() {
         }
       });
 
-      if (autoWin && !activityMenuOpen) {
+      if (autoWin && !activityMenuOpen && Date.now() - lastTapMs.current > 10 * 60_000) {
         autoPoppedWindowsRef.current.add(getWindowOccurrenceKey(autoWin, now));
         setActivityWindowId(autoWin.id);
         setActivityMenuOpen(true);

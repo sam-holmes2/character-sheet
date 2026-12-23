@@ -1,5 +1,5 @@
 import type { SheetV2 } from '../domain/types';
-import { KEY_SAFETY, mergeRecord, withSafetyCopy, type SafetyCopy } from './deviceBackup';
+import { KEY_SAFETY, restoreRecord, withSafetyCopy, type SafetyCopy } from './deviceBackup';
 
 /** CS-194: `device` survives closing the app; `memory-only` is lost when this tab closes. */
 export type StorageDurability = 'device' | 'memory-only';
@@ -273,7 +273,7 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
 
   async restoreRecords(records: Record<string, unknown>): Promise<void> {
     for (const [key, value] of Object.entries(records)) {
-      if (!(await this.update(key, (old) => mergeRecord(old, value)))) throw new Error('Some chats or settings could not be restored');
+      if (!(await this.update(key, (old) => restoreRecord(key, old, value)))) throw new Error('Some chats or settings could not be restored');
     }
   }
 

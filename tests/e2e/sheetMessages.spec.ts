@@ -65,7 +65,25 @@ test.describe('messages from the sheet', () => {
     const ask = chat.getByRole('region', { name: 'Messages from me' });
     await expect(ask).toContainText('two or three times a day between 10:00 and 20:00');
     await expectHealthyLayout(page);
-    await chat.getByRole('button', { name: 'Tap to change' }).click();
+    // A panel opening takes room from the chat, and the newest message must stay in sight. On a phone the panel came
+    // in the same moment as a reply, so the scroll to that reply was measured against the smaller chat.
+    const size = page.viewportSize()!;
+    const log = chat.locator('.cs-journal-log');
+    await page.setViewportSize({ width: size.width, height: 620 });
+    const atEnd = () => log.evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollHeight - el.clientHeight - el.scrollTop < 3);
+    await expect.poll(atEnd).toBe(true);
+    await log.evaluate(async (el) => {
+      const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+      el.scrollTop -= 20;
+      await frame();
+      el.scrollTop = el.scrollHeight;
+      Object.assign(el.style, { minHeight: '0', flex: 'none', height: `${el.clientHeight - 100}px` });
+      await frame();
+    });
+    await expect.poll(atEnd).toBe(true);
+    await log.evaluate((el) => el.removeAttribute('style'));
+    await page.setViewportSize(size);
+    await chat.getByRole('button', { name: 'Tap to add' }).click();
     await expect(ask.getByLabel(/^Check-ins/)).not.toBeChecked();
     await ask.getByRole('button', { name: 'Sounds good' }).click();
     await expect(ask).toHaveCount(0);
@@ -88,14 +106,42 @@ test.describe('messages from the sheet', () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { phone: FakePhone }).phone.sent.filter((n) => n.extra.kind === 'quest').length)).toBe(0);
 
     // Two days on, the notification has shown. Tapping it opens the chat with those words waiting.
-    await page.clock.setFixedTime(new Date(Date.now() + 2 * 86_400_000));
+    // Late evening, when the mode picker opens by itself and would cover what they tapped.
+    const late = new Date(Date.now() + 2 * 86_400_000);
+    late.setHours(23, 45, 0, 0);
+    await page.clock.setFixedTime(late);
     await chat.getByRole('button', { name: 'Close chat' }).click();
+    // Android folds several into a group that only opens the app, so the home page says there is something to read.
+    const mark = page.getByRole('navigation', { name: 'Main' }).getByRole('img', { name: 'new message' });
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(mark).toBeVisible();
     await page.evaluate(() => (window as unknown as { phone: FakePhone }).phone.tap?.({ notification: { extra: { kind: 'sheet-message' } } }));
     await expect(chat.locator('.cs-journal-msg.is-ai').last()).toContainText('big plan feels lightest');
+    await expect(mark).toHaveCount(0);
+
+    // A recap the chat has written is waiting, so it goes on the phone the next time the app opens.
+    await page.evaluate(() => new Promise<void>((done, fail) => {
+      const open = indexedDB.open('character_sheet_v2');
+      open.onerror = () => fail(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('kv', 'readwrite');
+        const store = tx.objectStore('kv');
+        const old = store.get('companion');
+        old.onsuccess = () => store.put({ ...old.result, facts: [{ id: 'f1', text: 'Loves sea swimming', at: new Date().toISOString(), chatId: 'c', said: 'x', kind: 'other' }], recap: { text: 'You light up about the sea.', at: new Date().toISOString() } }, 'companion');
+        tx.oncomplete = () => { open.result.close(); done(); };
+      };
+    }));
 
     // A check-in notification that starts the app opens the sliders straight away.
     await page.evaluate(() => localStorage.setItem('test-tap', 'checkin'));
     await page.reload({ waitUntil: 'load' });
     await expect(page.getByRole('slider').first()).toBeVisible();
+    await expect.poll(async () => (await sheetMessages()).filter((n) => n.body === 'You light up about the sea.').length).toBe(1);
+
+    // Forgetting the note it came from takes it off the phone.
+    await page.getByRole('button', { name: /^(Open )?Chat$/ }).first().click();
+    await chat.getByRole('button', { name: 'Settings' }).click();
+    await chat.getByRole('button', { name: 'Forget' }).click();
+    await expect.poll(async () => (await sheetMessages()).filter((n) => n.body === 'You light up about the sea.').length).toBe(0);
   });
 });

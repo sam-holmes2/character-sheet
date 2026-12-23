@@ -6,6 +6,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { EMBLEMS } from '../../assets/artManifest';
 import { getBeltProgress, getXpSegments, sortEnemiesByThreatPriority, sortSkillsByFocusPriority } from '../../domain/belts';
 import type { Quest } from '../../domain/types';
+import { canMessageFirst } from '../../adapters/nativeNotify';
+import { hasUnseen, UNSEEN_EVENT } from '../../adapters/outreach';
 import { OPEN_CHECKIN_TAB_EVENT, takeCheckInRequest } from '../../adapters/notify';
 import { isNativeApp } from '../../platform';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
@@ -43,6 +45,8 @@ function primaryTab(id: Extract<Tab, 'quests' | 'skills' | 'enemies'>) {
 }
 
 const UNDO_MS = 5_000;
+/** Longer messages stay long enough to read. */
+const showMs = (text: string) => Math.max(UNDO_MS, text.length * 80);
 
 export interface MobileShellProps {
   onSelect: (selection: DetailSelection) => void;
@@ -73,6 +77,26 @@ function PhoneSync({ onOpenSettings }: Pick<MobileShellProps, 'onOpenSettings'>)
       {unsaved ? 'Not saved. Tap to back up' : SYNC_LABEL[status]}
     </button>
   );
+}
+
+/** Marks Chat when the sheet has said something they have not read, however they got here. */
+function UnseenMark() {
+  const [unseen, setUnseen] = useState(false);
+  const now = useNow();
+  useEffect(() => {
+    if (!canMessageFirst()) return;
+    let live = true;
+    const look = () => void hasUnseen().then((yes) => { if (live) setUnseen(yes); }, () => undefined);
+    look();
+    window.addEventListener(UNSEEN_EVENT, look);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      live = false;
+      window.removeEventListener(UNSEEN_EVENT, look);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [now]);
+  return unseen ? <span className="csm-unseen" role="img" aria-label="new message" /> : null;
 }
 
 function PhoneHeader({ onOpenDomain, onOpenActivityMenu, onOpenAchievements, onOpenChat }: MobileShellProps) {
@@ -147,10 +171,21 @@ function QuestsTab({ lists, onTick, onSelect }: { lists: QuestLists; onTick: (q:
 }
 
 function CheckInTab({ onSaved }: { onSaved: () => void }) {
+  const flush = useRef<(() => void) | null>(null);
+  // Another tab, the back button or leaving the app keeps a typed note, as closing Check-in does on a computer.
+  useEffect(() => {
+    const keep = () => flush.current?.();
+    const onHide = () => { if (document.visibilityState === 'hidden') keep(); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      keep();
+    };
+  }, []);
   return (
     <div className="csm-page csm-checkin-page">
       <h2>How are you right now?</h2>
-      <CheckInSliders onSaved={onSaved} />
+      <CheckInSliders flushRef={flush} onSaved={() => { flush.current = null; onSaved(); }} />
     </div>
   );
 }
@@ -219,7 +254,7 @@ function closeTopPopUp(): boolean {
 
 export function MobileShell(props: MobileShellProps) {
   const { onSelect, onOpenDomain, onOpenAchievements, onOpenSettings } = props;
-  const { sheet, toggleQuestDoneToday, undo, todayIso } = useSheetStore();
+  const { sheet, toggleQuestDoneToday, undo, todayIso, lastNotice, undoableChanges, dismissNotice } = useSheetStore();
   const [tab, setTab] = useState<Tab>('sheet');
   const [adding, setAdding] = useState(false);
   const fab = useRef<HTMLButtonElement>(null);
@@ -231,10 +266,27 @@ export function MobileShell(props: MobileShellProps) {
     return () => { delete document.documentElement.dataset.folioLook; };
   }, [look]);
 
-  const say = useCallback((text: string, canUndo = true) => setToast({ text, canUndo, key: Date.now() }), []);
+  /** True while this screen has already said, in its own words, what just changed. */
+  const said = useRef(false);
+  const say = useCallback((text: string, canUndo = true) => {
+    said.current = true;
+    setToast({ text, canUndo, key: Date.now() });
+  }, []);
+  // Every other change (a quest's own page, an enemy hit, a removed ally, an imported sheet) says so here, with
+  // Undo. Check-in saves as each slider moves and shows its own numbers, so it stays quiet.
+  const seenChanges = useRef(undoableChanges);
+  useEffect(() => {
+    const canUndo = undoableChanges !== seenChanges.current;
+    seenChanges.current = undoableChanges;
+    if (lastNotice) {
+      if (!said.current && tab !== 'checkin') setToast({ text: lastNotice, canUndo, key: Date.now() });
+      dismissNotice();
+    }
+    said.current = false;
+  }, [lastNotice, undoableChanges, tab, dismissNotice]);
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => setToast(null), UNDO_MS);
+    const id = setTimeout(() => setToast(null), showMs(toast.text));
     return () => clearTimeout(id);
   }, [toast]);
 
@@ -374,7 +426,7 @@ export function MobileShell(props: MobileShellProps) {
               aria-current={current ? 'page' : undefined}
               onClick={() => { tapHaptic(); if (b.id === 'chat') props.onOpenChat(); else go(b.id); }}
             >
-              {b.icon ? <img src={b.icon} alt="" /> : <span className="csm-bar-chat"><ChatIcon /></span>}
+              {b.icon ? <img src={b.icon} alt="" /> : <span className="csm-bar-chat"><ChatIcon /><UnseenMark /></span>}
               {b.label}
             </button>
           );

@@ -530,7 +530,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
           <textarea
             rows={3}
             value={session.note ?? ''}
-            placeholder="Energy, sleep, anything the PT should know"
+            placeholder="Energy, sleep, anything worth remembering"
             onChange={(ev) => patchNote(ev.target.value)}
             onBlur={() => persist(session)}
           />

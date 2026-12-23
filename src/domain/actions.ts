@@ -932,6 +932,14 @@ export function upsertAlly(
   };
 }
 
+/** Links to it from elsewhere are left alone: they are skipped while it is gone, and work again after Undo. */
+function removeRow(sheet: SheetV2, targetKind: 'skill' | 'enemy' | 'achievement', id: string): ActionResult {
+  const key = ({ skill: 'skills', enemy: 'enemies', achievement: 'achievements' } as const)[targetKind];
+  const rows: readonly { id: string }[] = sheet[key];
+  if (!rows.some((r) => r.id === id)) return unchanged(sheet);
+  return { sheet: { ...sheet, [key]: rows.filter((r) => r.id !== id) }, undoSnapshot: sheet, xpGained: 0, leveledUp: false, notice: 'Removed' };
+}
+
 export function removeAlly(sheet: SheetV2, allyId: string): ActionResult {
   const target = sheet.allies.find((a) => a.id === allyId);
   if (!target) {
@@ -1427,6 +1435,9 @@ export function applySheetOperations(
       case 'removeMinion':
         step = changeMinion(current, op);
         break;
+      case 'removeRow':
+        step = removeRow(current, op.targetKind, op.id);
+        break;
       case 'editDetails':
         step = editDetails(current, op.targetKind, op.id, op.patch);
         break;
@@ -1806,7 +1817,12 @@ export function applySheetOperations(
       }
       case 'setWorkoutPlan': {
         step = {
-          sheet: { ...current, workoutPlan: { ...current.workoutPlan, ...op.patch } },
+          sheet: { ...current, workoutPlan: {
+            ...current.workoutPlan,
+            ...op.patch,
+            // A review usually sends a few cues: keep the rest.
+            ...(op.patch.cues ? { cues: { ...current.workoutPlan?.cues, ...op.patch.cues } } : {}),
+          } },
           undoSnapshot: current,
           xpGained: 0,
           leveledUp: false,

@@ -152,25 +152,25 @@ describe('domain actions & undo', () => {
 
   it('enforces 1 occurrence = max 1 XP event when toggling quest completion', () => {
     const sheet = createStarterSheet(TODAY);
-    const done1 = toggleQuestDoneToday(sheet, 'quest-sparring', TODAY);
+    const done1 = toggleQuestDoneToday(sheet, 'quest-choir', TODAY);
     expect(done1.xpGained).toBe(25);
-    expect(done1.sheet.quests.find((q) => q.id === 'quest-sparring')?.completedDates).toContain(TODAY);
+    expect(done1.sheet.quests.find((q) => q.id === 'quest-choir')?.completedDates).toContain(TODAY);
 
-    const undone = toggleQuestDoneToday(done1.sheet, 'quest-sparring', TODAY);
+    const undone = toggleQuestDoneToday(done1.sheet, 'quest-choir', TODAY);
     expect(undone.xpGained).toBe(0);
-    expect(undone.sheet.quests.find((q) => q.id === 'quest-sparring')?.completedDates).not.toContain(TODAY);
+    expect(undone.sheet.quests.find((q) => q.id === 'quest-choir')?.completedDates).not.toContain(TODAY);
 
-    const done2 = toggleQuestDoneToday(undone.sheet, 'quest-sparring', TODAY);
+    const done2 = toggleQuestDoneToday(undone.sheet, 'quest-choir', TODAY);
     expect(done2.xpGained).toBe(0);
     expect(done2.sheet.xpTotal).toBe(done1.sheet.xpTotal);
   });
 
   it('restores exact state from undoSnapshot', () => {
     const sheet = createStarterSheet(TODAY);
-    const added = addQuest(sheet, { kind: 'side', title: 'Pack lantern kit', priority: 2 });
+    const added = addQuest(sheet, { kind: 'side', title: 'Pack garden kit', priority: 2 });
     const boosted = adjustSkillMastery(added.sheet, 'skill-alchemist', 50);
 
-    expect(boosted.sheet.quests.some((q) => q.title === 'Pack lantern kit')).toBe(true);
+    expect(boosted.sheet.quests.some((q) => q.title === 'Pack garden kit')).toBe(true);
     expect(boosted.sheet.skills.find((s) => s.id === 'skill-alchemist')?.mastery).toBe(50);
 
     // Undo second action restores added state; undo first restores initial sheet.
@@ -199,7 +199,7 @@ describe('domain actions & undo', () => {
 
   it('appends immutable rawLog entries alongside inbox and supports triage status updates', () => {
     const sheet = createStarterSheet(TODAY);
-    const res1 = appendInboxEntry(sheet, 'Missed sparring today, going tomorrow');
+    const res1 = appendInboxEntry(sheet, 'Missed choir today, going tomorrow');
     expect(res1.sheet.inbox).toHaveLength(sheet.inbox.length + 1);
     expect(res1.sheet.rawLog).toHaveLength(sheet.rawLog.length + 1);
 
@@ -214,7 +214,7 @@ describe('domain actions & undo', () => {
     // rawLog entry remains immutable with original pending state and exact text.
     const rawEntry = triaged.sheet.rawLog.find((e) => e.id === addedId);
     expect(rawEntry?.status).toBe('pending');
-    expect(rawEntry?.text).toBe('Missed sparring today, going tomorrow');
+    expect(rawEntry?.text).toBe('Missed choir today, going tomorrow');
   });
 
   it('toggles pin-to-sheet across quests, skills, and enemies and surfaces pinned first', () => {
@@ -222,7 +222,7 @@ describe('domain actions & undo', () => {
     const pinned = applySheetOperations(
       sheet,
       [
-        { type: 'togglePin', targetKind: 'quest', id: 'quest-lantern-oil' },
+        { type: 'togglePin', targetKind: 'quest', id: 'quest-seed-order' },
         { type: 'togglePin', targetKind: 'skill', id: 'skill-bard' },
         { type: 'togglePin', targetKind: 'enemy', id: 'enemy-gargoyle' },
       ],
@@ -233,7 +233,7 @@ describe('domain actions & undo', () => {
     const skills = sortSkillsByFocusPriority(pinned.sheet.skills);
     const enemies = sortEnemiesByThreatPriority(pinned.sheet.enemies);
 
-    expect(quests[0].id).toBe('quest-lantern-oil');
+    expect(quests[0].id).toBe('quest-seed-order');
     expect(skills[0].id).toBe('skill-bard');
     expect(enemies[0].id).toBe('enemy-gargoyle');
     expect(pinned.undoSnapshot).toEqual(sheet);
@@ -269,36 +269,36 @@ describe('domain actions & undo', () => {
 
 describe('schedule-aware quests & occurrence shifting', () => {
   it('sorts Day Order chronologically and Priority by urgency + GCal boost', () => {
-    const sheet = createStarterSheet(TODAY); // Saturday -> includes Tue/Thu/Sat sparring (18:30, P2, GCal match)
+    const sheet = createStarterSheet(TODAY); // Saturday -> includes Mon/Sat choir (17:00, P2, GCal match)
     const dayOrder = getScheduledQuestsForDate(sheet.quests, TODAY, sheet.calendarEvents, 'dayOrder');
     const timed = dayOrder.filter((q) => q.effectiveDueTime);
     expect(timed.map((q) => q.id)).toEqual([
-      'quest-chapter-3', // 10:30
-      'quest-tea-walk',  // 13:00
-      'quest-sparring',  // 18:30
-      'quest-wind-down', // 22:30
+      'quest-planting-plan', // 10:30
+      'quest-seedlings',  // 13:00
+      'quest-choir',  // 17:00
+      'quest-packed-lunch', // 19:30
     ]);
 
     const priorityOrder = getScheduledQuestsForDate(sheet.quests, TODAY, sheet.calendarEvents, 'priority');
     // P1 with dueTime urgency ranks ahead of undated P1.
-    expect(priorityOrder[0].id).toBe('quest-chapter-3');
+    expect(priorityOrder[0].id).toBe('quest-planting-plan');
     expect(priorityOrder[1].id).toBe('main-quest');
-    // Sparring (P2 + GCal match) ranks ahead of Wind-Down (P2 without GCal).
-    const sparringIdx = priorityOrder.findIndex((q) => q.id === 'quest-sparring');
-    const windDownIdx = priorityOrder.findIndex((q) => q.id === 'quest-wind-down');
-    expect(sparringIdx).toBeLessThan(windDownIdx);
+    // Choir (P2 + GCal match) ranks ahead of the packed lunch (P2 without GCal).
+    const choirIdx = priorityOrder.findIndex((q) => q.id === 'quest-choir');
+    const lunchIdx = priorityOrder.findIndex((q) => q.id === 'quest-packed-lunch');
+    expect(choirIdx).toBeLessThan(lunchIdx);
   });
 
   it('shifts a scheduled quest occurrence from today to tomorrow', () => {
     const sheet = createStarterSheet(TODAY);
-    const tomorrow = '2026-12-13'; // Sunday (normally NOT in [2,4,6])
+    const tomorrow = '2026-12-13'; // Sunday (normally NOT in [1,6])
 
-    const shifted = shiftQuestOccurrence(sheet, 'quest-sparring', TODAY, tomorrow);
+    const shifted = shiftQuestOccurrence(sheet, 'quest-choir', TODAY, tomorrow);
     const todayList = getScheduledQuestsForDate(shifted.sheet.quests, TODAY, [], 'priority');
     const tomorrowList = getScheduledQuestsForDate(shifted.sheet.quests, tomorrow, [], 'priority');
 
-    expect(todayList.some((q) => q.id === 'quest-sparring')).toBe(false);
-    expect(tomorrowList.some((q) => q.id === 'quest-sparring')).toBe(true);
+    expect(todayList.some((q) => q.id === 'quest-choir')).toBe(false);
+    expect(tomorrowList.some((q) => q.id === 'quest-choir')).toBe(true);
   });
 });
 
@@ -355,7 +355,7 @@ describe('importV1ToV2', () => {
           {
             id: 'boss-drift',
             name: 'LATE NIGHT SCROLLING',
-            desc: 'Staying on phone past 22:30.',
+            desc: 'Staying on phone past midnight.',
             creature: { name: 'Mind Flayer' },
             element: 'Fire',
             threatRank: 3,
@@ -447,39 +447,39 @@ describe('adapters & local triage', () => {
     const ai = new LocalDeterministicTriageAdapter(() => TODAY);
 
     const proposal = await ai.proposeSheetOperations(
-      'missed sparring today, going tomorrow; add quest Buy chalk at 19:30',
+      'missed choir today, going tomorrow; add quest Buy twine at 19:45',
       sheet,
     );
 
     expect(proposal.operations).toHaveLength(2);
     expect(proposal.operations[0]).toEqual({
       type: 'shiftQuestOccurrence',
-      questId: 'quest-sparring',
+      questId: 'quest-choir',
       fromDateIso: TODAY,
       toDateIso: '2026-12-13',
     });
     expect(proposal.operations[1]).toMatchObject({
       type: 'addQuest',
-      quest: { kind: 'side', title: 'Buy chalk', dueTime: '19:30' },
+      quest: { kind: 'side', title: 'Buy twine', dueTime: '19:45' },
     });
 
     const applied = applySheetOperations(sheet, proposal.operations, TODAY);
     const tomorrowList = getScheduledQuestsForDate(applied.sheet.quests, '2026-12-13', [], 'dayOrder');
-    expect(tomorrowList.some((q) => q.id === 'quest-sparring')).toBe(true);
-    expect(tomorrowList.some((q) => q.title === 'Buy chalk' && q.dueTime === '19:30')).toBe(true);
+    expect(tomorrowList.some((q) => q.id === 'quest-choir')).toBe(true);
+    expect(tomorrowList.some((q) => q.title === 'Buy twine' && q.dueTime === '19:45')).toBe(true);
   });
 
   it('formats calendar countdowns and supports memory storage & non-browser audio no-ops', async () => {
     const sheet = createStarterSheet(TODAY);
     const event = matchQuestToCalendar(sheet.quests[2], sheet.calendarEvents, TODAY)!;
-    expect(event.id).toBe('ev-sparring-today');
-    expect(formatEventCountdown(event, new Date(`${TODAY}T17:15:00`))).toBe('in 1h 15m');
+    expect(event.id).toBe('ev-choir-today');
+    expect(formatEventCountdown(event, new Date(`${TODAY}T15:45:00`))).toBe('in 1h 15m');
 
     const mem = new MemoryStorageAdapter(sheet);
     await mem.incrementPendingEdits();
     expect(await mem.getPendingEditsCount()).toBe(1);
     const loaded = await mem.loadSheet();
-    expect(loaded?.name).toBe('Rowan');
+    expect(loaded?.name).toBe('Juniper');
 
     expect(() => {
       playXpBubble();
@@ -492,42 +492,42 @@ describe('adapters & local triage', () => {
     const ai = new LocalDeterministicTriageAdapter(() => TODAY);
 
     const proposal = await ai.proposeSheetOperations(
-      'skip wind down tonight; add daily 22:30 stretch; did midday walk',
+      'skip packed lunch tonight; add daily 20:15 piano; did water seedlings',
       sheet,
     );
 
     expect(proposal.operations).toHaveLength(3);
     expect(proposal.operations[0]).toEqual({
       type: 'shiftQuestOccurrence',
-      questId: 'quest-wind-down',
+      questId: 'quest-packed-lunch',
       fromDateIso: TODAY,
       toDateIso: 'skip',
     });
     expect(proposal.operations[1]).toEqual({
       type: 'addQuest',
-      quest: { kind: 'regular', title: 'Stretch', dueTime: '22:30' },
+      quest: { kind: 'regular', title: 'Piano', dueTime: '20:15' },
     });
     expect(proposal.operations[2]).toEqual({
       type: 'toggleQuestDone',
-      questId: 'quest-tea-walk',
+      questId: 'quest-seedlings',
       dateIso: TODAY,
     });
 
     expect(describeSheetOperation(proposal.operations[0], sheet)).toBe(
-      `Skip "22:30 Wind-Down & Lights Low" on ${TODAY}`,
+      `Skip "Pack tomorrow’s lunch" on ${TODAY}`,
     );
     expect(describeSheetOperation(proposal.operations[1], sheet)).toBe(
-      'Add regular quest "Stretch" at 22:30',
+      'Add regular quest "Piano" at 20:15',
     );
     expect(describeSheetOperation(proposal.operations[2], sheet)).toBe(
-      'Mark "Midday Walk Outside" complete',
+      'Mark "Water the seedlings" complete',
     );
 
     const applied = applySheetOperations(sheet, proposal.operations, TODAY);
     const todayScheduled = getScheduledQuestsForDate(applied.sheet.quests, TODAY, [], 'dayOrder');
-    expect(todayScheduled.some((q) => q.id === 'quest-wind-down')).toBe(false);
-    expect(todayScheduled.some((q) => q.title === 'Stretch' && q.dueTime === '22:30')).toBe(true);
-    expect(todayScheduled.find((q) => q.id === 'quest-tea-walk')?.doneToday).toBe(true);
+    expect(todayScheduled.some((q) => q.id === 'quest-packed-lunch')).toBe(false);
+    expect(todayScheduled.some((q) => q.title === 'Piano' && q.dueTime === '20:15')).toBe(true);
+    expect(todayScheduled.find((q) => q.id === 'quest-seedlings')?.doneToday).toBe(true);
   });
 
   it('parses ByoClaudeAdapter JSON proposal cleanly', async () => {
@@ -566,9 +566,9 @@ describe('adapters & local triage', () => {
       [
         { id: 'ol-1', text: 'Sport notes', depth: 0 },
         { id: 'ol-2', text: '  ', depth: 1 },
-        { id: 'ol-3', text: 'Missed sparring today, going tomorrow instead', depth: 1 },
-        { id: 'ol-4', text: 'Pack knee sleeve', depth: 2 },
-        { id: 'ol-5', text: 'Buy chalk', depth: 0 },
+        { id: 'ol-3', text: 'Missed choir today, going tomorrow instead', depth: 1 },
+        { id: 'ol-4', text: 'Print lyrics', depth: 2 },
+        { id: 'ol-5', text: 'Buy twine', depth: 0 },
       ],
       stamp,
     );
@@ -653,19 +653,19 @@ describe('CS-23 Iteration 6 UX & word-count boilerplate filters', () => {
     expect(BELT_TIERS.map((b) => b.roman)).toEqual(['I', 'II', 'III', 'IV', 'V']);
 
     const sheet = createStarterSheet(TODAY);
-    const lateRes = setQuestOutcome(sheet, 'quest-sparring', TODAY, 'late');
+    const lateRes = setQuestOutcome(sheet, 'quest-choir', TODAY, 'late');
     expect(lateRes.xpGained).toBe(25);
-    expect(lateRes.sheet.quests.find((q) => q.id === 'quest-sparring')?.completionStatus?.[TODAY]).toBe('late');
+    expect(lateRes.sheet.quests.find((q) => q.id === 'quest-choir')?.completionStatus?.[TODAY]).toBe('late');
 
-    const missedRes = setQuestOutcome(lateRes.sheet, 'quest-sparring', TODAY, 'missed');
+    const missedRes = setQuestOutcome(lateRes.sheet, 'quest-choir', TODAY, 'missed');
     expect(missedRes.xpGained).toBe(0);
-    const missedQuest = missedRes.sheet.quests.find((q) => q.id === 'quest-sparring')!;
+    const missedQuest = missedRes.sheet.quests.find((q) => q.id === 'quest-choir')!;
     expect(missedQuest.completedDates).not.toContain(TODAY);
     expect(missedQuest.completionStatus?.[TODAY]).toBe('missed');
 
-    const backOnTime = setQuestOutcome(missedRes.sheet, 'quest-sparring', TODAY, 'on_time');
+    const backOnTime = setQuestOutcome(missedRes.sheet, 'quest-choir', TODAY, 'on_time');
     expect(backOnTime.xpGained).toBe(0); // XP already awarded once for TODAY
-    expect(backOnTime.sheet.quests.find((q) => q.id === 'quest-sparring')?.completedDates).toContain(TODAY);
+    expect(backOnTime.sheet.quests.find((q) => q.id === 'quest-choir')?.completedDates).toContain(TODAY);
   });
 
   it('parses multi-line Dynalist/Markdown pastes into nested Inbox bullets', () => {
@@ -825,7 +825,7 @@ describe('CS-24 Allies, Inventory, Story & v1 migration preservation', () => {
         { id: 'need-1', name: 'Deep Sleep', description: '8 hours dark room', priority: 1 },
       ],
       dailyLog: {
-        '2026-12-05': 'Good spar and calm evening.',
+        '2026-12-05': 'Good singing and a long lunch.',
       },
       lifeKeyEvents: [
         { id: 'ke-1', date: '2025-05-01', title: 'Moved flat', category: 'foundation', importance: 1 },
@@ -855,7 +855,7 @@ describe('CS-24 Allies, Inventory, Story & v1 migration preservation', () => {
     expect(v2.story.journal).toContainEqual({
       id: 'journal-daily-2026-12-05',
       date: '2026-12-05',
-      text: 'Good spar and calm evening.',
+      text: 'Good singing and a long lunch.',
       kind: 'reflection',
     });
     expect(v2.story.timelineEvents).toContainEqual({
@@ -906,27 +906,27 @@ describe('CS-25 Activity Menu windows & zero-XP choice logging', () => {
   it('tracks the current activity until its planned time runs out, and recommends open-window picks', () => {
     const starter = createStarterSheet(TODAY);
     const sheet = { ...starter, activityMenus: DEFAULT_ACTIVITY_MENUS };
-    const at2240 = new Date(2026, 11, 12, 22, 40);
-    const res = logActivityChoice(sheet, 'night-winddown', 'Listening to Music', TODAY, at2240);
+    const at2040 = new Date(2026, 11, 12, 20, 40);
+    const res = logActivityChoice(sheet, 'night-winddown', 'Read something', TODAY, at2040);
 
-    const at2245 = new Date(2026, 11, 12, 22, 45);
-    const cur = getCurrentActivity(res.sheet.story.journal, at2245);
-    expect(cur?.title).toBe('Listening to Music');
-    expect(cur?.remainingFraction).toBeCloseTo(10 / 15, 5); // Listening to Music is planned for 15m
-    expect(getCurrentActivity(res.sheet.story.journal, new Date(2026, 11, 12, 22, 55))).toBeNull();
+    const at2045 = new Date(2026, 11, 12, 20, 45);
+    const cur = getCurrentActivity(res.sheet.story.journal, at2045);
+    expect(cur?.title).toBe('Read something');
+    expect(cur?.remainingFraction).toBeCloseTo(15 / 20, 5); // planned for 20m
+    expect(getCurrentActivity(res.sheet.story.journal, new Date(2026, 11, 12, 21, 0))).toBeNull();
 
-    expect(getRecommendedActivities(sheet.activityMenus, at2245).map((r) => r.item.title)).toContain('Listening to Music');
+    expect(getRecommendedActivities(sheet.activityMenus, at2045).map((r) => r.item.title)).toContain('Read something');
     expect(getRecommendedActivities(sheet.activityMenus, new Date(2026, 11, 12, 14, 0))).toEqual([]);
   });
 
   it('logs an activity menu choice into story.journal with 0 XP', () => {
     const starter = createStarterSheet(TODAY);
-    const res = logActivityChoice(starter, 'night-winddown', 'Reading', TODAY);
+    const res = logActivityChoice(starter, 'night-winddown', 'Read something', TODAY);
     expect(res.xpGained).toBe(0);
     expect(res.sheet.xpTotal).toBe(starter.xpTotal);
     expect(res.sheet.story.journal.at(-1)).toMatchObject({
       date: TODAY,
-      text: 'No-Screen Wind-Down: Reading',
+      text: 'Evening ideas: Read something',
     });
   });
 });
@@ -973,39 +973,39 @@ describe('CS-70 upgraded LocalDeterministicTriageAdapter', () => {
   it('supports quest edit, rename, note, delete, pin, and uncomplete', async () => {
     const sheet = createStarterSheet(TODAY);
     const editRes = await adapter.proposeSheetOperations(
-      'edit Draft Chapter 3 rough notes p2 tomorrow at 14:00 note: focus on intro',
+      'edit Draft planting plan p2 tomorrow at 14:00 note: start with beans',
       sheet,
     );
     expect(editRes.operations).toEqual([
       {
         type: 'updateQuest',
-        questId: 'quest-chapter-3',
+        questId: 'quest-planting-plan',
         patch: {
           priority: 2,
           dueDate: '2026-12-13',
           dueTime: '14:00',
-          notes: 'focus on intro',
+          notes: 'start with beans',
         },
       },
     ]);
 
     const renameRes = await adapter.proposeSheetOperations(
-      'rename quest Draft Chapter 3 rough notes to Finish Chapter 3 draft',
+      'rename quest Draft planting plan to Finish planting plan',
       sheet,
     );
     expect(renameRes.operations).toEqual([
-      { type: 'updateQuest', questId: 'quest-chapter-3', patch: { title: 'Finish Chapter 3 draft' } },
+      { type: 'updateQuest', questId: 'quest-planting-plan', patch: { title: 'Finish planting plan' } },
     ]);
 
-    const delRes = await adapter.proposeSheetOperations('delete quest Draft Chapter 3 rough notes', sheet);
-    expect(delRes.operations).toEqual([{ type: 'removeQuest', questId: 'quest-chapter-3' }]);
+    const delRes = await adapter.proposeSheetOperations('delete quest Draft planting plan', sheet);
+    expect(delRes.operations).toEqual([{ type: 'removeQuest', questId: 'quest-planting-plan' }]);
 
     const pinRes = await adapter.proposeSheetOperations('pin skill knight', sheet);
     expect(pinRes.operations).toEqual([{ type: 'togglePin', targetKind: 'skill', id: 'skill-knight' }]);
 
-    const uncheckRes = await adapter.proposeSheetOperations('uncheck Wind-Down', sheet);
+    const uncheckRes = await adapter.proposeSheetOperations('uncheck Pack tomorrow’s lunch', sheet);
     expect(uncheckRes.operations).toEqual([
-      { type: 'setQuestDone', questId: 'quest-wind-down', done: false, dateIso: TODAY },
+      { type: 'setQuestDone', questId: 'quest-packed-lunch', done: false, dateIso: TODAY },
     ]);
   });
 
@@ -1027,7 +1027,7 @@ describe('CS-70 upgraded LocalDeterministicTriageAdapter', () => {
     ]);
 
     const enemyRes = await adapter.proposeSheetOperations(
-      'hit perfectionist -25; heal evening drift 15; parallel tabs hp to 40',
+      'hit seed catalogue -25; heal lost afternoons 15; perfect rows hp to 40',
       sheet,
     );
     expect(enemyRes.operations).toEqual([

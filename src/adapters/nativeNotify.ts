@@ -5,7 +5,7 @@ import {
   type LocalNotificationSchema,
   type PermissionStatus,
 } from '@capacitor/local-notifications';
-import { getWindowOccurrenceKey } from '../domain/activityMenu';
+import { getWindowOccurrenceKey, ownWindDown } from '../domain/activityMenu';
 import {
   REPLY_NOTIFICATION_ID,
   REST_TIMER_NOTIFICATION_ID,
@@ -112,7 +112,7 @@ function localDateIso(now: Date): string {
 }
 
 function isWindDownDismissedToday(sheet: SheetV2, now: Date): boolean {
-  const windDown = sheet.activityMenus.find((m) => m.id === 'night-winddown' && m.enabled);
+  const windDown = ownWindDown(sheet.activityMenus);
   if (!windDown || typeof window === 'undefined') return false;
   try {
     return Boolean(window.localStorage.getItem(`cs-v2-activity-dismissed-${getWindowOccurrenceKey(windDown, now)}`));

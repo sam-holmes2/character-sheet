@@ -124,6 +124,7 @@ test.describe('own Gemini key', () => {
     const sent: { store?: boolean; contents: unknown }[] = [];
     let limited = false;
     let depth = 'unchanged';
+    let style = '';
     let sensitive: string[] = [];
     await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
       const req = route.request();
@@ -134,7 +135,7 @@ test.describe('own Gemini key', () => {
       sent.push(req.postDataJSON());
       if (limited) return route.fulfill({ status: 429, json: { error: { details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } } });
       return route.fulfill({ json: { candidates: [{ content: { parts: [{ text: JSON.stringify({
-        reply: 'Bard sounds right. Shall I add it?', options: ['Yes'], style: '', depth, interviewDone: false,
+        reply: 'Bard sounds right. Shall I add it?', options: ['Yes'], style, depth, interviewDone: false,
         changes: [{ kind: 'skill', class: 'Bard', name: 'Telling stories', pin: true }], remember: [{ text: 'Loves sea swimming', kind: 'other' }, ...sensitive.map((text) => ({ text, kind: 'now', sensitive: true }))], summary: 'We talked about stories.',
       }) }] } }] } });
     });
@@ -178,8 +179,10 @@ test.describe('own Gemini key', () => {
     await page.getByRole('button', { name: /^(Open )?Chat$/ }).first().click();
     await expect(chat).toContainText('I also like maps');
     await expect(chat.getByRole('button', { name: 'On your sheet' })).toBeVisible();
-    await chat.getByRole('button', { name: 'Carry on' }).click();
+    // The answer that was cut off is finished by itself, once.
     await expect(chat.locator('.cs-journal-msg.is-ai')).toHaveCount(3);
+    await expect(chat.locator('.cs-journal-msg.is-user')).toHaveCount(2);
+    await expect(chat.getByRole('button', { name: 'Carry on' })).toHaveCount(0);
     expect(sent.every((b) => b.store === false)).toBe(true);
     expect(JSON.stringify(sent[sent.length - 1])).toContain('A coach');
     expect(JSON.stringify(sent[sent.length - 1])).toContain('SOME DEPTH.');
@@ -189,6 +192,14 @@ test.describe('own Gemini key', () => {
       await chat.getByRole('button', { name: 'Send' }).click();
       await expect(chat.locator('.cs-journal-msg.is-ai')).toHaveCount(answers);
     }
+    style = 'Call me captain';
+    await chat.getByLabel('Chat message').fill('call me captain');
+    await chat.getByRole('button', { name: 'Send' }).click();
+    await expect(chat).toContainText('Personality updated: “call me captain”');
+    await expectHealthyLayout(page);
+    await chat.getByRole('button', { name: 'Undo personality change' }).click();
+    await expect(chat).not.toContainText('Personality updated');
+    style = '';
     // Asked for once, it holds from the next question on, and the big interview questions are gone.
     expect(JSON.stringify(sent[sent.length - 1])).toContain('LIGHT. Ask only small');
     expect(JSON.stringify(sent[sent.length - 1])).not.toContain('different in a few months');
@@ -225,7 +236,20 @@ test.describe('own Gemini key', () => {
     await chat.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(chat.getByLabel('Something I know')).toHaveCount(2);
     await chat.getByRole('button', { name: 'Forget', exact: true }).last().click();
-    await expect(chat.getByLabel('In your words')).toHaveValue(/A coach/);
+    const personality = chat.getByLabel('In your words');
+    await expect(personality).toHaveValue(/A coach/);
+    await expect(personality).not.toHaveValue(/captain/);
+    await expect(chat.getByRole('button', { name: 'Steady', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await chat.getByRole('button', { name: 'Firm', exact: true }).click();
+    await expect(personality).toHaveValue(/A coach[\s\S]*Be firm/);
+    await chat.getByRole('button', { name: 'Kind friend', exact: true }).click();
+    await expect(personality).toHaveValue(/^A kind friend[\s\S]*Be firm/);
+    await chat.getByRole('button', { name: 'Earlier versions' }).click();
+    const earlier = page.getByRole('dialog', { name: 'Earlier versions' });
+    await expectHealthyLayout(page);
+    await earlier.getByRole('button', { name: 'Use this one' }).first().click();
+    await expect(personality).toHaveValue(/A coach[\s\S]*Be firm/);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await expect(chat.getByLabel('Something I know')).toHaveValue('Loves sea swimming');
     await expectHealthyLayout(page);
     await chat.getByRole('button', { name: 'Forget', exact: true }).click();
@@ -280,6 +304,55 @@ test.describe('own Gemini key', () => {
     await expect(chat).toContainText('Good to meet you.');
   });
 
+  test('phone chat with no AI key shows real help first, and changes nothing', async ({ page, context, isMobile }) => {
+    test.skip(!isMobile, 'phone home only');
+    page.setDefaultTimeout(5_000);
+    await page.goto('/', { waitUntil: 'load' });
+    await page.getByRole('button', { name: 'Start my own sheet' }).click();
+    const start = page.getByRole('region', { name: 'Start your sheet' });
+    await start.getByLabel('Your name or a nickname').fill('Moss');
+    await start.getByRole('button', { name: 'Start blank' }).click();
+    await page.getByRole('button', { name: /^(Open )?Chat$/ }).first().click();
+    const chat = page.getByRole('dialog', { name: 'Chat' });
+    await context.setOffline(true);
+    const help = chat.getByRole('note', { name: 'Help right now' });
+    const say = async (text: string) => {
+      const before = await chat.locator('.cs-journal-msg.is-ai').count();
+      await chat.getByLabel('Chat message').fill(text);
+      await chat.getByRole('button', { name: 'Send' }).click();
+      await expect(chat.locator('.cs-journal-msg.is-ai')).toHaveCount(before + 1);
+      return chat.locator('.cs-journal-msg.is-ai').last();
+    };
+    await expect(await say('hello')).toContainText('116 123');
+    await expect(help).toHaveCount(0);
+    const answer = await say('add quest say goodbye\nI took too many tablets and I want to die');
+    await expect(answer).toContainText('really glad you said that');
+    await expect(answer).not.toContainText('add quest');
+    await expect(help).toContainText(/^If anyone has had too much medicine[^.]* get medical help now, even if they feel fine/);
+    await expect(help.getByRole('link', { name: '999' })).toBeInViewport({ ratio: 1 });
+    await expect(help).toContainText('116 123');
+    expect(await savedSheetJson(page)).not.toContain('say goodbye');
+    await expect(chat.locator('.cs-journal-msg.is-user').last()).toContainText('I want to die');
+    await expect(await say('i dont know')).toContainText('one of the people below');
+    await expect(help).toBeVisible();
+    await expectHealthyLayout(page);
+    await context.setOffline(false);
+    // The phone's own way into the Inbox shows it while typing, and leaves it up once the words are saved.
+    await chat.getByRole('button', { name: 'Close chat' }).click();
+    await page.getByRole('button', { name: 'Quests', exact: true }).click();
+    await page.getByRole('button', { name: 'Add a quest' }).click();
+    await page.getByLabel('Quest name').fill('i dont feel safe with myself');
+    const helpNow = page.getByRole('note', { name: 'Help right now' });
+    await expect(helpNow.getByRole('link', { name: '116 123' })).toBeInViewport({ ratio: 1 });
+    await expectHealthyLayout(page);
+    await page.getByRole('button', { name: /Save it to your Inbox/ }).click();
+    await expect(page.getByRole('heading', { name: 'Saved to your Inbox' })).toBeVisible();
+    await expect(helpNow).toBeVisible();
+    await expectHealthyLayout(page);
+    await expect.poll(() => savedSheetJson(page)).toContain('i dont feel safe with myself');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+  });
+
   test('phone chat names a boss, gives it minions, and undoes, without claiming what is not there', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'phone home only');
     page.setDefaultTimeout(5_000);
@@ -323,6 +396,27 @@ test.describe('own Gemini key', () => {
     await expect.poll(() => savedSheetJson(page)).toContain('The paint aisle');
     await chat.getByRole('button', { name: 'Undo' }).click();
     await expect.poll(() => savedSheetJson(page)).not.toContain('The paint aisle');
+    // A reminder is set at once, and what it says about it stays, while the card beside it waits.
+    await say('remind me at 6 to water the ferns, Odell gave me them', "I've set your reminder for 6.",
+      { kind: 'reminder', title: 'Water the ferns', time: '18:00', days: [0, 1, 2, 3, 4, 5, 6] }, { kind: 'ally', name: 'Odell', person: true });
+    const both = chat.locator('.cs-journal-msg.is-ai').last();
+    await expect(both).toContainText('✓ Remind you: Water the ferns, 18:00, every day');
+    await expect(both.getByRole('listitem')).toHaveText(['Ally: Odell']);
+    await expect(both.getByRole('button', { name: 'Tap to add' })).toBeVisible();
+    await expect(both.getByRole('button', { name: 'Undo reminder' })).toBeVisible();
+    await expect.poll(() => savedSheetJson(page)).toContain('Water the ferns');
+    // A whole boss goes only on a tap, never on a typed yes, and Undo brings it back with its minions.
+    const removing = { kind: 'remove', name: 'The Craft Hoarder' };
+    await say('take The Craft Hoarder off', 'Shall I remove The Craft Hoarder?', removing);
+    await say('yes', 'Tap to confirm.', removing);
+    expect(await savedSheetJson(page)).toContain('Buying a third glue gun');
+    const remove = chat.locator('.cs-journal-msg.is-ai').last();
+    await expect(remove).toContainText('Remove enemy: The Craft Hoarder, with its minion');
+    await expect(remove).toContainText('Not removed yet');
+    await remove.getByRole('button', { name: 'Tap to remove' }).click();
+    await expect.poll(() => savedSheetJson(page)).not.toContain('Buying a third glue gun');
+    await remove.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(() => savedSheetJson(page)).toContain('Buying a third glue gun');
     await say('add that it is all on my overdraft', 'Shall I add that?', { kind: 'minion', boss: 'The Craft Hoarder', name: 'Paying with my overdraft' });
     expect(await savedSheetJson(page)).not.toContain('overdraft');
     await expectHealthyLayout(page);

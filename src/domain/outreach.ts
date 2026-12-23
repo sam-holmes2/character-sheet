@@ -7,6 +7,7 @@ import { isQuestDone, remindsFor } from './questSchedule';
 import { shiftOutOfQuietHours } from './notificationPlan';
 import { parseHHMM } from './activityMenu';
 import { SAFETY, type Companion } from './companion';
+import { sheetForAI } from './egress';
 import type { SheetV2 } from './types';
 
 export interface OutreachPrefs {
@@ -16,7 +17,7 @@ export interface OutreachPrefs {
   /** Messages arrive between these times. */
   from: string;
   to: string;
-  about: { quests: boolean; talks: boolean };
+  about: { quests: boolean; talks: boolean; recaps: boolean };
 }
 
 /** The one place to change how messages start out. */
@@ -25,7 +26,7 @@ export const DEFAULT_OUTREACH: OutreachPrefs = {
   everyDays: 0,
   from: '10:00',
   to: '20:00',
-  about: { quests: true, talks: true },
+  about: { quests: true, talks: true, recaps: true },
 };
 export const HOW_OFTEN = [
   { days: 0, label: 'Two or three times a day' },
@@ -79,6 +80,8 @@ export interface Outreach {
   talkedMs: number;
   /** Nothing is sent before this, after they sounded at risk. */
   restUntilMs?: number;
+  /** The last recap put on the phone: which one, and when it is due. */
+  recapped?: { at: string; atMs: number };
   /** A notification was tapped, so its message was wanted. */
   tapped: boolean;
 }
@@ -92,6 +95,16 @@ export const localDay = (ms: number) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+/** The subject of a recap. Its words come from the chat, so Google is never asked to write one. */
+export const RECAP = 'recap';
+const RECAP_MAX = 240;
+/** An older one is out of date. */
+const RECAP_KEEPS = 7 * 24 * HOUR;
+/** Straight after the chat it came from, it would only repeat it. */
+const RECAP_WAITS = 2 * 24 * HOUR;
+/** About a week apart, whatever time of day each lands. */
+const RECAP_GAP = 6.5 * 24 * HOUR;
+
 /** What it may write about right now. Hidden, finished and switched-off things are never on the list. */
 export function subjects(sheet: SheetV2, companion: Companion, about: OutreachPrefs['about'], dayIso: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -103,6 +116,8 @@ export function subjects(sheet: SheetV2, companion: Companion, about: OutreachPr
       if (!q.sensitive && !isQuestDone(q, dayIso) && !(remindsFor(q) && (q.dueTime || q.dueTimeByWeekday))) out.set(`quest:${q.id}`, `Quest: ${q.title}${q.nextStep ? `. Next step: ${q.nextStep}` : ''}`);
     }
   }
+  const { recap } = companion;
+  if (about.recaps && recap?.text.trim() && Date.parse(`${dayIso}T00:00:00`) - Date.parse(recap.at) < RECAP_KEEPS) out.set(RECAP, recap.text.trim().slice(0, RECAP_MAX));
   // Things they asked it not to raise, or only to remember, are never a reason to message.
   if (about.talks) for (const f of companion.facts) if (!isTender(f) && !(f.sensitive && !f.day)) out.set(`fact:${f.id}`, `They told you on ${f.at.slice(0, 10)}: ${f.text}`);
   return out;
@@ -225,8 +240,20 @@ export function nextSlots(state: Outreach, companion: Companion, quiet: Quiet, n
   for (const { atMs, plan, again } of followUps(state, companion, quiet, nowMs)) {
     if (!plan.ask && !plan.sensitive && !again && out.length < room && !waiting.some((m) => m.followUp === planKey(plan)) && fits(atMs, taken(), mostFor(plan, state.prefs), HOUR)) out.push({ atMs, about: `fact:${plan.id}` });
   }
+  // A recap takes one of the ordinary times, and gives way to a follow-up.
+  const recap = state.planned.find((m) => m.atMs > nowMs && m.about === RECAP);
+  if (recap && fits(recap.atMs, taken(), state.prefs)) out.push({ atMs: recap.atMs, about: RECAP });
   for (const atMs of nextTimes(state, quiet, nowMs)) if (out.length < room && fits(atMs, taken(), state.prefs)) out.push({ atMs });
-  return out.filter((s) => !waiting.some((m) => m.atMs === s.atMs)).sort((a, b) => a.atMs - b.atMs);
+  return out.filter((s) => s.about !== RECAP && !waiting.some((m) => m.atMs === s.atMs)).sort((a, b) => a.atMs - b.atMs);
+}
+
+/** Adds one, keeping the ordinary messages that still fit around it. */
+function putIn(planned: readonly PlannedMessage[], fixed: readonly PlannedMessage[], mine: PlannedMessage, prefs: OutreachPrefs): PlannedMessage[] {
+  const kept = [...fixed];
+  for (const m of planned) {
+    if (!fixed.includes(m) && kept.length + 1 < unansweredLimit(prefs) && fits(m.atMs, [mine.atMs, ...kept.map((k) => k.atMs)], prefs)) kept.push(m);
+  }
+  return [...kept, mine].sort((a, b) => a.atMs - b.atMs);
 }
 
 /** Puts follow-ups whose words the chat already wrote on the phone, in place of ordinary messages near them. */
@@ -240,15 +267,42 @@ export function addFollowUps(state: Outreach, sheet: SheetV2, companion: Compani
     if (!words || !what) continue;
     const fixed = planned.filter((m) => m.atMs <= nowMs || m.followUp || m.edited);
     if (!fits(atMs, [state.lastSentMs, ...fixed.map((m) => m.atMs)], mostFor(plan, state.prefs), HOUR) || fixed.length >= unansweredLimit(state.prefs)) continue;
-    const kept = [...fixed];
     const mine = { id: newId(), about, what, text: `${again ? 'No rush, but I’m still wondering: ' : ''}${words}`.slice(0, 240), atMs, followUp: planKey(plan), ...(plan.sensitive ? { phone: VAGUE } : {}) };
-    for (const m of planned) {
-      if (!fixed.includes(m) && kept.length + 1 < unansweredLimit(state.prefs) && fits(m.atMs, [atMs, ...kept.map((k) => k.atMs)], state.prefs)) kept.push(m);
-    }
-    planned = [...kept, mine].sort((a, b) => a.atMs - b.atMs);
+    planned = putIn(planned, fixed, mine, state.prefs);
     followed.push(planKey(plan));
   }
-  return planned === state.planned ? state : { ...state, planned, followed: followed.slice(-60) };
+  if (planned === state.planned) return state;
+  // A recap that gave way is planned again.
+  const moved = state.planned.some((m) => m.about === RECAP) && !planned.some((m) => m.about === RECAP);
+  return { ...state, planned, followed: followed.slice(-60), ...(moved ? { recapped: undefined } : {}) };
+}
+
+/** Puts a waiting recap in the next ordinary time, in place of what was there. Each goes once, about a week apart. */
+export function addRecap(state: Outreach, sheet: SheetV2, companion: Companion, quiet: Quiet, nowMs: number, newId: () => string): Outreach {
+  const { recap } = companion;
+  // One that was replaced before it was shown does not count.
+  const last = state.recapped && (state.recapped.atMs <= nowMs || state.planned.some((m) => m.about === RECAP)) ? state.recapped.atMs : 0;
+  if (!recap || state.recapped?.at === recap.at) return state;
+  const fixed = state.planned.filter((m) => m.atMs <= nowMs || m.followUp || m.edited);
+  if (fixed.length >= unansweredLimit(state.prefs)) return state;
+  const atMs = nextTimes(state, quiet, nowMs).find((t) => t - last >= RECAP_GAP && t - Date.parse(recap.at) >= RECAP_WAITS && fits(t, [state.lastSentMs, ...fixed.map((m) => m.atMs)], state.prefs) && subjects(sheet, companion, state.prefs.about, localDay(t)).has(RECAP));
+  if (!atMs) return state;
+  const text = subjects(sheet, companion, state.prefs.about, localDay(atMs)).get(RECAP)!;
+  return { ...state, recapped: { at: recap.at, atMs }, planned: putIn(state.planned, fixed, { id: newId(), about: RECAP, what: text, text, atMs }, state.prefs) };
+}
+
+/** Google's new messages in place of the old ones. A recap that no longer fits is planned again next time. */
+export function withFresh(state: Outreach, fresh: readonly PlannedMessage[], nowMs: number): Outreach {
+  const stays = (m: PlannedMessage) => m.atMs <= nowMs || !!m.edited || (!!m.followUp && !fresh.some((f) => f.about === m.about));
+  const others = [state.lastSentMs, ...[...state.planned.filter(stays), ...fresh].map((m) => m.atMs)];
+  const left = { ...state, planned: state.planned.filter((m) => stays(m) || m.about === RECAP) };
+  const kept = takeOff(left, (m) => stays(m) || fits(m.atMs, others, state.prefs));
+  return {
+    ...kept,
+    followed: [...kept.followed, ...fresh.flatMap((m) => m.followUp ?? [])].slice(-60),
+    writtenMs: nowMs,
+    planned: [...kept.planned, ...fresh.filter((m) => !kept.planned.some((k) => k.atMs === m.atMs))].sort((a, b) => a.atMs - b.atMs),
+  };
 }
 
 /** Drops messages whose subject is finished, changed, hidden or no longer allowed. Shown ones stay until read. */
@@ -271,12 +325,12 @@ function takeOff(state: Outreach, keep: (m: PlannedMessage) => boolean): Outreac
   const off = (m: PlannedMessage) => gone.includes(m) || (!!m.followUp && gone.some((g) => g.followUp === m.followUp && g.atMs < m.atMs));
   const followed = [...state.followed];
   for (const m of state.planned) if (m.followUp && off(m) && followed.includes(m.followUp)) followed.splice(followed.lastIndexOf(m.followUp), 1);
-  return { ...state, followed, planned: state.planned.filter((m) => !off(m)) };
+  return { ...state, followed, ...(state.planned.some((m) => m.about === RECAP && off(m)) ? { recapped: undefined } : {}), planned: state.planned.filter((m) => !off(m)) };
 }
 
 /** They are talking already, so the next one would only interrupt. Dropped without asking Google for another. */
 export const skipSoon = (state: Outreach, nowMs: number): Outreach =>
-  ({ ...state, talkedMs: nowMs, planned: state.planned.filter((m) => m.atMs <= nowMs || m.atMs > nowMs + JUST_TALKED || m.edited || m.followUp) });
+  ({ ...takeOff(state, (m) => m.atMs <= nowMs || m.atMs > nowMs + JUST_TALKED || !!m.edited || !!m.followUp), talkedMs: nowMs });
 
 /** They sounded at risk. A cheery message would be the wrong thing, so nothing goes out for a day. */
 export const rest = (state: Outreach, nowMs: number): Outreach => {
@@ -291,10 +345,11 @@ export function shouldWrite(state: Outreach, dropped: boolean, nowMs: number): b
   return dropped || nowMs - state.writtenMs > 20 * HOUR;
 }
 
-const dated = (companion: Companion, about: string) => (companion.facts).some((f) => (!!f.day || !!f.sensitive) && about === `fact:${f.id}`);
+/** Has its own words or its own day, so it is never one to pick freely. */
+const dated = (companion: Companion, about: string) => about === RECAP || (companion.facts).some((f) => (!!f.day || !!f.sensitive) && about === `fact:${f.id}`);
 
 export function buildOutreachPrompt(sheet: SheetV2, companion: Companion, prefs: OutreachPrefs, slots: readonly Slot[], nowMs: number): string {
-  const allowed = subjects(sheet, companion, prefs.about, localDay(nowMs));
+  const allowed = subjects(sheetForAI(sheet), companion, prefs.about, localDay(nowMs));
   const settled = new Set(slots.map((s) => s.about));
   // A dated plan is only for its own follow-up, or it would be asked about before it happens.
   const listed = [...allowed].filter(([id]) => settled.has(id) || !dated(companion, id));
@@ -353,7 +408,7 @@ export function readShown(state: Outreach, nowMs: number): { shown: { id: string
   const paused = state.paused || (fired.length >= unansweredLimit(state.prefs) && !state.tapped);
   return {
     shown: fired.map((m) => ({ id: m.id, text: wording(state, m), atMs: m.atMs, about: m.about, followUp: m.followUp })),
-    next: { ...state, paused, tapped: false, lastSentMs: Math.max(state.lastSentMs, ...fired.map((m) => m.atMs)), planned: paused ? [] : state.planned.filter((m) => m.atMs > nowMs) },
+    next: { ...(paused ? takeOff(state, (m) => m.atMs <= nowMs) : state), paused, tapped: false, lastSentMs: Math.max(state.lastSentMs, ...fired.map((m) => m.atMs)), planned: paused ? [] : state.planned.filter((m) => m.atMs > nowMs) },
   };
 }
 

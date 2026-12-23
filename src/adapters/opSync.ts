@@ -183,6 +183,7 @@ const OP_SHAPES: { readonly [K in SyncOpType]: Shape<Omit<Op<K>, 'type'>> } = {
   },
   upsertMinion: { enemyId: need(id), minion: need(obj(SHAPES.minion)) },
   removeMinion: { enemyId: need(id), minionId: need(id) },
+  removeRow: { targetKind: need(oneOf(['skill', 'enemy', 'achievement'])), id: need(id) },
   editDetails: {
     targetKind: need(oneOf(['ally', 'item', 'achievement', 'event', 'period'])),
     id: need(id),

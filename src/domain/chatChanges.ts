@@ -7,6 +7,7 @@ import { ALLY_PICTURES, classLines, creatureLines } from './quickstart';
 import { parseHHMM } from './activityMenu';
 import { addDays } from './recurrence';
 import { isSensitive } from './recall';
+import { sensitiveIds } from './egress';
 import { CHECKIN_MEASURES, type DetailsKind, type DetailsPatch, type Enemy, type EnemyRank, type MeasureId, type Quest, type SheetOperation, type SheetV2, type TimelineCategory } from './types';
 
 /**
@@ -46,6 +47,8 @@ export const mayAdd = (messages: readonly { text: string }[]) => messages.slice(
 /** How to set reminders and message them first goes only when that may be what they are asking. */
 const ABOUT_REMINDING = /\b(remind\w*|notif\w*|messag\w*|text(s|ing)? me|ping\w*|nudg\w*|alarms?|alerts?|pop.?ups?|wake|often|quiet\w*|bother\w*|check(ing)? in|every ?(day|morning|evening|night|week)|daily|\d ?[ap]m|\d:\d\d|o.?clock|stop|less|more|later)\b/i;
 export const mayRemind = (messages: readonly { text: string }[]) => messages.slice(-3).some((m) => ABOUT_REMINDING.test(m.text));
+/** Its own messages change at once, with no card, so this is about them and nothing else. */
+export const ABOUT_MESSAGES = /\b(messag\w*|notif\w*|text(s|ing)? me|ping\w*|nudg\w*|alerts?|pop.?ups?|bother\w*|bug(ging)? me|contact(ing)? me|(talk|speak|write|writing|reach(ing)? out)( to)? me|reach(ing)? out|hear(ing)? from you|check(ing)? (in|up)|follow(ing)? up|ask(ing)? me|sending (me|those|these|them)|in touch|quiet\w*|shut up|ease off|(give me|some) space|leave me (alone|be)|lock ?screen|(less|more|too|so) (often|much|many)|(once|twice|times) a (day|week)|only in the (morning|afternoon|evening)s?|pause|start again|turn (them|it) (on|off|back)|on again|back on)\b/i;
 export const REMINDING = `REMINDERS AND MESSAGES
 One more kind of change:
 - reminder: title, time (HH:MM, 24-hour), and days (0 is Sunday; all seven for every day) or date (YYYY-MM-DD). ONLY when they ask to be reminded of something. It is set at once, so say it is set. If it fits a quest already on the sheet, use that quest's exact title.
@@ -79,7 +82,7 @@ export const changeLists = (withLists: boolean, sheet: SheetV2): string =>
 - journal: why (what they want written down, in their words)
 - mastery: name of a skill, amount 0 to 100. level: name of an enemy, amount 1 (small) to 5
 - change: name of something on the sheet, then only what is different: newName, why, nextStep, doneWhen, days, date
-- remove: name, only when they ask. Skills, enemies and achievements cannot be removed from here
+- remove: name, only when they ask. A skill, enemy or achievement goes only when they tap its card, not when they say yes
 ACHIEVEMENTS SO FAR: ${shortList(sheet.achievements.map((a) => a.title))}
 STORY SO FAR: ${shortList([...sheet.story.lifePeriods.map((p) => p.name), ...sheet.story.timelineEvents.map((e) => e.title)])}
 CLASSES\n${classLines}\nCREATURES\n${creatureLines}\nALLY PICTURES\n${ALLY_PICTURES.join(', ')}`
@@ -96,8 +99,8 @@ const OFFERS_TO = /\b(shall|should|can|could|may) (i|we)\b|\b(want|like|happy fo
 const PUTS_ON = /\b(add|put|pop|save|note|change|rename|tick|mark|clear|log|record|track|create|set up)\b/i;
 const TAKES_OFF = /\b(remove|delete|drop|take\b.{0,60}\b(off|out|away))\b/i;
 /** Whether a card only puts new things on the sheet, rather than changing or removing some. */
-export const onlyAdds = (ops: readonly SheetOperation[]) => ops.every((op) => !!newRow(op) || op.type === 'togglePin' || op.type === 'toggleSensitive' || op.type === 'upsertJournalEntry');
-const takesAway = (op: SheetOperation) => /^(remove|delete|archive)/.test(op.type);
+export const onlyAdds = (ops: readonly SheetOperation[], sheet: SheetV2) => ops.every((op) => !!newRow(op) || (op.type === 'updateMainQuest' && !sheet.mainQuest.title.trim()) || op.type === 'togglePin' || op.type === 'toggleSensitive' || op.type === 'upsertJournalEntry');
+export const takesAway = (op: SheetOperation) => /^(remove|delete|archive)/.test(op.type);
 
 /**
  * Yes to the sheet's own offer, and to these changes. Under a card with no question at all, a yes can only mean the card.
@@ -106,7 +109,8 @@ const takesAway = (op: SheetOperation) => /^(remove|delete|archive)/.test(op.typ
  */
 export function yesToAdding(before: readonly { text: string }[], said: string, ops: readonly SheetOperation[], named = false): boolean {
   const asked = before[before.length - 1];
-  if (!asked || !ops.length || !saysYes(said)) return false;
+  // A whole skill, boss or achievement goes only on a tap.
+  if (!asked || !ops.length || !saysYes(said) || ops.some((op) => op.type === 'removeRow')) return false;
   const question = asked.text.match(/[^.!?\n]*\?/g)?.at(-1) ?? '';
   const adds = (OFFERS_TO.test(question) && PUTS_ON.test(question)) || /\b(add|put) (it|them|that|those)\b/i.test(said);
   const takes = OFFERS_TO.test(question) && TAKES_OFF.test(question);
@@ -120,7 +124,7 @@ export function yesToAdding(before: readonly { text: string }[], said: string, o
 
 const DID = '(added|put|popped|pinned|noted|logged|saved|recorded|jotted|marked|ticked|crossed|taken|removed|deleted|cleared|scrubbed|changed|updated|renamed|set)';
 const CLAIMS = [
-  /^\W*(all )?(added|done|sorted|saved|logged|noted|removed|updated)\b/i,
+  /^\W*(all )?(added|done|sorted|saved|logged|noted|removed|updated|gone)\b/i,
   /\bconsider (it|that) (done|added|sorted|gone)\b/i,
   new RegExp(`\\b(I|we)(['’]ve| have)( (just|now|also|already|gone ahead and))* ${DID}\\b`, 'i'),
   new RegExp(`\\b(is|are|it['’]s|that['’]s|has been|have been)( (now|all|officially|safely|already|been))* (${DID}|on (the|your) (sheet|list|story|record|board)|(off|gone from) (the|your) (sheet|list))\\b`, 'i'),
@@ -130,35 +134,77 @@ const CLAIMS = [
 /**
  * A quick model may say "Added!" while its card still waits for a tap, and people would believe it was saved. Those
  * sentences go. `justAdded` is when a tap or typed yes did add something: then only a claim about a waiting thing goes.
+ * What this very reply did change without a card is in `did`, so what it says about that is true and stays.
  */
-export function withoutFalseClaims(reply: string, waiting: readonly SheetOperation[], sheet: SheetV2, justAdded: boolean): string {
+export function withoutFalseClaims(reply: string, waiting: readonly SheetOperation[], sheet: SheetV2, justAdded: boolean, did: AlreadyDone = {}): string {
   if (!waiting.length) return reply;
-  const things = waiting.map((op) => telling(newRow(op)?.name ?? describeOffer(op, waiting, sheet) ?? '').filter((w) => w.length > 2));
-  const kept = (reply.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? []).filter((sentence) => {
-    if (/\?\s*$/.test(sentence) || !CLAIMS.some((c) => c.test(sentence))) return true;
+  const { reminders = [] } = did;
+  const set = new Set(reminderWords(reminders));
+  const things = waiting.map((op) => telling(newRow(op)?.name ?? describeOffer(op, waiting, sheet) ?? '').filter((w) => w.length > 2 && !set.has(w)));
+  const told = new Set<string>();
+  const kept = (reply.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? []).map((sentence) => {
+    if (/\?\s*$/.test(sentence) || !CLAIMS.some((c) => c.test(sentence))) return sentence;
     const said = telling(sentence);
-    return justAdded && !things.some((t) => t.some((w) => said.includes(w)));
+    const reminded = aboutReminder(sentence, reminders);
+    const itself = aboutItself(sentence, did);
+    const named = things.some((t) => t.some((w) => said.includes(w)));
+    if ((justAdded || reminded || (itself && !ON_THE_SHEET.test(sentence))) && !named) return sentence;
+    // "I have set that reminder and added Odell" is half true, so the true half is said again, once.
+    const truth = reminded ? 'Your reminder is set.' : itself;
+    if (!truth || told.has(truth)) return '';
+    told.add(truth);
+    return `${truth} `;
   }).join('').trim();
   const joined = kept === reply.trim() ? kept : kept.replace(/^(and|so|but)\b,? (\w)/i, (_, _word, first: string) => first.toUpperCase());
-  return joined || 'Here it is, ready when you are.';
+  return joined || (did.newStyle ? NEW_TALK : did.messaging ? NEW_MESSAGING : 'Here it is, ready when you are.');
 }
 
+/** What a reply changed at once, with no card to tap. */
+export interface AlreadyDone {
+  reminders?: readonly SheetOperation[];
+  /** The line just saved to its personality. */
+  newStyle?: string;
+  /** When or how often it messages them really changed. */
+  messaging?: boolean;
+}
+const NEW_TALK = 'I have changed how I talk.';
+/** "Stop bugging me about the gym" may mean one thing, not every message. "About once a day" is how often. */
+export const ABOUT_ONE_THING = /\b(messag\w*|text\w*|ping\w*|nudg\w*|nag\w*|bug\w*|bother\w*|remind\w*|ask\w*|notif\w*|talk\w*|check\w*|follow\w*)\b[^.!?]{0,25}\b(about|to|for)\s+(?!me\b|(once|twice|every|any|all|an?|a few|\d+|two|three)\b|(every|any)thing\b)\w/i;
+export const WHICH_MESSAGES = 'Do you mean just that, or all my messages?';
+/** Its reply without the promise it cannot keep yet, and the question instead. */
+export const askWhichMessages = (reply: string) => `${(reply.match(/[^.!?\n]+[.!?]*\s*/g) ?? []).filter((s) => !SAYS_IT_MESSAGES.test(s)).join('').trim()} ${WHICH_MESSAGES}`.trim();
+/** Said after any change to when it messages them, unless the reply already talks about it: one was once made silently. */
+export const sayMessaging = (reply: string) => (SAYS_IT_MESSAGES.test(reply) ? reply : `${reply} ${NEW_MESSAGING}`);
+/** Its reply is plainly about its own messages. A check-in is not enough: that is also a page in the app. */
+export const SAYS_IT_MESSAGES = /\b(messag\w*|notif\w*|ping\w*|in touch|hear(ing)? from me)\b/i;
+const NEW_MESSAGING = 'I have changed when I message you.';
+const reminderWords = (reminders: readonly SheetOperation[]) => reminders.flatMap((op) => telling(op.type === 'addQuest' ? op.quest.title : wordsIn(op))).filter((w) => w.length > 2);
+const aboutReminder = (sentence: string, reminders: readonly SheetOperation[]) => reminders.length > 0 && (/\bremind/i.test(sentence) || telling(sentence).some((w) => reminderWords(reminders).includes(w)));
+const HOW_IT_TALKS = /\b(how I|the way I|my (tone|personality|style|replies|answers|questions)|from now on|(short|long|light|soft|gentl|firm)er|repl(y|ies)|tone|personality)\b/i;
+const ON_THE_SHEET = /\b(added|put|popped|pinned|sheet|quests?|skills?|enem(y|ies)|minions?|all(y|ies)|achievements?|story)\b/i;
+const aboutStyle = (sentence: string, newStyle: string) => !!newStyle && (HOW_IT_TALKS.test(sentence) || telling(sentence).some((w) => w.length > 2 && telling(newStyle).includes(w)));
+const WHEN_IT_MESSAGES = /\b(messag\w*|notif\w*|pop[- ]?ups?|pings?|pinging|in touch|hear from me|check(ing)? in|check-ins?|less often|more often|quieter)\b/i;
+/** The plain truth of what it changed about itself, if that is what the sentence is about. */
+const aboutItself = (sentence: string, { newStyle = '', messaging }: AlreadyDone) =>
+  messaging && WHEN_IT_MESSAGES.test(sentence) ? NEW_MESSAGING : aboutStyle(sentence, newStyle) ? NEW_TALK : '';
 const SAYS_ADDED = [/^\W*(all )?(added|logged|removed)\b/i, new RegExp(CLAIMS[2].source.replace(DID, '(added|put|popped|pinned|logged|recorded|taken|removed|deleted|cleared|scrubbed)'), 'i'), /\bI(['’]ve| have)\b.*\b(noted|saved|jotted|marked)\b.*\b(sheet|enem(y|ies)|minions?|quests?|allies|list|story|achievements?)\b/i];
 /** The same with no card at all: nothing was offered and nothing was added, so it says how to add it. `quietly` just drops the claim. */
-export function withoutEmptyClaims(reply: string, quietly: boolean): string {
+export function withoutEmptyClaims(reply: string, quietly: boolean, did: AlreadyDone = {}): string {
   let told = quietly;
   const kept = (reply.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? []).map((sentence) => {
-    if (/\?\s*$/.test(sentence) || /\b(already|earlier|before)\b/i.test(sentence) || !SAYS_ADDED.some((c) => c.test(sentence))) return sentence;
+    if (/\?\s*$/.test(sentence) || /\b(already|earlier|before)\b/i.test(sentence) || aboutReminder(sentence, did.reminders ?? []) || aboutItself(sentence, did) || !SAYS_ADDED.some((c) => c.test(sentence))) return sentence;
     if (told) return '';
     told = true;
-    return 'That is not on your sheet yet, so say “add it” if you want it there. ';
+    return /\b(removed|taken|deleted|cleared|scrubbed)\b/i.test(sentence) ? 'That is still on your sheet, so say “remove it” if you want it gone. ' : 'That is not on your sheet yet, so say “add it” if you want it there. ';
   }).join('').trim();
   return kept || 'I am here.';
 }
 
 /** What became of the cards in this chat, so the sheet never claims something it has not done. */
 export function cardsSoFar(messages: readonly { offered?: readonly SheetOperation[] }[], sheet: SheetV2): string {
-  const cards = messages.flatMap((m) => (m.offered ?? []).filter((op) => op.type !== 'togglePin' && op.type !== 'toggleSensitive' && !soundsPersonal([op])).map((op) => ({ op, all: m.offered! }))).slice(-6);
+  // Something added here may have been marked sensitive since.
+  const hidden = sensitiveIds(sheet);
+  const cards = messages.flatMap((m) => (m.offered ?? []).filter((op) => op.type !== 'togglePin' && op.type !== 'toggleSensitive' && !soundsPersonal([op]) && !hidden.some((id) => JSON.stringify(op).includes(JSON.stringify(id)))).map((op) => ({ op, all: m.offered! }))).slice(-6);
   const lines = (on: boolean) => cards.filter(({ op }) => offerIsOnSheet(op, sheet) === on).map(({ op, all }) => describeOffer(op, all, sheet)).filter(Boolean).join('; ');
   const [added, waiting] = [lines(true), lines(false)];
   return cards.length ? `CARDS${added ? `\nOn the sheet now: ${added}` : ''}${waiting ? `\nNot added, still theirs to tap (do not offer again unless they ask): ${waiting}` : ''}` : '';
@@ -270,7 +316,7 @@ function changeTo(target: Target, c: Record<string, unknown>): SheetOperation | 
   }
 }
 
-function removal(target: Target): SheetOperation | null {
+function removal(target: Target): SheetOperation {
   switch (target.kind) {
     case 'minion': return { type: 'removeMinion', enemyId: target.enemyId, minionId: target.id };
     case 'quest': return { type: 'removeQuest', questId: target.id };
@@ -278,7 +324,9 @@ function removal(target: Target): SheetOperation | null {
     case 'item': return { type: 'removeInventoryItem', itemId: target.id };
     case 'event': return { type: 'removeTimelineEvent', eventId: target.id };
     case 'period': return { type: 'removeLifePeriod', periodId: target.id };
-    default: return null;
+    case 'skill':
+    case 'enemy':
+    case 'achievement': return { type: 'removeRow', targetKind: target.kind, id: target.id };
   }
 }
 
@@ -600,6 +648,14 @@ export function describeOffer(op: SheetOperation, all: readonly SheetOperation[]
       const was = sheet.mainQuest.title.trim();
       return title && was && was !== title ? `Main Quest: “${title}” instead of “${was}”` : `Main Quest: ${title ?? op.patch.nextStep ?? op.patch.doneWhen ?? op.patch.whyItMatters ?? was}`;
     }
+    case 'removeRow': {
+      if (op.targetKind === 'achievement') return `Remove achievement: ${sheet.achievements.find((a) => a.id === op.id)?.title ?? 'already gone'}`;
+      const skill = sheet.skills.find((s) => s.id === op.id);
+      if (skill) return `Remove skill: ${nameOf(skill)}, with its ${skill.mastery}% mastery`;
+      const enemy = sheet.enemies.find((e) => e.id === op.id);
+      const n = enemy?.minions?.length ?? 0;
+      return `Remove ${op.targetKind}: ${enemy ? nameOf(enemy) : 'already gone'}${n ? `, with its ${n === 1 ? 'minion' : `${n} minions`}` : ''}`;
+    }
     case 'removeAlly': return `Remove ally: ${sheet.allies.find((a) => a.id === op.allyId)?.name ?? 'already gone'}`;
     case 'removeInventoryItem': return `Remove: ${sheet.inventory.find((i) => i.id === op.itemId)?.name ?? 'already gone'}`;
     case 'removeTimelineEvent': return `Remove from Story: ${sheet.story.timelineEvents.find((e) => e.id === op.eventId)?.title ?? 'already gone'}`;
@@ -625,6 +681,7 @@ export function offerIsOnSheet(op: SheetOperation, sheet: SheetV2): boolean {
     case 'upsertMinion': return sheet.enemies.some((e) => e.id === op.enemyId && e.minions?.some((m) => m.id === op.minion.id && m.name === op.minion.name));
     case 'removeMinion': return !sheet.enemies.some((e) => e.id === op.enemyId && e.minions?.some((m) => m.id === op.minionId));
     case 'upsertAlly': return sheet.allies.some((a) => a.id === op.ally.id);
+    case 'removeRow': return !(op.targetKind === 'skill' ? sheet.skills : op.targetKind === 'enemy' ? sheet.enemies : sheet.achievements).some((x) => x.id === op.id);
     case 'removeAlly': return !sheet.allies.some((a) => a.id === op.allyId);
     case 'upsertInventoryItem': return sheet.inventory.some((i) => i.id === op.item.id);
     case 'removeInventoryItem': return !sheet.inventory.some((i) => i.id === op.itemId);

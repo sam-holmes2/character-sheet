@@ -4,9 +4,9 @@ import { MarkdownText } from './MarkdownText';
 import { useCapabilities } from '../capabilities';
 
 /**
- * CS-34 Zero-Drift: exactly what a fresh chat reads about the user (TELOS.md and the newest
- * OBSERVATIONS.md entries), straight from the local vault, with a Flag on every section that
- * raises a `flag` card naming the source so the fix lands at the canonical file.
+ * CS-34 Zero-Drift: exactly what a fresh chat reads about the user, with a Flag on every section
+ * that raises a `flag` card naming the source. The private add-on supplies the files, their names
+ * and the words about them; without it the Story tab never offers this view.
  */
 export function WhatAiKnows() {
   const caps = useCapabilities();
@@ -31,34 +31,29 @@ export function WhatAiKnows() {
     return (
       <div className="cs-panel" style={{ padding: '1rem' }}>
         <p className="cs-muted" style={{ margin: 0 }}>
-          What AI Knows reads your local TELOS.md and OBSERVATIONS.md files from the Mac dev server (127.0.0.1) and is not available here.
+          This did not load. Close it and try again.
         </p>
       </div>
     );
 
-  const groups: { path: ModelReadSection['path']; title: string; blurb: string }[] = [
-    { path: 'TELOS.md', title: 'TELOS', blurb: 'Your own words. Every local chat loads this first.' },
-    { path: 'AISB/OBSERVATIONS.md', title: 'Newest observations', blurb: 'Dated AI observations, subordinate to TELOS.' },
-  ];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }} data-testid="what-ai-knows">
       <p className="cs-muted" style={{ margin: 0, fontSize: '0.8rem' }}>
         This is what a fresh chat sees. If anything is off, Flag it: a card goes to your queue naming the exact file and section, and the fix
         is made there.
       </p>
-      {groups.map((g) => {
-        const file = data.files.find((f) => f.path === g.path);
+      {data.files.map((g) => {
         const sections = data.sections.filter((s) => s.path === g.path);
         return (
           <section key={g.path}>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'baseline', flexWrap: 'wrap' }}>
-              <h3 style={{ margin: 0, color: 'var(--cs-quest-gold)' }}>{g.title}</h3>
+              <h3 style={{ margin: 0, color: 'var(--cs-quest-gold)' }}>{g.title ?? g.path}</h3>
               <code className="cs-muted" style={{ fontSize: '0.72rem' }}>
                 {g.path}
               </code>
-              {file?.modifiedAt && (
+              {g.modifiedAt && (
                 <span className="cs-muted" style={{ fontSize: '0.72rem' }}>
-                  updated {new Date(file.modifiedAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  updated {new Date(g.modifiedAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                 </span>
               )}
             </div>

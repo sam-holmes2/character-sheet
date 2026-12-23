@@ -16,6 +16,8 @@ export interface CardOption {
 export interface CardStep {
   title: string;
   command?: string;
+  /** An exact https URL or menu path where the step happens. */
+  where?: string;
   expect: string;
 }
 
@@ -65,6 +67,8 @@ export interface CsCard {
   recommendation?: number;
   domain?: string;
   category?: CardCategory;
+  /** Set only when something needs the player now; ranks first and gets its own filter. */
+  urgent?: UrgentReason;
   related?: CardTarget;
   topic?: string;
   subject?: string;
@@ -117,9 +121,21 @@ export type CardAction = (typeof CARD_ACTIONS)[number];
 
 export const CARD_ID_PATTERN = /^c_[a-z0-9]{4,40}(-\d{1,4})?$/;
 
-/** Filter buckets for the card queue. */
-export const CARD_CATEGORIES = ['Inner', 'Build', 'Book', 'Body', 'Upkeep', 'Ops', 'Interviews'] as const;
-export type CardCategory = (typeof CARD_CATEGORIES)[number];
+/** Why a card is urgent; mirrors the card store's reasons. */
+export const URGENT_REASONS = {
+  broken: 'Something you rely on is broken',
+  leak: 'Private or work data may leak',
+  'data-loss': 'Your data may be lost',
+  deadline: 'A real deadline is close',
+} as const;
+export type UrgentReason = keyof typeof URGENT_REASONS;
+export const isUrgentReason = (v: unknown): v is UrgentReason => typeof v === 'string' && Object.hasOwn(URGENT_REASONS, v);
+
+/** Filter that shows only urgent cards. Always offered, even at 0, so the player can see nothing needs them now. */
+export const URGENT = 'Urgent';
+/** Default filter buckets. A card store with its own buckets passes them to cardQueue, so they never live here. */
+export const CARD_CATEGORIES: readonly string[] = [URGENT, 'Inner', 'Build', 'Book', 'Body', 'Upkeep', 'Ops', 'Interviews'];
+export type CardCategory = string;
 
 /** Maximum characters accepted for card option labels and effects. */
 export const OPTION_TEXT_MAX = 2000;
@@ -130,14 +146,20 @@ export interface CardQueue {
   total: number;
   /** Open cards per category; categories with none are left out. */
   counts: Partial<Record<CardCategory, number>>;
+  /** The buckets to offer, in order, when the card store names its own. */
+  categories?: readonly CardCategory[];
 }
 
 /** Splits the ranked open list into the filtered card list and category counts. */
-export function cardQueue(cards: CsCard[], category: unknown): CardQueue {
+export function cardQueue(cards: CsCard[], category: unknown, categories: readonly CardCategory[] = CARD_CATEGORIES): CardQueue {
   const counts: Partial<Record<CardCategory, number>> = {};
-  for (const c of cards) if (c.category) counts[c.category] = (counts[c.category] ?? 0) + 1;
-  const chosen = CARD_CATEGORIES.includes(category as CardCategory) ? (category as CardCategory) : null;
-  return { cards: chosen ? cards.filter((c) => c.category === chosen) : cards, total: cards.length, counts };
+  // Urgent cards lead every list (stable, so the store's ranking holds within each group).
+  const ranked = [...cards.filter((c) => c.urgent), ...cards.filter((c) => !c.urgent)];
+  for (const c of ranked) if (c.category) counts[c.category] = (counts[c.category] ?? 0) + 1;
+  counts[URGENT] = ranked.filter((c) => c.urgent).length;
+  const chosen = typeof category === 'string' && categories.includes(category) ? category : null;
+  const pick = chosen === URGENT ? ranked.filter((c) => c.urgent) : chosen ? ranked.filter((c) => c.category === chosen) : ranked;
+  return { cards: pick, total: cards.length, counts, ...(categories === CARD_CATEGORIES ? {} : { categories }) };
 }
 
 /**

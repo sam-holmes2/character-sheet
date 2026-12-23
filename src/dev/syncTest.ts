@@ -48,7 +48,7 @@ async function run(token: string): Promise<void> {
     if (i === 2) check('both devices report synced', ra.status === 'synced' && rb.status === 'synced');
   }
   check('both devices hold the same sheet', payload(a) === payload(b));
-  check('the phone edit reached the Mac', a.mainQuest.title === 'Edited on the phone');
+  check('the phone edit reached the computer', a.mainQuest.title === 'Edited on the phone');
   check('the double tick counted once', a.quests.find((q) => q.id === 'q-test')?.completedDates.length === 1);
   check('Drive refuses an out-of-date overwrite', await drive().probeConditionalWrites());
 }

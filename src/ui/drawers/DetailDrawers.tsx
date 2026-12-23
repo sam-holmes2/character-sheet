@@ -514,7 +514,10 @@ function QuestDetail({ questId, onClose, flushRef }: { questId: string; onClose:
   });
 
   flushRef.current = () => {
-    const patch = changedOnly(formPatch(form), formPatch(questForm(quest)));
+    // A step typed but not entered yet counts: Save and Close must not drop it.
+    const typedStep = newStep.trim();
+    const withStep = typedStep ? { ...form, steps: [...steps, { id: makeId('step'), text: typedStep, done: false }] } : form;
+    const patch = changedOnly(formPatch(withStep), formPatch(questForm(quest)));
     if (Object.keys(patch).length > 0) applyOperations([{ type: 'updateQuest', questId: quest.id, patch }]);
   };
 
@@ -743,7 +746,7 @@ function QuestDetail({ questId, onClose, flushRef }: { questId: string; onClose:
               type="text"
               value={gcalKeyword}
               onChange={(e) => setGcalKeyword(e.target.value)}
-              placeholder="e.g. Sparring"
+              placeholder="e.g. Dentist"
             />
           </label>
         </div>
@@ -817,21 +820,16 @@ function QuestDetail({ questId, onClose, flushRef }: { questId: string; onClose:
 function MainQuestDetail({ onClose, flushRef }: { onClose: () => void; flushRef: FlushRef }) {
   const { sheet, applyOperations } = useSheetStore();
   const mq = sheet.mainQuest;
-  const [title, setTitle] = useState(mq.title);
-  const [progress, setProgress] = useState(mq.progress);
-  const [nextStep, setNextStep] = useState(mq.nextStep ?? '');
-  const [doneWhen, setDoneWhen] = useState(mq.doneWhen ?? '');
-  const [whyItMatters, setWhyItMatters] = useState(mq.whyItMatters ?? '');
+  const stored = {
+    title: mq.title, progress: mq.progress, nextStep: mq.nextStep ?? '', doneWhen: mq.doneWhen ?? '', whyItMatters: mq.whyItMatters ?? '',
+  };
+  // CS-5: only typed fields are held here, so a sync refreshes the rest and never wipes typed words.
+  const [typed, setTyped] = useState<Partial<typeof stored>>({});
+  const form = { ...stored, ...typed };
+  const { title, progress, nextStep, doneWhen, whyItMatters } = form;
+  const type = (patch: Partial<typeof stored>) => setTyped((t) => ({ ...t, ...patch }));
 
-  useEffect(() => {
-    setTitle(mq.title);
-    setProgress(mq.progress);
-    setNextStep(mq.nextStep ?? '');
-    setDoneWhen(mq.doneWhen ?? '');
-    setWhyItMatters(mq.whyItMatters ?? '');
-  }, [mq]);
-
-  const formPatch = (v: { title: string; progress: number; nextStep: string; doneWhen: string; whyItMatters: string }) => ({
+  const formPatch = (v: typeof stored) => ({
     title: v.title.trim() || mq.title,
     progress: Math.max(0, Math.min(100, Math.round(v.progress))),
     nextStep: v.nextStep.trim() || undefined,
@@ -840,10 +838,7 @@ function MainQuestDetail({ onClose, flushRef }: { onClose: () => void; flushRef:
   });
 
   flushRef.current = () => {
-    const patch = changedOnly(
-      formPatch({ title, progress, nextStep, doneWhen, whyItMatters }),
-      formPatch({ title: mq.title, progress: mq.progress, nextStep: mq.nextStep ?? '', doneWhen: mq.doneWhen ?? '', whyItMatters: mq.whyItMatters ?? '' }),
-    );
+    const patch = changedOnly(formPatch(form), formPatch(stored));
     if (Object.keys(patch).length > 0) applyOperations([{ type: 'updateMainQuest', patch }]);
   };
 
@@ -867,7 +862,7 @@ function MainQuestDetail({ onClose, flushRef }: { onClose: () => void; flushRef:
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
         <span className="cs-muted">Title</span>
-        <input className="cs-input" type="text" value={title} onChange={(e) => setTitle(e.target.value)} required />
+        <input className="cs-input" type="text" value={title} onChange={(e) => type({ title: e.target.value })} required />
       </label>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
@@ -877,19 +872,19 @@ function MainQuestDetail({ onClose, flushRef }: { onClose: () => void; flushRef:
           min={0}
           max={100}
           value={progress}
-          onChange={(e) => setProgress(Number(e.target.value))}
+          onChange={(e) => type({ progress: Number(e.target.value) })}
           style={{ accentColor: 'var(--cs-quest-gold)' }}
         />
       </label>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
         <span className="cs-muted">Next Step</span>
-        <input className="cs-input" type="text" value={nextStep} onChange={(e) => setNextStep(e.target.value)} />
+        <input className="cs-input" type="text" value={nextStep} onChange={(e) => type({ nextStep: e.target.value })} />
       </label>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
         <span className="cs-muted">Done When</span>
-        <input className="cs-input" type="text" value={doneWhen} onChange={(e) => setDoneWhen(e.target.value)} />
+        <input className="cs-input" type="text" value={doneWhen} onChange={(e) => type({ doneWhen: e.target.value })} />
       </label>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
@@ -898,7 +893,7 @@ function MainQuestDetail({ onClose, flushRef }: { onClose: () => void; flushRef:
           className="cs-textarea"
           rows={2}
           value={whyItMatters}
-          onChange={(e) => setWhyItMatters(e.target.value)}
+          onChange={(e) => type({ whyItMatters: e.target.value })}
         />
       </label>
 

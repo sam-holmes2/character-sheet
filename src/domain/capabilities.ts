@@ -9,6 +9,8 @@ export interface CsCapabilities {
   workoutLog: boolean;
   localSheet: boolean;
   sensitiveWords?: string[];
+  /** Name of the app a chat can be handed on to; the private add-on supplies it. */
+  handoffApp?: string;
 }
 
 export const DEFAULT_CAPABILITIES: CsCapabilities = {

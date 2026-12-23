@@ -7,6 +7,7 @@ import {
   pickSessionMode,
   type ModeId,
 } from '../domain/modeInference';
+import { ownWindDown } from '../domain/activityMenu';
 import { useSheetStore } from '../state/useSheetStore';
 import { useCapabilities } from './capabilities';
 
@@ -107,7 +108,10 @@ export function useCurrentMode(now: Date, record = false): { mode: ModeId; sourc
   const modeLog = sheet.modeLog ?? [];
   const lastManual = latestManualEntry(modeLog);
 
-  const result = inferMode({ now, recentSessionMode: sessionMode, calendarNowTitles, lastManual });
+  const result = inferMode({
+    now, recentSessionMode: sessionMode, calendarNowTitles, lastManual,
+    windDownStart: ownWindDown(sheet.activityMenus)?.startTime,
+  });
   const autoMode = result?.source === 'auto' ? result.mode : null;
 
   const lastLogged = latestModeEntry(modeLog);

@@ -128,3 +128,14 @@ export function mergeRecord(existing: unknown, restored: unknown): unknown {
   for (const [key, value] of Object.entries(record(restored))) merged[key] = mergeRecord(mine[key], value);
   return merged;
 }
+
+/**
+ * A new phone has saved its own starting choices about messages by the time a backup is restored, so those give way
+ * to the player's. It still asks before anything pops up, because Android needs their yes on each phone.
+ */
+export function restoreRecord(key: string, existing: unknown, restored: unknown): unknown {
+  const merged = mergeRecord(existing, restored);
+  const theirs = record(restored);
+  if (key !== 'outreach' || record(existing).asked !== false || !theirs.asked || !theirs.prefs) return merged;
+  return { ...record(merged), prefs: theirs.prefs, asked: record(theirs.prefs).on === false };
+}

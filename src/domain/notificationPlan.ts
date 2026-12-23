@@ -1,4 +1,4 @@
-import { parseHHMM } from './activityMenu';
+import { ownWindDown, parseHHMM } from './activityMenu';
 import { dueTimeForDate, isQuestDone, openDates, remindsFor } from './questSchedule';
 import type { SheetV2 } from './types';
 
@@ -28,7 +28,8 @@ export const DEFAULT_NATIVE_NOTIFY_PREFS: NativeNotifyPrefs = {
   questsEnabled: true,
   windDownEnabled: true,
   restTimerEnabled: true,
-  quietStart: '22:30',
+  // A common overnight range. Earlier than any saved default before it, so nothing starts arriving later.
+  quietStart: '22:00',
   quietEnd: '08:00',
   showWhenLocked: false,
 };
@@ -209,20 +210,20 @@ export function planNotifications(
   }
 
   if (prefs.windDownEnabled && !options.windDownDismissedToday) {
-    const windDown = sheet.activityMenus.find((m) => m.id === 'night-winddown' && m.enabled);
+    const windDown = ownWindDown(sheet.activityMenus);
     if (windDown) {
       const activityTitles = new Set(windDown.activities.map((a) => a.title));
       const loggedToday = sheet.story.journal.some(
         (j) => j.date === todayIso && j.activity && activityTitles.has(j.activity.title),
       );
       if (!loggedToday) {
-        const atMs = localDateTimeMs(todayIso, windDown.startTime || '22:30');
+        const atMs = localDateTimeMs(todayIso, windDown.startTime);
         if (atMs !== null && atMs > nowMs) {
           out.push({
             id: WINDDOWN_NOTIFICATION_ID,
             channelId: 'cs-checkin',
             title: windDown.title,
-            body: windDown.subtitle || 'Step away from screens for the night.',
+            body: windDown.subtitle || 'Time to wind down.',
             atMs,
             route: { kind: 'activity-menu', windowId: windDown.id },
           });
@@ -271,7 +272,7 @@ export function findStaleDeliveredNotifications<T extends DeliveredNotificationC
     }
   }
 
-  const windDown = sheet.activityMenus.find((m) => m.id === 'night-winddown' && m.enabled);
+  const windDown = ownWindDown(sheet.activityMenus);
   const windDownActivityTitles = new Set(windDown?.activities.map((a) => a.title) ?? []);
   const windDownLoggedToday =
     !!windDown &&

@@ -39,8 +39,8 @@ function confirmReplace(action: string): boolean {
   if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
   return window.confirm(
     driveSyncOffered()
-      ? `${action}? This replaces your whole sheet on every synced device, and any changes not yet synced from other devices are dropped. You can Undo straight after.`
-      : `${action}? This replaces your whole sheet. You can Undo straight after.`,
+      ? `${action}? This replaces your whole sheet on every synced device, and any changes not yet synced from other devices are dropped. The sheet you have now is kept in Settings, Restore.`
+      : `${action}? This replaces your whole sheet. The sheet you have now is kept in Settings, Restore.`,
   );
 }
 
@@ -459,8 +459,8 @@ export function DataModal({
                 }}
                 aria-label="Chat Backend"
               >
-                {caps.journalChat && <option value="personal-claude">Personal Claude subscription (Mac loopback)</option>}
-                {caps.journalChat && <option value="codex">Codex CLI subscription (Mac loopback)</option>}
+                {caps.journalChat && <option value="personal-claude">Claude, through this computer</option>}
+                {caps.journalChat && <option value="codex">Codex, through this computer</option>}
                 <option value="local-llm">An AI running on this device (Ollama or LM Studio)</option>
                 <option value="offline-triage">No AI: simple commands only, works offline</option>
                 <option value="byo-gemini">Gemini with your own key</option>
@@ -554,7 +554,7 @@ export function DataModal({
                       </div>
                     )}
                     <div className="cs-muted" style={{ fontSize: '0.78rem' }}>
-                      {localProbeMsg ?? 'Loopback only (127.0.0.1 / localhost). Runs completely offline with Drive transcripts in DEV.'}
+                      {localProbeMsg ?? 'Only connects to a model running on this computer. Nothing leaves it.'}
                     </div>
                   </>
                 );

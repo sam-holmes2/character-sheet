@@ -107,6 +107,43 @@ export function identityPatterns() {
   }));
 }
 
+interface HabitRules { literals: string[]; clusters: { label: string; min: number; terms: RegExp[] }[]; seen: RegExp[] }
+
+/**
+ * The owner's own defaults, and habits that only identify them when several sit together (one relabelled
+ * evening list reads as anyone's until you see the whole of it). Both live in the overlay.
+ */
+export function habitRules(overlay = join(import.meta.dirname, '..', 'personal')): HabitRules {
+  if (!existsSync(join(overlay, 'samos-plugin'))) return { literals: [], clusters: [], seen: [] };
+  const read = (name: string): unknown => JSON.parse(readFileSync(join(overlay, 'samos-plugin', name), 'utf8'));
+  const literals = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') { if (v.length >= 12 && /\s/.test(v)) literals.add(v.toLowerCase()); }
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk(read('own-defaults.json'));
+  const { clusters, seen } = read('habit-rules.json') as { clusters: { label: string; min: number; terms: string[] }[]; seen: string[] };
+  if (literals.size < 10 || !clusters?.length || !seen?.length) throw Error('Restore private habit checks.');
+  return { literals: [...literals], clusters: clusters.map((c) => ({ ...c, terms: c.terms.map((t) => new RegExp(t, 'i')) })), seen: seen.map((t) => new RegExp(t)) };
+}
+
+/** Which habit rules a file breaks. Labels only: the words themselves are private. */
+export function habitHits(text: string, rules: HabitRules): string[] {
+  const lower = text.toLowerCase();
+  return [
+    ...(rules.literals.some((l) => lower.includes(l)) ? ['own-default'] : []),
+    ...rules.clusters.filter((c) => c.terms.filter((t) => t.test(text)).length >= c.min).map((c) => c.label),
+  ];
+}
+
+/** The owner's own tools and files, named where a player could read them. Comments and lower-case protocol ids are not shown. */
+export function ownNamesSeen(source: string, rules: HabitRules): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  return rules.seen.flatMap((term) => code.match(term)?.[0] ?? []);
+}
+
+const HABIT_RULES = habitRules();
+
 const BUILTIN_PATTERNS: readonly { label: string; regex: RegExp; skipLicenses?: boolean }[] = [
   ...identityPatterns(),
   { label: 'google-drive-email', regex: new RegExp('Google' + 'Drive-[^/\'"`\\s]+@', 'i') },
@@ -360,6 +397,10 @@ export function scanTreeForLeaks(
     for (const p of BUILTIN_PATTERNS) {
       if (p.skipLicenses && LICENSE_FILES.has(rel)) continue;
       if (p.regex.test(text)) patternHits.push(`${rel} [${p.label}]`);
+    }
+    for (const label of habitHits(text, HABIT_RULES)) patternHits.push(`${rel} [habits:${label}]`);
+    if (/^src\/.*\.tsx?$/.test(rel) && !/\.test\.|\.fixture\./.test(rel)) {
+      for (const name of ownNamesSeen(text, HABIT_RULES)) patternHits.push(`${rel} [own-tool-shown:${name}]`);
     }
     for (const lit of forbiddenLiterals) {
       if (lit && text.includes(lit)) patternHits.push(`${rel} [local-path:${lit}]`);

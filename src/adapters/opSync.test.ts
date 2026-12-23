@@ -239,6 +239,7 @@ describe('Drive op records are parsed at the boundary (CS-134)', () => {
     addEnemy: { type: 'addEnemy', enemy: { name: 'Tangle' } },
     upsertMinion: { type: 'upsertMinion', enemyId: 'e-1', minion: { id: 'm-1', name: 'Leaving the string in a heap' } },
     removeMinion: { type: 'removeMinion', enemyId: 'e-1', minionId: 'm-1' },
+    removeRow: { type: 'removeRow', targetKind: 'enemy', id: 'e-1' },
     editDetails: { type: 'editDetails', targetKind: 'ally', id: 'a-1', patch: { description: 'Holds the spool' } },
     editRosterText: { type: 'editRosterText', targetKind: 'skill', id: 's-1', text: { name: 'Ropework' } },
     setScores: { type: 'setScores', skills: [{ skillId: 's-1', mastery: 10 }], enemies: [{ enemyId: 'e-1', rank: 2 }] },

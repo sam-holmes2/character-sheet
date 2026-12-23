@@ -735,8 +735,8 @@ export function InventoryView() {
                     required
                     placeholder={
                       editor.kind === 'essential'
-                        ? 'e.g. Deep Sleep & Lights Low'
-                        : 'e.g. Unhurried Craft'
+                        ? 'e.g. Regular Meals'
+                        : 'e.g. Honesty'
                     }
                     list={`cs-core-${editor.kind}`}
                     value={editor.name}

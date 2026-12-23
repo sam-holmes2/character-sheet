@@ -42,11 +42,16 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
 
   const reading = sheet.checkInHistory.find((r) => r.date === dateIso);
   const savedNote = reading?.note ?? '';
+  /** The day and note the box last matched, so words typed since then survive a sync or another edit. */
+  const matched = useRef({ dateIso, note: savedNote });
 
   useEffect(() => {
     const dayReading = sheet.checkInHistory.find((r) => r.date === dateIso);
     setDraft(dateIso === todayIso ? sheet.checkIn : { ...sheet.checkIn, ...dayReading?.measures });
-    setNote(dayReading?.note ?? '');
+    const stored = dayReading?.note ?? '';
+    const last = matched.current;
+    matched.current = { dateIso, note: stored };
+    setNote((typed) => (last.dateIso !== dateIso || typed.trim() === last.note ? stored : typed));
     setNowMs(Date.now());
   }, [sheet.checkIn, sheet.checkInHistory, todayIso, dateIso]);
 
@@ -56,7 +61,8 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
 
   const flushNote = () => {
     const trimmed = note.trim();
-    if (trimmed !== savedNote) recordCheckIn({}, trimmed || undefined, dateIso);
+    // An emptied note is saved as empty: leaving it out would bring the old words back.
+    if (trimmed !== savedNote) recordCheckIn({}, trimmed, dateIso);
   };
   if (flushRef) flushRef.current = flushNote;
 
@@ -72,7 +78,8 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
 
   const commitSingleMeasure = (id: MeasureId, val: number) => {
     setNowMs(Date.now());
-    recordCheckIn({ [id]: val }, note.trim() || undefined, dateIso);
+    const trimmed = note.trim();
+    recordCheckIn({ [id]: val }, trimmed !== savedNote ? trimmed : undefined, dateIso);
   };
 
   const buildVitalsPatch = (): Partial<Record<MeasureId, number>> => {
@@ -86,7 +93,7 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
   const handleSaveNoteAndClose = () => {
     const trimmed = note.trim();
     if (trimmed !== savedNote || (!checkedInToday && dateIso === todayIso)) {
-      recordCheckIn(trimmed !== savedNote ? {} : buildVitalsPatch(), trimmed || undefined, dateIso);
+      recordCheckIn(trimmed !== savedNote ? {} : buildVitalsPatch(), trimmed !== savedNote ? trimmed : undefined, dateIso);
     }
     onSaved?.();
   };

@@ -24,9 +24,16 @@ describe('CS-33 mode inference', () => {
     expect(inferMode({ ...base, lastManual: manual })).toEqual({ mode: 'Admin', source: 'manual' });
     const stale = { ...manual, startedAt: new Date(2026, 11, 13, 9, 0).toISOString() };
     expect(inferMode({ ...base, lastManual: stale })?.mode).toBe('Studio');
-    expect(inferMode({ now: new Date(2026, 11, 13, 23, 0), recentSessionMode: null, calendarNowTitles: [] })?.mode).toBe('Rest');
     expect(inferMode({ now: new Date(2026, 11, 14, 2, 0), recentSessionMode: null, calendarNowTitles: [] })?.mode).toBe('Sleep');
     expect(inferMode({ ...base, recentSessionMode: null })).toBeNull();
+  });
+
+  it('guesses Rest only from the wind-down this player chose, never from a built-in bedtime', () => {
+    const at = (h: number, m: number, windDownStart?: string) =>
+      inferMode({ now: new Date(2026, 11, 13, h, m), recentSessionMode: null, calendarNowTitles: [], windDownStart })?.mode ?? null;
+    expect([at(21, 0), at(23, 59), at(0, 0), at(5, 59), at(6, 0)]).toEqual([null, null, 'Sleep', 'Sleep', null]);
+    expect([at(20, 59, '21:00'), at(21, 0, '21:00'), at(22, 0, '21:00'), at(3, 0, '21:00'), at(6, 0, '21:00')]).toEqual([null, 'Rest', 'Sleep', 'Sleep', null]);
+    expect([at(0, 15, '00:30'), at(0, 45, '00:30'), at(1, 30, '00:30')]).toEqual([null, 'Rest', 'Sleep']);
   });
 
   it('only ever stores allowlisted keys, dropping any signal data that rides along', () => {

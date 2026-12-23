@@ -1,0 +1,984 @@
+# What the shared app ships
+
+Every example, idea and default that comes with Character Sheet for everyone. If it is not on this list, `npm test` fails.
+
+**Shared or personal?** Shared content could be anyone's. If it comes from a real person's life (their activities, people, times, places, workouts or patterns), it belongs on their sheet or in their private add-on, even with the names changed. Relabelling someone's list does not make it general: write a new one.
+
+- Skills and enemies are the same archetypes, with the same words, for every player.
+- Activities, allies, achievements and minions ship only as a few general ideas.
+- Steve and Juniper are made up. Neither may resemble a real player.
+
+To add something, read it against the rule above, then add its line by hand. The check prints the line.
+
+## Activities
+
+- Evening ideas
+- A few things to try, or add your own
+- Call a friend
+- Read something
+- Bath or shower
+- Tidy one small thing
+- Get tomorrow ready
+
+## Skills
+
+- Knight
+- Integrity
+- Stand by your principles
+- Live by the values and principles you have chosen, bringing your actions into line with what you believe is right.
+- Live by the code
+- Guardian
+- Protection
+- Protect what matters
+- Set and uphold boundaries, and take practical action to protect people’s safety, space and chosen commitments, including your own.
+- I've got you
+- Monk
+- Patience
+- Stay with discomfort
+- Give a moment, a feeling or a difficult process time to unfold without forcing an immediate resolution.
+- Stay with it
+- Paladin
+- Faith
+- Carry on from faith alone
+- Give a worthwhile possibility a chance without requiring certainty that it will work out.
+- Faith is my shield
+- Hunter
+- Focus
+- Pursue the highest-value target
+- Keep your attention and effort on a chosen aim, returning to it when distractions pull you away.
+- Stay on the trail
+- Barbarian
+- Courage
+- Do the scary thing
+- Face something that frightens you and take the difficult step despite that fear.
+- do the scary thing
+- Rogue
+- Autonomy
+- Trust what you want
+- Make choices that reflect your own wants, even when self-judgment or pressure from others makes that uncomfortable.
+- Want what you want
+- Warlock
+- Discipline
+- Turn pain into power
+- Accept difficulty now for something you believe will be worth it later.
+- Pain is fuel
+- Alchemist
+- Transformation
+- Change the conditions
+- Change the conditions around a problem so a different outcome becomes possible.
+- Change the formula
+- Wizard
+- Knowledge
+- Act on what you know
+- Learn from information and explanations, connect ideas, and build a clearer understanding of how things work.
+- Knowing is for doing
+- Engineer
+- Ingenuity
+- Build and improve systems
+- Build tools, methods and systems that solve a problem or make life work better.
+- If it works, it works
+- Artist
+- Creativity
+- Express yourself honestly
+- Give your imagination, feelings and perspective a form that can be experienced.
+- Let yourself be seen
+- Summoner
+- Collaboration
+- Recruit support
+- Ask for and receive help, bring people’s strengths together, and contribute to shared efforts.
+- Faster alone, further together
+- Healer
+- Compassion
+- Give someone what they need
+- Listen for what someone needs and respond with care, including when that someone is you.
+- What do you need?
+- Bard
+- Appreciation
+- Celebrate what's good enough
+- Notice what is already good, worthwhile or meaningful, and let it count.
+- Good enough is worth a song
+- Shaman
+- Wisdom
+- Listen to understand
+- Listen carefully to feelings and experience, your own or someone else’s, to understand what matters and what is needed.
+- Hear what matters
+- Pathfinder
+- Foresight
+- Plan the way ahead
+- Turn an aim into a workable route, looking ahead to steps, obstacles and possible alternatives.
+- Chart the route
+- Herald
+- Diplomacy
+- Negotiate needs openly
+- Bring needs and perspectives into the open and work toward an agreement people can understand.
+- Room for both
+- Captain
+- Decisiveness
+- Make the call, even when uncertain
+- Choose between available options, commit to a direction and take responsibility for the decision.
+- Take the helm
+- Illusionist
+- Perspective
+- Reframe the situation
+- Examine the meaning you give a situation and explore other ways to understand it.
+- See another way
+- Jester
+- Playfulness
+- Play freely
+- Make room for harmless play, humour and experimentation without needing to impress or produce something useful.
+- Take it lightly
+
+## Enemies
+
+- INATTENTION
+- Puts you on autopilot, so you miss what's happening or lose track of what you meant to do.
+- monk
+- main
+- Awareness can reveal a lapse so attention has somewhere to return.
+- RUMINATION
+- Haunts you with the same thoughts about what happened or what might happen, without helping you understand or decide.
+- Awareness can recognise a repeated thought without needing another replay.
+- VIGILANCE
+- Keeps you watching for trouble and checking again, even when another check won't help.
+- captain
+- A decision can set a reasonable limit on further checking.
+- COMPULSION
+- Drives you to act on urges you wanted to resist, causing harm or regret.
+- warlock
+- Discipline can support a chosen response through the discomfort of an urge.
+- AVOIDANCE
+- Leaving a difficult step for later rather than engaging with it.
+- barbarian
+- Courage can turn an avoided difficulty into an action worth attempting.
+- DECEPTION
+- Hides or twists the facts to give other people a false picture.
+- Honesty gives a concealed or distorted fact a clear place in the conversation.
+- EXPLOITATION
+- Drains you or other people for what they can give, ignoring needs and limits.
+- healer
+- Compassion brings the needs of the person being used back into view.
+- CONTROL
+- Trying to make people or uncertain outcomes obey a preferred script instead of allowing difference or uncertainty.
+- mediator
+- Fairness makes room for agreement where one outcome has been imposed.
+- ANTAGONISM
+- Steering a disagreement toward provocation rather than addressing the issue.
+- Patience can interrupt the move from irritation to provocation.
+- PERFECTIONISM
+- Finds fault in everything you do, demanding perfection and dismissing worthwhile effort or progress.
+- bard
+- Appreciation gives a worthwhile result room to count before another condition appears.
+- DISTRUST
+- Uses cold cynicism to dismiss thoughts, feelings, wants or evidence before you've given them a fair hearing.
+- paladin
+- Faith can give a sincere possibility a fair chance without demanding proof first.
+- DENIAL
+- Keeps an unwelcome truth buried so you don't have to face it or what it means.
+- Honesty makes an unwelcome fact available for a response.
+- CONTEMPT
+- Reducing a person's worth to a flaw or difference, whether aimed inward or outward.
+- Compassion keeps a flaw from becoming a verdict against a person’s worth.
+- RIGIDITY
+- Locks you into repeating a familiar response, even when it no longer helps.
+- illusionist
+- supporting
+- Perspective can loosen one fixed interpretation without dropping the facts.
+- GREED
+- Has an insatiable appetite for money, resources or proof, insisting you need more to be safe.
+- Appreciation can make existing value visible when the next acquisition takes over.
+- ENVY
+- Fixating on someone else's advantages as evidence that one's own life is lacking.
+- Appreciation brings attention back to what is valuable in the life at hand.
+- APPROVAL-SEEKING
+- Makes you trade your own choices for approval, becoming what you think other people want.
+- rogue
+- Autonomy gives a preference standing even when approval might be lost.
+- TEMPTATION
+- Makes unhealthy things alluring and keeps you craving them.
+- hunter
+- Focus can return attention to an intention that still matters.
+
+## Weapons and armour
+
+- Bow of Curiosity
+- Curiosity
+- Keep learning a little, even outside formal work.
+- Lantern of Curiosity
+- Spear of Connection
+- Connection
+- Make time for the people you enjoy seeing.
+- Lute of Connection
+- Bow of Prioritisation
+- Prioritisation
+- Choose what matters most and protect time for it.
+- Hammer of Effort
+- Steady Effort
+- Repeat useful actions without needing perfect days.
+- Hammer of Consistency
+- Axe of Independence
+- Independence
+- Know what matters and choose the next step yourself.
+- Blade of Honesty
+- Honesty
+- Say what is true, including what is unfinished or uncomfortable.
+- Dagger of Honesty
+- Staff of Kindness
+- Kindness
+- Treat people, yourself included, with patience and care.
+- Sword of Courage
+- Courage
+- Take the awkward step even while it still feels uncertain.
+- Quill of Creativity
+- Creativity
+- Make something of your own, for the pleasure of making it.
+- Chisel of Craft
+- Craft
+- Do the work carefully enough that you are glad to put your name to it.
+- Glaive of Growth
+- Growth
+- Notice what you are learning and let it change how you act.
+- Rapier of Fairness
+- Fairness
+- Give others the same room and consideration you would want.
+- Sling of Play
+- Playfulness
+- Leave space for fun that has no purpose beyond itself.
+- Cutlass of Adventure
+- Adventure
+- Try new places, people and experiences while you still can.
+- Halberd of Service
+- Contribution
+- Use what you are good at to make things better for others.
+- Horn of Service
+- Mace of Calm
+- Calm
+- Respond steadily instead of reacting to every pressure.
+- Flute of Calm
+- Torch of Gratitude
+- Gratitude
+- Notice what is already good before reaching for more.
+- Oathblade of Integrity
+- Integrity
+- Keep your word, especially when doing so costs you something.
+- Climbing Hook of Agency
+- Agency
+- Find a step you can take instead of waiting for permission.
+- Chain Whip of Discipline
+- Discipline
+- Follow through on a commitment when the initial excitement fades.
+- Sceptre of Wisdom
+- Wisdom
+- Use what experience has taught you to choose your next move.
+- Pickaxe of Perseverance
+- Perseverance
+- Return to something difficult after a setback.
+- Mirrorblade of Authenticity
+- Authenticity
+- Let what you say and do reflect who you really are.
+- Chalice of Compassion
+- Compassion
+- Notice when someone is struggling and offer practical kindness.
+- Spear of Loyalty
+- Loyalty
+- Stand by the people you care about when things get difficult.
+- Warhammer of Justice
+- Justice
+- Speak up when someone is treated unfairly and help put it right.
+- Hourglass of Patience
+- Patience
+- Give people and plans the time they need to develop.
+- Beacon of Hope
+- Hope
+- Keep a better outcome in sight when the way forward is unclear.
+- Walking Staff of Humility
+- Humility
+- Stay willing to learn from someone who sees what you missed.
+- Gauntlet of Responsibility
+- Responsibility
+- Own the consequences of your choices and repair any harm.
+- Chainbreaker
+- Freedom
+- Question limits that no longer serve you and choose your own path.
+- Everfull Goblet
+- Generosity
+- Share your time or resources freely when you have enough to give.
+- Spyglass of Wonder
+- Wonder
+- Pause to notice something extraordinary in an ordinary day.
+- Cloak of Free Time
+- Time of My Own
+- Enough room outside work for health, interests and people.
+- Cowl of Sleep
+- Good Sleep
+- A bedtime that leaves the next morning easier.
+- Ring of Friendship
+- Friendship
+- Regular contact that does not need a big occasion.
+- Satchel of Order
+- Useful Space
+- A home and desk that are easy to use.
+- Boots of Movement
+- Movement
+- Enough walking, stretching or training to feel at home in your body.
+- Pack of Provisions
+- Good Food
+- Regular meals that leave you fuelled rather than sluggish.
+- Potion of Rest
+- Rest
+- Real breaks during the day, not just the gap between tasks.
+- Mantle of Rest
+- Purse of Plenty
+- Money Security
+- Enough slack that one surprise bill is not a crisis.
+- Reserve Purse
+- Tabard of Belonging
+- Belonging
+- At least one place or group where you are known and wanted.
+- Amulet of Being Heard
+- Being Heard
+- People who listen when something matters to you.
+- Echo Amulet
+- Ranger's Hood
+- Time Outdoors
+- Daylight, fresh air and some green on most days.
+- Ranger’s Hood
+- Helm of Focus
+- Quiet Focus
+- Uninterrupted time to think or make something.
+- Healing Potion
+- Health Care
+- Check-ups, medicine and help sought before small problems grow.
+- Healer’s Kit
+- Shield of Routine
+- Predictable Routine
+- Enough regular rhythm that the basics happen without effort.
+- Key of Autonomy
+- Autonomy
+- Room to make your own choices about how you live.
+- Bracers of Mastery
+- Mastery
+- Chances to practise and see yourself getting better at something.
+- Breastplate of Safety
+- Safety
+- A place where you can relax without having to stay on guard.
+- Compass of Purpose
+- Purpose
+- A reason to get up that connects daily effort to a larger aim.
+- Pendant of Love
+- Love
+- Warmth and affection you can give and receive freely.
+- Locket of Intimacy
+- Intimacy
+- Closeness with someone you trust enough to let your guard down.
+- Laurel Crown of Recognition
+- Recognition
+- Having your effort and contribution noticed by others.
+- Circlet of Dignity
+- Respect
+- Being treated with dignity even when people disagree with you.
+- Veil of Seclusion
+- Privacy
+- Space to decide what you share and what you keep to yourself.
+- Greaves of Stability
+- Stability
+- Dependable foundations that make it possible to plan ahead.
+- Fur Mantle of Comfort
+- Comfort
+- Physical ease and familiar surroundings that help you settle.
+- Relic of Meaning
+- Meaning
+- A sense that the things you do add up to something worthwhile.
+- Pauldrons of Support
+- Support
+- People you can turn to when a burden is too much to carry alone.
+- Mask of Expression
+- Self-expression
+- An outlet for your own ideas, feelings and creative voice.
+- Charm of Discovery
+- Novelty
+- Fresh experiences that break up a familiar routine.
+- Talisman of Tranquillity
+- Peace
+- Moments of quiet when nothing needs your immediate attention.
+
+## Ally pictures
+
+- CatLong
+- CatShort
+- DogGolden
+- ManAdultSquare
+- ManOlder
+- ManYoungSquare
+- Rabbit
+- SeatedListener
+- SharedMeal
+- WarmMug
+- WomanAdult
+- WomanOlderSquare
+- WomanYoungSquare
+- legacy-book-grounded-v5
+- legacy-lantern
+- Folded blanket
+- Rest, comfort and familiar routines.
+- Folded blanket: Blue wool
+- Book: Dark cover
+- Learning, stories and perspective.
+- Book: Red leather
+- Book: Painted book
+- Brush & palette
+- Art, creative tools and making.
+- Brush & palette: Paintbrush cup
+- Celebration courtyard
+- Marriage, an engagement, an anniversary or a family celebration.
+- Garden after rain
+- Recovery, receiving care or getting through a hard period.
+- Guild hall
+- A promotion, pay rise, new job or recognition.
+- Guitar: Dark wood
+- Music, expression, a favourite instrument.
+- Guitar: Pale wood
+- Hammer
+- Practical resources, repair and useful work.
+- Hammer: Claw hammer
+- Harbour
+- A holiday, reunion, first trip together or long-awaited visit.
+- Home courtyard
+- A new baby, adoption, a child’s milestone or making a home.
+- Home key: Brass key
+- Home, security and a place that is yours.
+- Home key: Iron key
+- Lantern
+- Guidance, useful help and a manageable next step.
+- Lantern: Copper lantern
+- Quiet library
+- A qualification, a finished course or something learned.
+- Painted library
+- Music by the fireside
+- A favourite concert, learning a song or a games night together.
+- Potted plant: House plant
+- Growing things, care, a small daily pleasure.
+- Potted plant: Fern
+- Pocket watch: Open watch
+- Time, freedom and a valued keepsake.
+- Pocket watch: Closed watch
+- House by a path
+- Moving home, settling in or finding financial breathing room.
+- Stag
+- Walks, time in nature or feeling at home in your body.
+- Stag: Fallow deer
+- Gathering at a table
+- New friendships, reunions, shared meals or feeling welcome.
+- Tortoise: Garden tortoise
+- Steady habits, grounding or a place to rest.
+- Tortoise: Star tortoise
+- Walking boots: Leather boots
+- Movement, walks and useful everyday equipment.
+- Walking boots: Hiking boots
+- Sunlit workshop
+- Progress in a hobby, a finished project or a personal best.
+
+## Modes and timeline lanes
+
+- Work
+- Day job or focused work
+- Create
+- Making things: art, music, writing, crafts or projects
+- Move
+- Strength, cardio, sport, mobility or any workout
+- Family
+- Time with family or a partner
+- Friends
+- Friends and other social time
+- Gaming
+- PC or console games
+- Driving
+- Driving and errands
+- Admin
+- Life admin and chores
+- Rest
+- Wind-down, meditation, naps and quiet time
+- Sleep
+- Night sleep
+- Strength
+- Cardio
+- Mobility
+- Walk
+- Sport
+- Chapters
+- People
+- Home
+- Work / edu
+- Hobbies
+- Travel / Hols
+- Getting help
+- Frameworks
+- World
+
+## Ways the sheet can talk
+
+- Chatty friend
+- A chatty friend: light and playful, curious about my life, and asks how things went.
+- Plain and quiet
+- Plain, friendly and brief. Little personality. Only ask when it helps.
+- Coach
+- A coach: help me pick a next step, check in on it and nudge me, with no guilt.
+- Kind friend
+- A kind friend: listen first, be warm, and do not rush to fix things.
+- Clear thinker
+- A clear thinker: help me untangle things and see them another way.
+- Playful
+- Playful: keep it light and lean into the game.
+- Just the sheet
+- Just the sheet: brief and practical, with no small talk or questions about my life.
+
+## Example words in empty boxes
+
+- Plain, friendly and quiet
+- Note or your own answer
+- Paste the whole conversation
+- Say anything
+- What is off, in your words
+- + Add a step and press Enter
+- e.g. Dentist
+- Such as: scrolling in bed
+- What do you want to do?
+- Ember Fox
+- What they mean to you
+- Gemini API key (stays on this device)
+- Google OAuth Web Client ID (...apps.googleusercontent.com)
+- Optional Android PWA Push Relay URL (https://...)
+- Optional VAPID Public Key for background mobile push
+- What it means to you
+- How it shows up
+- e.g. Regular Meals
+- e.g. Honesty
+- e.g. Spring Reset or month:2026-03
+- Record an experience, reflection, or field note...
+- Chapter (optional)
+- What happened
+- What's wrong or missing, in your words
+- What would make this more useful?
+- Or answer in your own words
+- Optional note
+- New quest title...
+- Weight
+- Form cue
+- How did it feel?
+- Exercise name
+- Energy, sleep, anything worth remembering
+- Brain dump: energy, sleep, what felt strong, what hurt, anything for next time
+
+## Steve, the example player
+
+- Steve
+- Work, friends and a growing photography habit.
+- Build a happy, healthy life with the people I love
+- Make time for the people I care about and look after my health so we can enjoy life together.
+- I want to have the energy to say yes when someone I love asks me to spend time together.
+- First milestone: spend time outdoors with someone I love every week for four weeks.
+- Invite Maya for a walk on Sunday.
+- forest
+- I saved the sheet today. I want to keep track of a few things I actually care about: feeling stronger, making photographs and seeing friends.
+- Maya and Leo came for dinner. The room still needs a shelf, but we had somewhere comfortable to sit and nobody cared about the boxes.
+- The kitchen and paperwork finally have homes. I can find what I need without spending Saturday looking for it.
+- Leo helped me choose a push, pull and legs plan. Three visits a week is the aim. I want to get stronger without spending every evening there.
+- I did all three sessions this week. The last sets were hard, but carrying the shopping home already feels a little easier.
+- I had lunch with my sister. It was good to hear how she is doing without trying to squeeze the visit between two other plans.
+- The bean stew and tray bake both worked. I saved the ingredients in one shopping list. Knowing what to cook is making weeknights easier.
+- I checked my bills and cancelled a subscription I was not using. The next step is keeping enough aside for the next month, not designing the perfect budget.
+- Maya and Leo came over for games. I liked having people here. We kept it simple and everyone wants another evening soon.
+- I wanted this job and I am glad I took it. There was a lot to learn on the first day. Tonight I want an easy dinner and to tell Leo how it went.
+- The new work is interesting, but several evenings ran late. I missed the gym once and have barely touched my camera. I need a week that leaves room for those things too.
+- I finished the first course exercise on the canal walk. Most pictures were ordinary, but changing where I stood made a real difference to two of them.
+- I asked my manager about finishing on time on two chosen days. I was nervous, but we worked out what the handover would need.
+- We agreed two work-free evenings for next week. I have written the handover down. I am looking forward to having time for the gym and whatever else I choose.
+- I shared three photographs from the course. I like the light in one of them. Seeing another beginner's polished set made mine look worse for a moment; I still like that first picture.
+- I finished at the agreed time, went for a walk and read after dinner. I checked team chat once, then left it for the morning.
+- A short walk and dinner with Maya made a good evening. We talked about a weekend visit. I have two possible Saturdays to send her.
+- Twenty minutes at the gym was enough tonight. I enjoyed being there once I started. I am keeping the rest of the evening free.
+- Saying what is true in the handover, even when it is inconvenient.
+- When an honest update might disappoint someone.
+- Making practical help dependable, including returning shared equipment.
+- Keeping an agreed work finish instead of reopening every request.
+- When his own plan is running late.
+- When a late message makes saying no feel unhelpful.
+- Staying with the first urge to check a message or start another video.
+- When he is tired and the next video is one tap away.
+- Giving a course exercise or new approach a fair try before dismissing it.
+- When a simple suggestion seems too obvious to help.
+- Finishing the chosen photography exercise before chasing another course.
+- When a new opportunity looks more exciting than the current task.
+- Taking a worthwhile uncomfortable step, such as going to the gym or sharing work.
+- When beginning feels worse than imagining the finished result.
+- Choosing photographs and plans he actually likes.
+- When another person prefers a different picture or weekend.
+- Accepting a chosen practice cost for a result he wants.
+- When a frustrating exercise offers no quick improvement.
+- Changing the conditions: moving a meeting or preparing dinner in advance.
+- When he tries to solve a practical clash by thinking harder.
+- Applying what he learns from a course or colleague.
+- When collecting more information is easier than trying it.
+- Building simple repeatable systems at work and at home.
+- When improving the system becomes a new project of its own.
+- Making photographs that express what catches his eye.
+- When comparison makes him imitate a style he does not enjoy.
+- Asking for useful help and contributing his own part.
+- When he thinks he should be able to solve the whole problem alone.
+- Responding to a mistake with useful care rather than a verdict on a person.
+- When he is frustrated with himself.
+- Letting a finished result register before raising the standard.
+- When he sees another improvement he could make.
+- Finding out what Maya or Leo wants before planning for them.
+- When he already has a detailed plan he is keen to explain.
+- Planning enough to act, with room for travel and changes.
+- When an empty calendar space looks available for another commitment.
+- Agreeing a workable handover and making room for both sides.
+- When he mistakes making a request for starting a conflict.
+- Choosing a direction with incomplete information.
+- When a decision might close another attractive option.
+- Plan a Weekend Visit
+- Send Maya the two possible Saturdays.
+- Everyone has the time and meeting place.
+- A date on the calendar turns a vague 'we should meet' into time together.
+- Finish the Photography Course
+- Choose three photographs that meet the final exercise.
+- The last exercise is submitted and Steve has saved his notes.
+- Finishing a small project helps Steve use what he learned instead of only collecting lessons.
+- Clear the Home Desk
+- Sort the loose papers into keep, act and recycle.
+- The desk is clear and important papers have a home.
+- A ready-to-use desk removes friction from reading and paperwork.
+- Review Monthly Spending
+- Check the last month of everyday spending against the bills list.
+- Steve knows what is due, what remains, and one expense he could change.
+- Knowing what is due makes it easier to choose what Steve can afford this month.
+- Strength workout
+- Strength training helps Steve feel more capable, even when he chooses a short session.
+- daily
+- every 2 days
+- Read
+- He enjoys books and having something to talk about at book club.
+- every day
+- Plan Meals
+- A short shopping list cuts down the 7 pm 'what should I eat?' decision.
+- weekly
+- every week
+- Walk
+- A walk helps Steve step away from his desk and notice his neighbourhood.
+- Contact a Friend
+- Steve likes having Maya and Leo in his life, even when nobody has a big plan.
+- Steps
+- See how much movement fits around work.
+- Contact a Friend: 1 contact
+- Walk: # minutes
+- Plan Meals: 1 plan
+- Read: # pages
+- Gym: 1 session
+- Adjusted Instead of Restarting achievement
+- Shared Three Photographs achievement
+- Asked for the Evenings Back achievement
+- First Course Module achievement
+- Started a New Job achievement
+- Games Night Host achievement
+- Easy Weekday Meals achievement
+- A Clear Corner achievement
+- Started going to the gym achievement
+- Set Up a Simple Gym Plan quest
+- Make the New Flat Usable quest
+- Downloaded character-sheet
+- Saved a fresh personal copy of the app.
+- Started going to the gym
+- Completed Steve's first push, pull, and legs week.
+- A Clear Corner
+- Made a useful reading spot at home.
+- Easy Weekday Meals
+- Planned and made two repeatable weekday dinners.
+- Games Night Host
+- Brought friends together for a low-key evening.
+- First Course Module
+- Finished the first photography practice exercise.
+- Adjusted Instead of Restarting
+- After a late meeting, Steve completed a shorter workout later that week.
+- Started a New Job
+- Accepted a role he wanted and completed his first day in the new team.
+- Asked for the Evenings Back
+- Agreed two work-free evenings with a clear handover. The four-week trial follows this agreement.
+- Shared Three Photographs
+- Posted three photographs he liked before editing them into somebody else's taste.
+- Druid
+- Mediator
+- Maya
+- Maya walks the market with me and helps me pick the photos that tell a story.
+- Leo
+- I appreciate having company at the gym and someone who is happy to keep the plan simple.
+- Library finds
+- Borrowing a book gives me somewhere new to go in my head without needing to buy anything.
+- Room to notice
+- This owl is my reminder to pause and notice what is already here before filling the next hour.
+- Games at the kitchen table
+- A few cards, snacks and easy conversation can be enough for a good evening together.
+- A quiet corner
+- I appreciate a calm place to read where I can stay a while without needing to explain myself.
+- An afternoon making things
+- I like having space to try an idea slowly, with no need to turn it into a finished project.
+- Home courtyard
+- Still choosing how to describe the small things that make an evening at home comfortable.
+- Let the shorter workout count without adding more to earn it.
+- Stopped at the agreed twenty-minute session and recorded it without adding a new condition.
+- Used the response again; the pattern still needs attention.
+- Used the response again; the dismissive habit still needs attention.
+- Returned to what he liked in his own picture, while noticing that comparison still pulls his attention.
+- Kept the first pair of work-free evenings, choosing a walk and time with Maya rather than packing in more.
+- Steve chooses the route and every stop before asking what Maya wants from the visit. The current HP assessment is #.
+- The next update is agreed for morning, but Steve keeps refreshing the quiet team chat during dinner. The current HP assessment is #.
+- Steve turns one missed photograph into a claim that he has no ability at all. The current HP assessment is #.
+- Steve hides the picture he likes and shares a fashionable-looking one to fit the group. The current HP assessment is #.
+- Tried a specific response: Read the reply before deciding what it asks of him.
+- The handover is agreed, but Steve repeats the conversation throughout the journey home. The current HP assessment is #.
+- Steve knows dinner and the gym session clash but keeps both as though the clash were not there. The current HP assessment is #.
+- Agreed the handover. He still postpones other awkward requests, so the pattern remains active.
+- Steve puts off reading the reply about work-free evenings because he expects an awkward follow-up.
+- Asked about two work-free evenings and discussed the handover.
+- Tried a specific response: Stop at the agreed session and record it.
+- Steve checks notifications while cooking and misses the timer he set. The current HP assessment is #.
+- Steve intended to choose three course pictures, but an attractive camera deal takes the whole session. The current HP assessment is #.
+- Tried a specific response: Pause at the bedtime alarm and charge the phone away from the bed.
+- Tried the suggestion, but caught himself dismissing the same kind of exercise again.
+- Tried the short workout but wanted extra sets before allowing it to count.
+- Chose one course and left the second one unbooked.
+- Dismissed a picture he liked after looking at another beginner's polished set.
+- Steve says a draft is nearly ready when he has only collected the material. The current HP assessment is #.
+- Late meetings were affecting the gym and photographs, but Steve had not raised the problem.
+- A meeting moves into the gym slot, but Steve keeps treating that slot as the only possible workout. The current HP assessment is #.
+- The agreed twenty-minute session is complete, but Steve says it only counts if he adds the missed accessories.
+- Steve intends to sleep, but repeatedly follows the next video despite knowing he dislikes the tired morning afterwards.
+- Noticed how quickly he called the framing exercise pointless and reconsidered that first dismissal.
+- Kept adding new conditions to finishing the course, the workout and work tasks.
+- Added another course or outing whenever a free slot appeared.
+- Compared his ordinary weekends with other people's holiday highlights.
+- The rule has been checked, but Steve adds a sarcastic remark to get another reaction. The current HP assessment is #.
+- Steve treats his extra pictures as more important than the next club member's agreed booking. The current HP assessment is #.
+- Steve kept one list beside his two easy dinners and used it for six shopping trips.
+- Moved the dinner ingredients into one shopping list.
+- I made a reading corner by the window. The desk is usable now; I would like to keep it that way rather than starting another sorting project.
+- A month of journal entries
+- Steve had been keeping occasional notes about work, books, walks and settling into the flat.
+- Steve tried one push, one pull, and one legs session.
+- Cooked dinner at home
+- Steve found two meals he would happily repeat.
+- Monthly Money Review
+- Steve listed his recurring bills and found one subscription he no longer used.
+- Games Night
+- Maya, Leo, and Steve met for an ordinary evening together.
+- Finished a Photography Lesson
+- Steve practised framing during a walk and saved three photos he liked.
+- Steve started the role he wanted and met his new team. There was a lot to learn on the first day.
+- Agreed earlier finishes
+- Agreed two work-free evenings and a clear handover for a four-week trial. The agreement is ready to try in the following week.
+- Steve shared three pictures from his photography course with the group.
+- Gym session
+- Steve tried a twenty-minute workout after a busy day.
+- School art exhibition
+- Steve had a drawing in the school art exhibition.
+- First gig with the school band
+- Steve played bass with his school friends at a small gig for friends and family.
+- Finished the evening design course
+- Steve finished the evening design course he had been taking alongside his library job.
+- First dinner in the painted room
+- Steve invited Maya and Leo for an easy dinner after decorating the spare room.
+- Lunch with his sister
+- Steve met his sister for lunch and caught up on family news.
+- Borrowed a camera for the canal walk
+- Steve returned to photography, borrowing a camera and trying two views of the same bridge.
+- Book club at the library
+- Steve went to book club, even though he had only read half the novel.
+- Sunday walk with Maya
+- Steve and Maya took a shorter walk in the rain and stopped for a warm drink.
+- Asked about earlier finishes
+- Steve asked his manager about two work-free evenings and discussed what a clear handover would need.
+- Friday dinner with Leo
+- Leo came over for dinner. They talked about work and what to play at the next games night.
+- Started design college
+- Steve began studying design at college.
+- Moved into the first shared flat
+- Steve moved out and shared his first flat while working and studying.
+- Started the first design job
+- Steve started work at a design studio after finishing his evening course.
+- Joined the small company
+- Steve joined the team where he would spend the next six years.
+- Moved into his own flat
+- Steve got the keys to his own flat and began unpacking.
+- Photography walks and local gigs
+- Steve took photographs on his phone and went to local gigs. After a quieter spell, he returned to photography with a borrowed camera in the current year.
+- Dinners with friends
+- Steve met friends for dinner, sometimes at home and sometimes at a local pub.
+- Work and weekends
+- Steve fitted the gym, photography and seeing friends around work. Some weeks were busier than others.
+- Drawing at school
+- Steve filled sketchbooks with drawings and enjoyed art lessons.
+- Lunch-break walks
+- Steve often walked at lunchtime while working in his first design job.
+- Family visits
+- Steve met his sister for lunch and visited family on some weekends.
+- Getting used to the commute
+- Starting the new job meant learning a different route and getting used to the journey home.
+- Design college
+- Steve studied design at college and decided he wanted to work in the field.
+- Library job and evening classes
+- Steve worked at a library while studying design in the evenings.
+- First design job
+- Steve learned the job in a small studio, working with more experienced designers.
+- Designer at a small company
+- Steve spent six years designing services with a small team before taking a new role.
+- New job
+- Steve joined a new team. He liked the work and was getting to know the people.
+- School years
+- Steve went to school, made friends and discovered he enjoyed drawing and music.
+- First shared flat
+- Steve moved out and shared a flat while working at the library and taking evening classes.
+- Living in his own flat
+- Steve moved into his own flat. Unpacking and decorating took time, but he could have friends over.
+- Monthly board-game evenings
+- Steve, Maya and Leo met for games, taking turns to host. Steve hosted the August evening in his new flat.
+- Sunday walks with Maya
+- Steve and Maya tried a regular walk, keeping the route short when either was tired.
+- Building model aircraft
+- Steve built model aircraft, painted them badly at first and enjoyed making small things.
+- Playing bass with school friends
+- A school band practised in a garage and played two local evenings.
+- Book club
+- Steve met a small group at the library to talk about the book they were reading.
+- Photography walks
+- Steve borrowed a camera for walks by the canal, then signed up for a photography course.
+- Going to the gym with Leo
+- Leo helped Steve choose a gym routine. They went together when their schedules matched.
+- Sleep
+- Move
+- Work
+- Create
+- Friends
+- pull
+- Arm circles
+- warmup
+- Chin-ups
+- Backpack rows
+- 10kg
+- Doorway stretch
+- cooldown
+- push
+- Squats
+- Lunges
+- Kept the session short and clean.
+- 12kg
+- Slow negatives on the last set.
+- Twenty-minute focus; felt steady.
+- Upper body
+- Legs
+
+## Juniper, the test player
+
+- Juniper
+- Keeper of the Corner Plot
+- Open the community garden by spring
+- Clear two beds a month and find a few neighbours to share the watering.
+- A shared garden gives the street somewhere to meet.
+- All six beds are planted and the gate is open.
+- Measure the third bed on Saturday morning
+- forest
+- Stand by your code
+- Keep a promise when an easier detour turns up.
+- Steady shield, clear word.
+- Keeps the watering rota fair
+- Rigidity when plans genuinely need adapting
+- Choose the next step
+- Turn hazy ambition into one concrete step you can take today.
+- First the gate, then the road.
+- Cuts hesitation on big projects
+- Over-planning instead of starting
+- Keep experiments small
+- Try one seed tray before planting the whole bed.
+- Measure once, brew small.
+- Fast feedback with low fallout
+- Refining past the point of diminishing returns
+- Return to breath and posture
+- Wait a moment before answering.
+- Quiet waters reflect true.
+- Makes long rehearsals easier
+- Using calm to avoid necessary conflict
+- Look after the plot
+- Say which jobs you can take on this week.
+- A good gate keeps the seedlings safe.
+- Leaves time for the garden
+- Turning down useful help
+- Sing before it is perfect
+- Try the new part aloud while still learning it.
+- Sing the verse while it is warm.
+- Builds momentum through real feedback
+- Chasing applause over practice
+- Lost Afternoons
+- Wandering between jobs until the light has gone.
+- Pick one bed and finish it.
+- Seed Catalogue Spree
+- Ordering more seeds than the beds can hold.
+- Check the planting plan before ordering.
+- Perfect Rows
+- Replanting a row because it is slightly crooked.
+- Leave it a week and see if it still matters.
+- One More Tool
+- Buying a new tool before using the last one.
+- Borrow it from a neighbour first.
+- Weather Watching
+- Checking the frost forecast every half hour.
+- Check once after lunch, then cover the seedlings.
+- Draft planting plan
+- List what each bed gets this month
+- Community Choir
+- Choir
+- Singing with other people is a good way to end the day.
+- Pack tomorrow’s lunch
+- Saves ten minutes in the morning.
+- Water the seedlings
+- Order bean and squash seeds
+- Check what is left in the seed tin
+- Choir Rehearsal
+- Harbour Hall
+- Seed Swap
+- Market Square
+- Print the new song before choir
+- Cleared the first bed
+- Choir & check-ins
+- Lunch & seedlings
+- Morning check-in
+- Created my Character Sheet
+- Started tracking quests, skills, and patterns honestly.
+- Ember Fox
+- A bright-eyed visitor who turns up at the edge of the garden.
+- Barn Owl
+- Keeps watch over the seed beds.
+- Moonlit Observatory
+- A rooftop with a good view of the weather.
+- Sharing the harvest and the work.
+- The garden belongs to the whole street.
+- Playful Curiosity
+- Trying a plant nobody here has grown.
+- Best with one odd vegetable a year.
+- Good Company
+- Turning up for people and singing loudly.
+- Means arriving with biscuits.
+- Regular Meals
+- A proper lunch on working days.
+- Pack it the evening before.
+- Fresh Air
+- Some time outdoors every day.
+- Easy when the seedlings need water.
+- Dry Boots
+- Warm, dry clothes for a wet garden.
+- Keep a spare pair by the door.
+- The first beans are up. Counted them twice.
+- First Planting
+- Learned the alto line at Harbour Hall and only got lost once.
+- Started the community garden
+- Got the key to the corner plot.
+- Joined the choir
+- Monday and Saturday rehearsals.
+- Turning the corner plot into a garden.

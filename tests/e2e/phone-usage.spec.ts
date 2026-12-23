@@ -33,6 +33,9 @@ for (const width of [320, 390]) {
     test(`phone-usage shows remaining batteries by sync above the bar at ${width}px`, async ({ page, isMobile }) => {
       test.skip(!isMobile, 'Phone widths run on the touch projects');
       await openWithUsage(page, true);
+      // The home page stays free of status; the tab pages carry it.
+      await expect(page.getByTestId('ai-usage-strip')).toBeHidden();
+      await page.locator('.csm-bar [data-tab=quests]').click();
       const status = page.locator('.csm-status');
       const strip = status.getByTestId('ai-usage-strip');
       await expect(strip).toBeVisible();
@@ -61,26 +64,23 @@ for (const width of [320, 390]) {
       // Above the bar, inside the viewport, beside the + button rather than under it.
       const bar = page.locator('.csm-bar');
       const layout = async () => {
-        const [s, b, f, sync] = await Promise.all([status, bar, page.locator('.csm-fab'), status.locator('.csm-sync')].map((l) => l.boundingBox()));
-        return { s: s!, b: b!, f, sync: sync! };
+        const [s, b, f] = await Promise.all([status, bar, page.locator('.csm-fab')].map((l) => l.boundingBox()));
+        return { s: s!, b: b!, f };
       };
       let box = await layout();
       expect(box.s.y + box.s.height).toBeLessThanOrEqual(box.b.y + 1);
       expect(box.s.y).toBeGreaterThanOrEqual(0);
       expect(box.s.x + box.s.width).toBeLessThanOrEqual(width);
       if (box.f) expect(box.s.x + box.s.width).toBeLessThanOrEqual(box.f.x);
-      expect(box.sync.y).toBeGreaterThan(box.s.y);
-      const raised = (await bar.locator('.is-raised img').boundingBox())!;
-      expect(box.s.y + box.s.height).toBeLessThanOrEqual(raised.y + 1);
 
-      // Nothing covers the strip, sync or bar buttons.
+      // Nothing covers the strip or bar buttons.
       const hits = await page.evaluate(() => {
         const own = (el: Element) => {
           const r = el.getBoundingClientRect();
           const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
           return !!at && (el === at || el.contains(at));
         };
-        return [...document.querySelectorAll('.csm-status .cs-ai-usage-item, .csm-sync, .csm-bar button')].map(own);
+        return [...document.querySelectorAll('.csm-status .cs-ai-usage-item, .csm-bar button')].map(own);
       });
       expect(hits.every(Boolean)).toBe(true);
 
@@ -95,35 +95,31 @@ for (const width of [320, 390]) {
       expect(lastBottom).toBeLessThanOrEqual(box.s.y + 1);
       expect(box.s.y + box.s.height).toBeLessThanOrEqual(box.b.y + 1);
 
-      // Sync and the bar still work.
-      await status.locator('.csm-sync').click();
-      await expect(page.getByRole('dialog').first()).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await bar.locator('[data-tab=quests]').click();
-      await expect(bar.locator('[data-tab=quests]')).toHaveAttribute('aria-current', 'page');
+      // The bar still works, and the strip follows to the next page.
+      await bar.locator('[data-tab=skills]').click();
+      await expect(bar.locator('[data-tab=skills]')).toHaveAttribute('aria-current', 'page');
       await expect(strip).toBeVisible();
     });
 
     test(`phone-usage stays silent without capability at ${width}px`, async ({ page, isMobile }) => {
       test.skip(!isMobile, 'Phone widths run on the touch projects');
       const hits = await openWithUsage(page, false);
-      const status = page.locator('.csm-status');
-      await expect(status.locator('.csm-sync')).toBeVisible();
+      await page.locator('.csm-bar [data-tab=quests]').click();
       await page.waitForTimeout(500);
       expect(hits.usage).toBe(0);
       await expect(page.getByTestId('ai-usage-strip')).toHaveCount(0);
-      // No empty gap: the row is only as tall as sync.
-      const [s, sync] = await Promise.all([status.boundingBox(), status.locator('.csm-sync').boundingBox()]);
-      expect(s!.height).toBeLessThanOrEqual(sync!.height + 1);
+      // Saving on this phone is the normal case, so the row takes no space at all.
+      expect((await page.locator('.csm-status').boundingBox())?.height ?? 0).toBe(0);
     });
   });
 }
 
-/** Band top (the status band starts 6px above the row), header bottom and bar top, in viewport px. */
+/** What rows must clear (the usage band, which starts 6px above its row, or the + button when there is none), header bottom and bar top, in viewport px. */
 const frame = (page: Page) =>
   page.evaluate(() => ({
-    band: document.querySelector('.csm-status')!.getBoundingClientRect().top - 6,
+    band: document.querySelector('.csm-status .cs-ai-usage')
+      ? document.querySelector('.csm-status')!.getBoundingClientRect().top - 6
+      : document.querySelector('.csm-fab')!.getBoundingClientRect().top,
     head: document.querySelector('.csm-header')?.getBoundingClientRect().bottom ?? 0,
     bar: document.querySelector('.csm-bar')!.getBoundingClientRect().top,
   }));
@@ -131,6 +127,7 @@ const frame = (page: Page) =>
 /** Points across the lower band that land on Quest content instead of status, + button or dock. */
 const bandLeaks = (page: Page) =>
   page.evaluate(() => {
+    if (!document.querySelector('.csm-status .cs-ai-usage')) return [];
     const status = document.querySelector('.csm-status')!;
     const top = status.getBoundingClientRect().top - 6;
     const bar = document.querySelector('.csm-bar')!.getBoundingClientRect().top;
@@ -174,8 +171,10 @@ for (const width of [320, 390]) {
         if (aiUsage) await expect(page.locator('.csm-status [data-testid=ai-usage-strip]')).toBeVisible({ timeout: 8_000 });
 
         // The band is opaque and nothing behind it shows through, at the initial scroll position.
-        const bg = await page.evaluate(() => getComputedStyle(document.querySelector('.csm-status')!, '::before').backgroundColor);
-        expect(bg).toMatch(/^rgb\(/);
+        if (aiUsage) {
+          const bg = await page.evaluate(() => getComputedStyle(document.querySelector('.csm-status')!, '::before').backgroundColor);
+          expect(bg).toMatch(/^rgb\(/);
+        }
         expect(await bandLeaks(page)).toEqual([]);
 
         const rows = page.locator('.csm-page .csm-quest, .csm-page .csm-later');
@@ -250,7 +249,7 @@ for (const width of [320, 390]) {
             return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
           }, sel);
         expect(await own('.csm-fab')).toBe(true);
-        expect(await own('.csm-bar .is-raised img')).toBe(true);
+        expect(await own('.csm-bar .is-current img')).toBe(true);
         if (hasTouch) await fab.tap({ timeout: 8_000 });
         else await fab.click({ timeout: 8_000 });
         await expect(page.locator('.csm-quickadd')).toBeVisible({ timeout: 8_000 });

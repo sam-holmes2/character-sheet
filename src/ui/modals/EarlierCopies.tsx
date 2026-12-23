@@ -1,3 +1,4 @@
+import { plainWords } from '../../domain/plainError';
 import { useEffect, useState } from 'react';
 import type { SafetyCopy } from '../../adapters/deviceBackup';
 import { useSheetStore } from '../../state/useSheetStore';
@@ -19,7 +20,7 @@ export function EarlierCopies({ onRestored, confirmReplace }: { onRestored: () =
       importJson(copy.sheet);
       onRestored();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'That copy could not be opened');
+      setError(plainWords(err, 'That copy did not open. Your sheet has not changed. Try another copy.'));
     }
   };
 

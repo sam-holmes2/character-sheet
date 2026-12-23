@@ -1,3 +1,5 @@
+import { driveWords } from '../../adapters/driveWords';
+import { plainWords } from '../../domain/plainError';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { driveSyncOffered, isNativeApp } from '../../platform';
 import { probeLocalLlmClient, type AISettings, type LocalLlmEndpointKind } from '../../adapters/ai';
@@ -6,21 +8,21 @@ import { isAudioMuted, setAudioMuted } from '../../adapters/audio';
 import type { DriveSyncSettings } from '../../adapters/drive';
 import {
   getNativeNotifyPermission,
-  reconcileNativeNotifications,
   requestNativeNotifyPermission,
   sendNativeTestNotification,
   type NativeNotifyPermission,
 } from '../../adapters/nativeNotify';
 import {
   getNotificationPermission,
+  reconcileAppNotifications,
   sendTestNotification,
   subscribeWebPush,
   type MobileNotifySettings,
 } from '../../adapters/notify';
 import { IndexedDbStorageAdapter } from '../../adapters/storage';
-import { normalizeNativeNotifyPrefs, type NativeNotifyPrefs } from '../../domain/notificationPlan';
 import type { BackdropTheme } from '../../domain/types';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
+import { ScheduledMessages } from '../components/ScheduledMessages';
 import { useEscapeClose } from '../components/useEscapeClose';
 import { useCapabilities } from '../capabilities';
 import { EarlierCopies } from './EarlierCopies';
@@ -36,7 +38,9 @@ import { useIsPhone } from '../mobile/useIsPhone';
 function confirmReplace(action: string): boolean {
   if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
   return window.confirm(
-    `${action}? This replaces your whole sheet on every synced device, and any changes not yet synced from other devices are dropped. You can Undo straight after.`,
+    driveSyncOffered()
+      ? `${action}? This replaces your whole sheet on every synced device, and any changes not yet synced from other devices are dropped. You can Undo straight after.`
+      : `${action}? This replaces your whole sheet. You can Undo straight after.`,
   );
 }
 
@@ -122,7 +126,6 @@ export function DataModal({
 
   const cfg = sheet.headerConfig;
   const cadenceHours = cfg.checkInCadenceHours ?? 4;
-  const nativePrefs = normalizeNativeNotifyPrefs(aiSettings.nativeNotify);
 
   const updateAiSettings = (patch: Partial<CombinedSettings>) => {
     setAiSettings((prev) => {
@@ -134,12 +137,6 @@ export function DataModal({
     });
   };
 
-  const updateNativeNotify = (patch: Partial<NativeNotifyPrefs>) => {
-    const nextPrefs = { ...nativePrefs, ...patch };
-    updateAiSettings({ nativeNotify: nextPrefs });
-    void reconcileNativeNotifications(sheet, nextPrefs);
-  };
-
   const handleConnectDrive = async () => {
     setDriveBusy(true);
     setDriveMsg(null);
@@ -147,7 +144,7 @@ export function DataModal({
       const joined = await connectDrive(aiSettings.googleClientId ?? '');
       if (!joined) setDriveMsg('Not joined. This browser keeps its own sheet.');
     } catch (err) {
-      setDriveMsg(err instanceof Error ? err.message : 'Google sign-in failed');
+      setDriveMsg(driveWords(err, storageDurability === 'device'));
     } finally {
       setDriveBusy(false);
     }
@@ -163,10 +160,10 @@ export function DataModal({
     const perm = await requestNativeNotifyPermission();
     setNativePerm(perm);
     if (perm === 'granted') {
-      await reconcileNativeNotifications(sheet, nativePrefs);
-      setNotifyMsg('Android notifications enabled.');
+      await reconcileAppNotifications(sheet);
+      setNotifyMsg('Notifications are on.');
     } else {
-      setNotifyMsg('Allow notifications in Android settings to receive reminders.');
+      setNotifyMsg('Notifications are off. Turn them on for Character Sheet in your phone’s settings.');
     }
   };
 
@@ -197,7 +194,7 @@ export function DataModal({
       importJson(parsed);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to parse JSON file');
+      setError(plainWords(err, 'That is not a Character Sheet file, or it is damaged. Your sheet has not changed. Choose a backup, which ends in .json.'));
     }
   };
 
@@ -229,11 +226,11 @@ export function DataModal({
           updateAiSettings({ localLlmModel: models[0] });
         }
       } else {
-        setLocalProbeMsg(`Not reachable at ${res.baseUrl ?? baseUrl}${res.error ? ` (${res.error})` : ''}.`);
+        setLocalProbeMsg(`Nothing answered at ${res.baseUrl ?? baseUrl}. Check that it is running, then try again.`);
       }
-    } catch (err) {
+    } catch {
       setLocalModels([]);
-      setLocalProbeMsg(err instanceof Error ? err.message : 'Probe failed');
+      setLocalProbeMsg(`Nothing answered at ${baseUrl}. Check that it is running, then try again.`);
     } finally {
       setLocalProbing(false);
     }
@@ -265,14 +262,9 @@ export function DataModal({
       <span>Check-in reminder</span>
       <select
         className="cs-select"
-        value={isNativeApp() && !nativePrefs.checkInEnabled ? 'off' : cadenceHours}
-        onChange={(e) => {
-          const off = e.target.value === 'off';
-          if (isNativeApp()) updateNativeNotify({ checkInEnabled: !off });
-          if (!off) applyOperations([{ type: 'updateHeaderConfig', patch: { checkInCadenceHours: Number(e.target.value) } }]);
-        }}
+        value={cadenceHours}
+        onChange={(e) => applyOperations([{ type: 'updateHeaderConfig', patch: { checkInCadenceHours: Number(e.target.value) } }])}
       >
-        {isNativeApp() ? <option value="off">Off</option> : null}
         {[1, 2, 4, 6, 8].map((h) => (
           <option key={h} value={h}>{h === 1 ? 'Every hour' : `Every ${h} hours`}</option>
         ))}
@@ -365,34 +357,7 @@ export function DataModal({
                   Send a test
                 </button>
               </div>
-              {checkInPicker}
-              <label className="cs-settings-check">
-                <input
-                  type="checkbox"
-                  checked={nativePrefs.questsEnabled}
-                  onChange={(e) => updateNativeNotify({ questsEnabled: e.target.checked })}
-                />
-                <span>Quest reminders</span>
-              </label>
-              <label className="cs-settings-check">
-                <input
-                  type="checkbox"
-                  checked={nativePrefs.windDownEnabled}
-                  onChange={(e) => updateNativeNotify({ windDownEnabled: e.target.checked })}
-                />
-                <span>Wind-down at 22:30</span>
-              </label>
-              <label className="cs-settings-check">
-                <input
-                  type="checkbox"
-                  checked={nativePrefs.restTimerEnabled}
-                  onChange={(e) => updateNativeNotify({ restTimerEnabled: e.target.checked })}
-                />
-                <span>Workout rest timer</span>
-              </label>
-              <div className="cs-muted" style={{ fontSize: '0.8rem' }}>
-                No check-in reminders from {nativePrefs.quietStart} to {nativePrefs.quietEnd}
-              </div>
+              <ScheduledMessages />
               {notifyMsg && <div className="cs-muted" style={{ fontSize: '0.8rem' }}>{notifyMsg}</div>}
             </>
           ) : (

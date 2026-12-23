@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { showHeader } from './sections';
 
 // CS-237: Plan limits opens as a pop-out from the Stats Words tab, not a native details.
 // Fictional readings only: capability and usage endpoints are stubbed, no account or profile is read.
@@ -19,6 +20,7 @@ async function openStatsWords(page: Page, aiUsage: boolean, entries: unknown[]) 
   });
   await page.goto('/');
   if (aiUsage) await expect.poll(() => usageRequests).toBeGreaterThan(0);
+  await showHeader(page, test.info().project.name.startsWith('mobile'));
   await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
   await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: /^Vitals/ }).click();
   const stats = page.getByRole('dialog', { name: /^Stats/ });

@@ -57,6 +57,8 @@ html[data-folio-look] .cs-app.is-phone :is(.csm-pick, .csm-newquest) { backgroun
 .csm-checkin-page > h2 { margin: 0; color: var(--head); font: 700 1.25rem/1.2 var(--cs-font-display); }
 .csm-checkin-page > p { margin: 0; color: var(--soft); font-size: 0.95rem; line-height: 1.3; }
 html[data-folio-look] .cs-app.is-phone .csm-checkin-page > div > div:last-child { position: sticky; z-index: 5; bottom: calc(58px + 0.5rem + env(safe-area-inset-bottom)); margin-inline: -0.3rem; padding: 0.4rem 0.3rem; background: var(--page); }
+/* While typing it goes back under the note, or it would cover it. */
+html[data-folio-look].is-typing .cs-app.is-phone .csm-checkin-page > div > div:last-child { position: static; }
 /* A tap leaves :hover behind on touch, which would wash the gold out and make the button look disabled. */
 html[data-folio-look] .cs-app.is-phone .cs-btn-gold:hover:not(:disabled) { background: linear-gradient(180deg, #f3cf78, #c8902f); color: #2a160d; filter: none; }
 html[data-folio-look] .cs-app.is-phone .csm-fab { border: 2px solid #8d6a3b; background: linear-gradient(180deg, #8a4a22, #64300f); color: #fff0d8; }
@@ -74,8 +76,35 @@ html[data-folio-look='parchment'] .cs-app.is-phone .csm-chip[aria-pressed='true'
 html[data-folio-look='parchment'] .csm-pick-tile[aria-pressed='true'] { border-color: var(--head); box-shadow: 0 0 0 2px var(--head); }
 
 /* The sync pill floats above the dock with no band behind it, as on the home page. */
-html[data-folio-look] .cs-app.is-phone:has(.csm-page):not(:has(.csm-checkin-page)) .csm-status { position: fixed; left: max(0.7rem, calc(50vw - 289px)); bottom: calc(5.3rem + env(safe-area-inset-bottom)); margin: 0; max-width: 45%; }
-html[data-folio-look] .cs-app.is-phone:has(.csm-page) .csm-status::before { content: none; }
+html[data-folio-look] .cs-app.is-phone:has(.csm-page):not(:has(.csm-checkin-page)) .csm-status:not(:has(.cs-ai-usage)) { position: fixed; left: max(0.7rem, calc(50vw - 289px)); bottom: calc(5.3rem + env(safe-area-inset-bottom)); margin: 0; max-width: 45%; }
+html[data-folio-look] .cs-app.is-phone:has(.csm-page) .csm-status:not(:has(.cs-ai-usage))::before { content: none; }
 
 /* Pop-outs are leather in both looks, because their contents are made for a dark page. */
 html[data-folio-look] .cs-app.is-phone .cs-backdrop :is(.cs-modal, .cs-fullscreen-modal, .cs-drawer) { background: var(--page); border: 2px solid var(--line); border-image: none; }
+
+/* Allies: a small picture beside the words, so several fit on one screen. */
+.is-phone .cs-ally-card { display: grid !important; grid-template-columns: 96px minmax(0, 1fr); column-gap: 0.75rem !important; }
+.is-phone .cs-ally-card > div:first-child { display: contents !important; }
+.is-phone .cs-ally-card > div:first-child > * { grid-column: 2; }
+.is-phone .cs-ally-card > div:first-child > .cs-portrait-frame { grid-column: 1; grid-row: 1 / span 5; width: 96px !important; align-self: start; }
+.is-phone .cs-ally-card > div:last-child { grid-column: 2; border: 0 !important; }
+/* Weapons and Armor: one list each, no box around the boxes. */
+.is-phone .cs-inventory-view > .cs-panel { padding: 0; border: 0; background: none; box-shadow: none; }
+.is-phone .cs-inventory-view > .cs-panel::before, .is-phone .cs-inventory-view > .cs-panel::after { content: none; }
+.is-phone .cs-inv-card .cs-chip-gold { display: none; }
+.is-phone .cs-gear-art { width: 48px; }
+/* Pop-outs still lead with the picture (CS-185: at least 60% of the width), with room left for the fields. */
+.is-phone .cs-backdrop .cs-detail-art, .is-phone .cs-backdrop .cs-modal > .cs-portrait-frame { max-height: 62vw; object-fit: contain; }
+.is-phone .cs-life-hint { display: none; }
+/* Close stays beside the title instead of dropping under it. */
+.is-phone .cs-fullscreen-head { flex-wrap: nowrap; }
+.is-phone .cs-fullscreen-head::after { content: none; }
+.is-phone .cs-fullscreen-head > div:first-child { flex: 1; }
+.is-phone .cs-juicy-prompt { display: none; }
+.is-phone .cs-backdrop .cs-tier-header { flex-wrap: nowrap; }
+.is-phone .cs-backdrop .cs-tier-header > strong { min-width: 0; overflow-wrap: anywhere; }
+.is-phone .cs-backdrop .cs-tier-header > .cs-tier-actions { flex: none; flex-wrap: nowrap; }
+
+/* Compass comes after the Sheet page, so it carries the space that keeps it clear of the floating Check-in button. */
+html[data-folio-look] .cs-app.is-phone .csf-page:has(+ :is(.cs-card-slot, .cs-card-slot-collapsed)) { padding-bottom: 9px; }
+html[data-folio-look] .cs-app.is-phone .csf-page + :is(.cs-card-slot, .cs-card-slot-collapsed) { margin-bottom: calc(146px + env(safe-area-inset-bottom)); }

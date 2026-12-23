@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { showHeader } from './sections';
 
 /**
  * CS-433: the Story timeline reads at 16px on Steve's demo sheet. At 320 and 390 (phone project) and
@@ -143,8 +144,9 @@ function pairs(a: Snapshot, b: Snapshot): [number, number][] {
   return out;
 }
 
-async function openStory(page: Page) {
+async function openStory(page: Page, phone: boolean) {
   await page.goto('/?demo=steve', { waitUntil: 'load', timeout: ACTION });
+  await showHeader(page, phone);
   const open = page.getByRole('button', { name: 'Open Character Sheet', exact: true });
   await expect(open).toBeVisible({ timeout: ACTION });
   await page.evaluate(() => document.fonts.ready);
@@ -174,7 +176,7 @@ test.describe('Story timeline reading', () => {
 
     for (const width of widths) {
       await page.setViewportSize({ width, height });
-      const timeline = await openStory(page);
+      const timeline = await openStory(page, phone);
       const svg = timeline.locator('svg.cs-life-svg');
       const feltBand = svg.locator('rect.cs-life-lane.is-felt');
       // Drags and wheels go over the Felt band, where nothing opens an editor.

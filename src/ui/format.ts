@@ -124,6 +124,9 @@ export function resolveSkillArt(artKey: string, beltIndex: number): string {
   );
 }
 
+/** The picture an enemy uses: its own creature, or the one a custom enemy borrows. */
+export const enemyArtKey = (e: { creatureKey: string; artKey?: string }): string => e.creatureKey || e.artKey || '';
+
 export function resolveEnemyArt(creatureKey: string, enemyRank: number): string {
   const rank = Math.max(0, Math.min(4, Math.round(enemyRank) - 1)) as ClassRank;
   return (

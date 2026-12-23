@@ -55,6 +55,17 @@ export async function inStore(mode: IDBTransactionMode, run: (store: IDBObjectSt
   }
 }
 
+export async function readKey<T>(key: string): Promise<T | undefined> {
+  let saved: T | undefined;
+  await inStore('readonly', (store) => {
+    const req = store.get(key);
+    req.onsuccess = () => {
+      saved = req.result as T | undefined;
+    };
+  });
+  return saved;
+}
+
 const range = () => IDBKeyRange.bound(CHAT_KEY_PREFIX, `${CHAT_KEY_PREFIX}\uffff`);
 
 /** Adds new messages to what is saved. A message already saved keeps its first text and time. */
@@ -95,9 +106,18 @@ export async function loadChat(id: string): Promise<LoggedChat | undefined> {
   return row;
 }
 
+/** Beside the chats: what the sheet knows, with a short summary of each chat. See companionStore.ts. */
+export const COMPANION_KEY = 'companion';
+
+/** The summary goes with its chat, so a deleted chat cannot come back in a later one. */
 export function deleteChat(id: string): Promise<void> {
   return inStore('readwrite', (store) => {
     store.delete(CHAT_KEY_PREFIX + id);
+    const req = store.get(COMPANION_KEY);
+    req.onsuccess = () => {
+      const saved = req.result as { summaries?: { chatId: string }[] } | undefined;
+      if (saved?.summaries) store.put({ ...saved, summaries: saved.summaries.filter((s) => s.chatId !== id) }, COMPANION_KEY);
+    };
   });
 }
 

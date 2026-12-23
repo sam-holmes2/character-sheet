@@ -1,0 +1,9 @@
+.cs-minions { display: grid; gap: 0.5rem; }
+.cs-minions > strong { color: var(--cs-brass); font-family: var(--cs-font-display); }
+.cs-minions p { margin: 0; }
+.cs-minions ul { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.cs-minions li { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.35rem 0.35rem 0.35rem 0.75rem; border-left: 3px solid var(--cs-border-strong); border-radius: 4px; background: var(--cs-bg-deep); }
+.cs-minions li span { min-width: 0; overflow-wrap: anywhere; }
+.cs-minions .cs-btn { min-width: 44px; min-height: 44px; }
+.cs-minions form { display: flex; gap: 0.5rem; }
+.cs-minions form input { flex: 1; min-width: 0; }

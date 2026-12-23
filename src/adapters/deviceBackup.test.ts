@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { applySheetOperations } from '../domain/actions';
 import { createBlankSheet } from '../domain/blankSheet';
+import { normalizeV2 } from '../domain/importV1';
 import { buildBackup, mergeRecord, parseBackup, sheetProblem, withSafetyCopy, type SafetyCopy } from './deviceBackup';
 
 const sheet = (name: string) => ({ ...createBlankSheet('2026-12-22'), name });
@@ -54,6 +56,16 @@ describe('backup file', () => {
     expect(back.records.settings).toEqual({ provider: 'byo-gemini', nested: { kept: 1 } });
     expect(back.records).not.toHaveProperty('sheet');
     expect(back.prefs).toEqual({ 'cs-own-sheet': '1' });
+  });
+
+  it('brings back minions and a boss of their own, picture and all', () => {
+    const { sheet: before } = applySheetOperations(sheet('Wren'), [
+      { type: 'addEnemy', enemy: { id: 'enemy-hoarder', name: 'The Craft Hoarder', artKey: 'dragon' } },
+      { type: 'upsertMinion', enemyId: 'enemy-hoarder', minion: { id: 'minion-glue', name: 'A third glue gun' } },
+    ], '2026-12-22');
+    const back = normalizeV2({ ...parseBackup(JSON.parse(buildBackup(before, {}, {}, day(22)).json)).sheet });
+    expect(back.enemies).toEqual(before.enemies);
+    expect(back.enemies[0]).toMatchObject({ name: 'The Craft Hoarder', artKey: 'dragon', minions: [{ id: 'minion-glue', name: 'A third glue gun' }] });
   });
 
   it('still reads a plain sheet file, and refuses a broken or newer backup', () => {

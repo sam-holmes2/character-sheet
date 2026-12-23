@@ -43,17 +43,17 @@ export function describeProblem(status: number, body: string, now: Date = new Da
     return new GeminiError('billing', 'Google says this key needs billing turned on before it works where you are. A paid key will work here.');
   }
   if (status === 404) {
-    return new GeminiError('model', 'Your key is fine and still saved, but Google is not offering it a chat model I can use. Try again later, or check for an app update.');
+    return new GeminiError('model', 'Your key is fine, but Google is not offering it a chat model I can use. Try again later, or check for an app update.');
   }
   if (status === 429) {
     if (/PerDay/i.test(body)) {
       const at = nextDailyReset(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      return new GeminiError('day', `That is all Google allows on this key for today. Your place is saved. It should work again after about ${at}.`);
+      return new GeminiError('day', `That is all Google allows on this key for today. It should work again after about ${at}.`);
     }
-    return new GeminiError('minute', 'Google needs a short break. Your place is saved. Try again in a minute or two.');
+    return new GeminiError('minute', 'Google needs a short break. Try again in a minute or two.');
   }
-  if (status >= 500) return new GeminiError('busy', 'Google is busy right now. Your place is saved. Try again in a minute.');
-  return new GeminiError('other', 'Google could not answer that. Your place and your key are saved. Try again in a minute, or put it another way.');
+  if (status >= 500) return new GeminiError('busy', 'Google is busy right now. Try again in a minute.');
+  return new GeminiError('other', 'Google could not answer that. Try again in a minute, or put it another way.');
 }
 
 /**
@@ -89,8 +89,8 @@ async function call(url: string, init: RequestInit, patienceMs: number): Promise
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(patienceMs) });
     return { ok: res.ok, status: res.status, body: await res.text() };
   } catch (err) {
-    if ((err as Error).name === 'TimeoutError') throw new GeminiError('slow', 'Google is taking too long to answer. Your place is saved. Try again.');
-    throw new GeminiError('offline', 'I could not reach Google. Your place is saved. Check your connection and try again.');
+    if ((err as Error).name === 'TimeoutError') throw new GeminiError('slow', 'Google is taking too long to answer. Try again.');
+    throw new GeminiError('offline', 'I could not reach Google. Check your connection and try again.');
   }
 }
 
@@ -130,6 +130,8 @@ async function modelsFor(key: string): Promise<string[]> {
 export async function checkGeminiKey(key: string): Promise<void> {
   known.delete(key);
   await modelsFor(key);
+  // A different key has its own allowance.
+  saveUsedUp({});
 }
 
 /** Until when to leave a model alone after it was used up or busy, so the next message does not wait for it to fail again. */
@@ -143,19 +145,48 @@ const PATIENCE_MS = 8_000;
 const TRIES = 3;
 const LAST_PATIENCE_MS = 20_000;
 
+/**
+ * Models used up for today, kept over a restart so reopening the app does not try them again before Google's reset.
+ * Free keys get as few as 20 replies a day from the better models. Names and times only, never the key.
+ */
+const USED_UP_KEY = 'cs-gemini-used-up-v1';
+function usedUp(): Record<string, number> {
+  try {
+    return (JSON.parse(localStorage.getItem(USED_UP_KEY) ?? '{}') ?? {}) as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+function saveUsedUp(next: Record<string, number>): void {
+  try {
+    localStorage.setItem(USED_UP_KEY, JSON.stringify(next));
+  } catch {
+    /* storage unavailable: it is still remembered until the app closes */
+  }
+}
+function rest(key: string, model: string, until: number, problem: GeminiProblem): void {
+  resting.set(`${key} ${model}`, { until, problem });
+  if (problem === 'day') saveUsedUp({ ...Object.fromEntries(Object.entries(usedUp()).filter(([, t]) => t > Date.now())), [model]: until });
+}
+
 function restUntil(problem: GeminiProblem, body: string, now: number): number {
   if (problem === 'day') return nextDailyReset(new Date(now)).getTime();
   const wait = Number(/"retryDelay":\s*"(\d+)/.exec(body)?.[1] ?? 0) * 1000;
   return now + (wait || (problem === 'busy' ? BUSY_REST_MS : 60_000));
 }
 
+/** What the player is told is what clears first: never "that is all for today" while another model only needs a minute. */
+const soonness = (e: GeminiError) => (e.problem === 'model' ? 2 : e.problem === 'day' ? 1 : 0);
+
 /** Rested models first. One that is only busy or short of breath is a last resort; one used up for today waits, unless all are. */
 function inOrder(key: string, models: readonly string[], now: number): string[] {
-  const rest = (m: string) => {
+  const saved = usedUp();
+  const why = (m: string) => {
     const r = resting.get(`${key} ${m}`);
-    return r && r.until > now ? r.problem : null;
+    if (r && r.until > now) return r.problem;
+    return saved[m] > now ? 'day' : null;
   };
-  const tries = [...models.filter((m) => !rest(m)), ...models.filter((m) => rest(m) && rest(m) !== 'day')];
+  const tries = [...models.filter((m) => !why(m)), ...models.filter((m) => why(m) && why(m) !== 'day')];
   return tries.length ? tries : [...models];
 }
 
@@ -164,9 +195,12 @@ export async function askGemini(key: string, system: string, messages: readonly 
   let failure: GeminiError | undefined;
   const all = await modelsFor(key);
   const lite = (m: string) => m.endsWith('-lite');
-  const models = inOrder(key, quick ? [...all.filter(lite), ...all.filter((m) => !lite(m))] : all, Date.now()).slice(0, TRIES);
+  const models = inOrder(key, quick ? [...all.filter(lite), ...all.filter((m) => !lite(m))] : all, Date.now());
+  let tried = 0;
   for (const model of models) {
-    const last = model === models[models.length - 1];
+    if (tried >= TRIES) break;
+    tried += 1;
+    const last = tried === TRIES || model === models[models.length - 1];
     const ask = (thinking?: string) => call(`${API}/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
@@ -182,27 +216,28 @@ export async function askGemini(key: string, system: string, messages: readonly 
       }
     } catch (err) {
       if (!(err instanceof GeminiError) || err.problem !== 'slow') throw err;
-      resting.set(`${key} ${model}`, { until: Date.now() + BUSY_REST_MS, problem: 'busy' });
-      if (!failure || failure.problem === 'model') failure = err;
+      rest(key, model, Date.now() + BUSY_REST_MS, 'busy');
+      if (!failure || soonness(err) < soonness(failure)) failure = err;
       continue;
     }
     if (!res.ok) {
       const next = describeProblem(res.status, res.body);
       if (res.status === 404) known.set(key, (known.get(key) ?? []).filter((m) => m !== model));
       else if (res.status !== 429 && res.status < 500) throw next;
-      else resting.set(`${key} ${model}`, { until: restUntil(next.problem, res.body, Date.now()), problem: next.problem });
-      // A limit or a busy spell tells the player more than a retired model does.
-      if (!failure || failure.problem === 'model') failure = next;
+      else rest(key, model, restUntil(next.problem, res.body, Date.now()), next.problem);
+      // Google says a model is used up at once, so that costs no wait and does not count as a try.
+      if (next.problem === 'day') tried -= 1;
+      if (!failure || soonness(next) < soonness(failure)) failure = next;
       continue;
     }
     resting.delete(`${key} ${model}`);
     const payload = JSON.parse(res.body) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
     const text = (payload.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
-    if (!text) throw new GeminiError('blocked', 'Google did not give me an answer to that. Your message is saved. You could put it another way.');
+    if (!text) throw new GeminiError('blocked', 'Google did not give me an answer to that. You could put it another way.');
     try {
       return JSON.parse(text) as unknown;
     } catch {
-      throw new GeminiError('garbled', 'Google’s answer came back broken. Your place is saved. Try again.');
+      throw new GeminiError('garbled', 'Google’s answer came back broken. Try again.');
     }
   }
   throw failure!;

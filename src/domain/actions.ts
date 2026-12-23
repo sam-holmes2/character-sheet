@@ -8,6 +8,9 @@ import { applyRevert } from './revert';
 import { CORE_CLASSES } from './catalogue';
 import { coreEnemyFor } from './bestiary';
 import type {
+  DetailsKind,
+  DetailsPatch,
+  Minion,
   Achievement,
   ActivityMenuWindow,
   AllyEntry,
@@ -586,9 +589,10 @@ export function addEnemy(sheet: SheetV2, input: NewEnemyInput): ActionResult {
   const id = input.id?.trim() || makeId('enemy');
   if (!input.name.trim() || sheet.enemies.some((e) => e.id === id)) return unchanged(sheet);
   const core = input.creatureKey ? coreEnemyFor(input.creatureKey) : undefined;
+  const look = core || !input.artKey ? undefined : coreEnemyFor(input.artKey);
   const base = core
     ? { creatureKey: core.creatureKey, name: core.name, desc: core.desc, counter: core.counter, element: core.element }
-    : { creatureKey: '', name: input.name.trim(), desc: input.description?.trim() ?? '', counter: '', element: 'earth' as const };
+    : { creatureKey: '', name: input.name.trim(), desc: input.description?.trim() ?? '', counter: '', element: look?.element ?? ('earth' as const), ...(look ? { artKey: look.creatureKey } : {}) };
   const playerText = ownText(input, core && { name: core.name, description: core.desc });
   const enemy: Enemy = {
     id, ...base, rank: 1, hp: 50, priority: 3, counterSkillIds: [], ...(playerText ? { playerText } : {}),
@@ -633,6 +637,44 @@ export function editRosterText(sheet: SheetV2, targetKind: 'skill' | 'enemy', id
   if (!found) return unchanged(sheet);
   const next = targetKind === 'skill' ? { ...sheet, skills: sheet.skills.map(edit) } : { ...sheet, enemies: sheet.enemies.map(edit) };
   return { sheet: next, undoSnapshot: sheet, xpGained: 0, leveledUp: false, notice: targetKind === 'skill' ? 'Skill saved' : 'Enemy saved' };
+}
+
+/** Adds, rewords or removes one minion. Only that boss's list changes, and nothing happens if the boss has gone. */
+function changeMinion(sheet: SheetV2, op: Extract<SheetOperation, { type: 'upsertMinion' | 'removeMinion' }>): ActionResult {
+  const enemy = sheet.enemies.find((e) => e.id === op.enemyId);
+  const before = enemy?.minions ?? [];
+  const minionId = op.type === 'upsertMinion' ? op.minion.id : op.minionId;
+  const known = before.some((m) => m.id === minionId);
+  if (!enemy || (op.type === 'removeMinion' ? !known : !op.minion.name.trim())) return unchanged(sheet);
+  let minions: Minion[];
+  if (op.type === 'removeMinion') minions = before.filter((m) => m.id !== minionId);
+  else {
+    const minion = { ...op.minion, name: op.minion.name.trim() };
+    minions = known ? before.map((m) => (m.id === minionId ? minion : m)) : [...before, minion];
+  }
+  return {
+    sheet: { ...sheet, enemies: sheet.enemies.map((e) => (e === enemy ? { ...e, minions } : e)) },
+    undoSnapshot: sheet, xpGained: 0, leveledUp: false,
+    notice: op.type === 'removeMinion' ? 'Minion removed' : known ? 'Minion updated' : 'Minion added',
+  };
+}
+
+/** Changes only the words given, so an edit made elsewhere in the meantime survives. A blank name is ignored. */
+export function editDetails(sheet: SheetV2, kind: DetailsKind, id: string, patch: DetailsPatch): ActionResult {
+  const name = patch.name?.trim();
+  const rest = { ...(patch.description !== undefined ? { description: patch.description.trim() } : {}) };
+  const edit = <T extends { id: string }>(rows: T[], words: Partial<T>): T[] => rows.map((r) => (r.id === id ? { ...r, ...words } : r));
+  const titled = { ...(name ? { title: name } : {}), ...rest, ...(patch.date ? { date: patch.date } : {}) };
+  const named = { ...(name ? { name } : {}), ...rest };
+  const { story } = sheet;
+  const next: Record<DetailsKind, () => SheetV2> = {
+    ally: () => ({ ...sheet, allies: edit(sheet.allies, named) }),
+    item: () => ({ ...sheet, inventory: edit(sheet.inventory, named) }),
+    achievement: () => ({ ...sheet, achievements: edit(sheet.achievements, titled) }),
+    event: () => ({ ...sheet, story: { ...story, timelineEvents: edit(story.timelineEvents, titled) } }),
+    period: () => ({ ...sheet, story: { ...story, lifePeriods: edit(story.lifePeriods, { ...named, ...(patch.date ? { startDate: patch.date } : {}) }) } }),
+  };
+  return { sheet: next[kind](), undoSnapshot: sheet, xpGained: 0, leveledUp: false, notice: 'Saved' };
 }
 
 /** CS-231: drop the unplaced marker once the player chooses the level. */
@@ -1380,6 +1422,13 @@ export function applySheetOperations(
         break;
       case 'addEnemy':
         step = addEnemy(current, op.enemy);
+        break;
+      case 'upsertMinion':
+      case 'removeMinion':
+        step = changeMinion(current, op);
+        break;
+      case 'editDetails':
+        step = editDetails(current, op.targetKind, op.id, op.patch);
         break;
       case 'editRosterText':
         step = editRosterText(current, op.targetKind, op.id, op.text);

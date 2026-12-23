@@ -4,7 +4,7 @@ import { getAllyArt } from '../../assets/allyArt';
 import { inventoryLabel, inventoryPinArt } from '../../assets/inventoryArt';
 import { getCreatureArt } from '../../assets/artManifest';
 import { sortEnemiesByThreatPriority } from '../../domain/belts';
-import { enemyLabel, resolveEnemyArt } from '../format';
+import { enemyArtKey, enemyLabel, resolveEnemyArt } from '../format';
 import { HeaderPicker } from './HeaderPicker';
 
 type Slot = 'enemy' | 'item' | 'ally';
@@ -26,7 +26,7 @@ export function usePinChoices() {
     const choices = slot === 'enemy' ? {
       title: 'Choose an enemy', current: enemy?.id,
       options: sheet.enemies.map(e => ({ id: e.id, name: enemyLabel(e),
-        detail: e.name, art: getCreatureArt(e.creatureKey, e.rank - 1, 'full') ?? resolveEnemyArt(e.creatureKey, e.rank) })),
+        detail: e.name, art: getCreatureArt(enemyArtKey(e), e.rank - 1, 'full') ?? resolveEnemyArt(enemyArtKey(e), e.rank) })),
       onSelect: (headerEnemyId: string) => applyOperations([{ type: 'updateHeaderConfig', patch: { headerEnemyId } }]),
     } : slot === 'item' ? {
       title: 'Choose a weapon or armor', current: item?.id,
@@ -50,7 +50,7 @@ export function PhonePins({ openDomain }: { openDomain: (key: 'enemies' | 'inven
   const { enemy, item, ally } = pins;
   const buttons = [
     { slot: 'enemy', name: enemy && enemyLabel(enemy),
-      art: enemy && (getCreatureArt(enemy.creatureKey, enemy.rank - 1, 'full') ?? resolveEnemyArt(enemy.creatureKey, enemy.rank)) },
+      art: enemy && (getCreatureArt(enemyArtKey(enemy), enemy.rank - 1, 'full') ?? resolveEnemyArt(enemyArtKey(enemy), enemy.rank)) },
     { slot: 'item', name: item && inventoryLabel(item), art: item && inventoryPinArt(item) },
     { slot: 'ally', name: ally?.name ?? (pins.hasAllies ? 'Allies' : undefined), art: getAllyArt(ally?.artKey ?? 'DogGolden') },
   ] as const;

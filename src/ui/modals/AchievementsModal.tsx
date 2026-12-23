@@ -52,7 +52,7 @@ export function AchievementsModal({ open, onClose }: AchievementsModalProps) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
           <span className="cs-trophy-art" aria-hidden="true" />
           <strong style={{ flex: 1, color: 'var(--cs-quest-gold)', fontFamily: 'var(--cs-font-display)', fontSize: '1.05rem' }}>
-            Titles &amp; Achievements
+            Achievements
           </strong>
           <button type="button" className="cs-btn" style={READ_CONTROL} onClick={onClose}>
             Close
@@ -64,14 +64,11 @@ export function AchievementsModal({ open, onClose }: AchievementsModalProps) {
             display: 'flex',
             flexDirection: 'column',
             gap: '0.45rem',
-            padding: '0.65rem',
-            background: 'var(--cs-bg-deep)',
-            border: '1px solid var(--cs-border)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <strong style={{ fontSize: '0.88rem', color: 'var(--cs-brass)' }}>
-              Active Title
+              Title
             </strong>
             <select
               className="cs-select"
@@ -80,7 +77,7 @@ export function AchievementsModal({ open, onClose }: AchievementsModalProps) {
               value={sheet.title}
               onChange={(e) => applyOperations([{ type: 'setTitle', title: e.target.value }])}
             >
-              <option value="">None (hidden)</option>
+              <option value="">None</option>
               {sheet.title && RETIRED_STOCK_TITLES.includes(sheet.title) && !titles.includes(sheet.title) && (
                 <option value={sheet.title} disabled hidden>Archived title</option>
               )}
@@ -115,39 +112,21 @@ export function AchievementsModal({ open, onClose }: AchievementsModalProps) {
               })}
             </div>
           )}
-          {titles.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-              {titles.map((t) => {
-                const active = sheet.title === t;
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    className={`cs-btn ${active ? 'cs-btn-gold' : ''}`}
-                    style={READ_CONTROL}
-                    onClick={() => applyOperations([{ type: 'setTitle', title: t }])}
-                  >
-                    {t}
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </section>
 
         <section style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <strong style={{ fontSize: '0.9rem', color: 'var(--cs-brass)' }}>
-              Earned Achievements ({sheet.achievements.length})
+              Earned
             </strong>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+            <div style={{ display: sheet.achievements.length > 1 ? 'flex' : 'none', flexWrap: 'wrap', gap: '0.3rem' }}>
               <button
                 type="button"
                 className={`cs-btn ${sortBy === 'importance' ? 'cs-btn-gold' : ''}`}
                 style={READ_CONTROL}
                 onClick={() => setSortBy('importance')}
               >
-                By Importance
+                Top
               </button>
               <button
                 type="button"
@@ -162,7 +141,7 @@ export function AchievementsModal({ open, onClose }: AchievementsModalProps) {
 
           {sortedAchievements.length === 0 ? (
             <p className="cs-muted" style={{ margin: '0.25rem 0' }}>
-              No achievements logged yet.
+              Finish a quest or tell your sheet about something you are proud of.
             </p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
@@ -181,21 +160,23 @@ export function AchievementsModal({ open, onClose }: AchievementsModalProps) {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 700, color: ach.featured ? 'var(--cs-quest-gold)' : 'var(--cs-ink)' }}>
-                      {ach.featured ? '★ ' : ''}{ach.title}
+                      {ach.title}
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                       <span className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                        {ach.date ?? ''}
+                        {ach.date ? new Date(`${ach.date}T12:00`).toLocaleDateString([], { dateStyle: 'medium' }) : ''}
                       </span>
                       <button
                         type="button"
                         className={`cs-btn ${ach.featured ? 'cs-btn-gold' : ''}`}
                         style={READ_CONTROL}
+                        aria-label={`Show ${ach.title} under your name`}
+                        aria-pressed={Boolean(ach.featured)}
                         onClick={() =>
                           applyOperations([{ type: 'setFeaturedAchievement', achievementId: ach.id }])
                         }
                       >
-                        {ach.featured ? 'Featured' : 'Feature under name'}
+                        {ach.featured ? '★' : '☆'}
                       </button>
                     </div>
                   </div>

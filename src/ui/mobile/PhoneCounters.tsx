@@ -3,7 +3,7 @@ import { getBeltProgress, sortEnemiesByThreatPriority } from '../../domain/belts
 import { counterEdges } from '../../domain/counterEdges';
 import type { SkillMastery } from '../../domain/types';
 import { useCatalogueView } from '../../state/useCatalogueView';
-import { enemyCardLine, enemyLabel, resolveEnemyArt, resolveSkillArt, skillLabel } from '../format';
+import { enemyArtKey, enemyCardLine, enemyLabel, resolveEnemyArt, resolveSkillArt, skillLabel } from '../format';
 
 /** Counters on a phone: each enemy with the skills that beat it, matched enemies first. */
 export function PhoneCounters({ onSelectSkill, onSelectEnemy }: { onSelectSkill: (id: string) => void; onSelectEnemy: (id: string) => void }) {
@@ -24,11 +24,11 @@ export function PhoneCounters({ onSelectSkill, onSelectEnemy }: { onSelectSkill:
   }
   return (
     <div className="csm-counters">
-      <p className="csm-empty">Which of your skills beat which enemies. Tap one to open it.</p>
+      <p className="csm-empty">The skills that beat each enemy.</p>
       {rows.map(({ enemy, skills }) => (
         <section key={enemy.id} className="csm-counter" aria-label={enemyLabel(enemy)}>
           <button type="button" onClick={() => onSelectEnemy(enemy.id)}>
-            <img src={resolveEnemyArt(enemy.creatureKey, enemy.rank)} alt="" />
+            <img src={resolveEnemyArt(enemyArtKey(enemy), enemy.rank)} alt="" />
             <span><strong>{enemyLabel(enemy)}</strong><small>{enemyCardLine(enemy)}</small></span>
           </button>
           {skills.length > 0 ? (

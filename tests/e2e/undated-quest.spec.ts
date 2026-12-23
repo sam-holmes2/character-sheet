@@ -56,7 +56,7 @@ test.describe('Undated quest under Now (CS-172)', () => {
     await schedule.getByRole('combobox', { name: 'Priority', exact: true }).selectOption('3');
     await page.keyboard.press('Escape');
     await expect(schedule).toHaveCount(0);
-    await drawer.getByRole('button', { name: 'Save Quest Changes' }).click();
+    await drawer.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(drawer).toHaveCount(0);
     await expect.poll(async () => (await savedQuest(page, 'Water the ferns'))?.priority).toBe(3);
 

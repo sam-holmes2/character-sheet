@@ -3,6 +3,7 @@
  * Its answer comes back as a sheet importV1.ts can read. Class and creature lists come from the shared catalogue.
  * Never put a real person's details here; every example value is a placeholder.
  */
+import { PlainError } from './plainError';
 import { CORE_BESTIARY, CORE_CLASSES } from './catalogue';
 
 export const ALLY_PICTURES = [
@@ -94,7 +95,7 @@ export function readQuickstartReply(text: string): Record<string, unknown> {
   }
   const rec = doc as Record<string, unknown> | null;
   if (!rec || Array.isArray(rec) || typeof rec.name !== 'string' || !Array.isArray(rec.skills)) {
-    throw new Error('That does not look like the finished sheet. Copy the whole code block and paste it again.');
+    throw new PlainError('That does not look like the finished sheet. Your own sheet has not changed. Copy the whole code block and paste it again.');
   }
   return rec;
 }

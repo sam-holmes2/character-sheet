@@ -4,8 +4,10 @@ import { useSensitiveRedaction } from './ui/sensitiveMode';
 import { usePendingOps } from './ui/usePendingOps';
 import { LocalDeterministicTriageAdapter } from './adapters/ai';
 import { clearDeliveredNotificationsForQuest, listenNotificationTaps } from './adapters/nativeNotify';
-import { OPEN_CHECKIN_TAB_EVENT, reconcileAppNotifications, syncAllQuestReminders } from './adapters/notify';
+import { markTapped, SHEET_MESSAGE_EVENT } from './adapters/outreach';
+import { openCheckInTab, reconcileAppNotifications, syncAllQuestReminders } from './adapters/notify';
 import { getActiveActivityWindows, getWindowOccurrenceKey } from './domain/activityMenu';
+import type { NotificationRoute } from './domain/notificationPlan';
 import { isQuestDone } from './domain/questSchedule';
 import { OPEN_WORKOUT_EVENT } from './domain/workout';
 import { isNativeApp } from './platform';
@@ -48,7 +50,7 @@ function CharacterSheetShell() {
     () => getActiveActivityWindows(sheet.activityMenus, new Date())[0]?.title ?? null,
   );
 
-  const openChat = (
+  const openChat = useCallback((
     entry: InboxEntry | null = null,
     text: string | null = null,
     card: JournalCard | null = null,
@@ -57,7 +59,7 @@ function CharacterSheetShell() {
     setChatSeedText(text);
     setChatCard(card);
     setChatOpen(true);
-  };
+  }, []);
 
   const runAutoTriage = useCallback(async () => {
     const pending = sheet.inbox.filter((e) => e.status === 'pending');
@@ -119,41 +121,57 @@ function CharacterSheetShell() {
     if (!isNativeApp()) return;
     let disposed = false;
     const pendingHandle = NativeApp.addListener('appStateChange', ({ isActive }) => {
-      if (isActive) void syncNow();
+      if (!isActive) return;
+      void syncNow();
+      void reconcileAppNotifications(getLatestSheet());
     });
     void pendingHandle.catch(() => undefined);
     return () => {
       disposed = true;
       void pendingHandle.then((h) => (disposed ? h.remove() : undefined)).catch(() => undefined);
     };
-  }, [syncNow]);
+  }, [syncNow, getLatestSheet]);
+
+  /** Opens the place a notification or home screen shortcut points to. */
+  const openRoute = useCallback((route: NotificationRoute) => {
+    if (route.kind === 'quest') {
+      void (async () => {
+        await syncNow();
+        const latest = getLatestSheet();
+        const quest = latest.quests.find((q) => q.id === route.questId);
+        if (!quest || isQuestDone(quest, todayIso)) {
+          await clearDeliveredNotificationsForQuest(route.questId, todayIso);
+          notify(quest ? `"${quest.title}" is already done` : 'Quest already removed');
+          return;
+        }
+        setDetail({ kind: 'quest', id: route.questId });
+      })();
+    } else if (route.kind === 'quests') {
+      void syncNow();
+      setDomainView('quests');
+    } else if (route.kind === 'checkin') {
+      if (phone) openCheckInTab();
+      else setCheckInOpen(true);
+    } else if (route.kind === 'activity-menu') {
+      setActivityWindowId(route.windowId ?? null);
+      setActivityMenuOpen(true);
+    } else if (route.kind === 'workout') {
+      window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT));
+    } else if (route.kind === 'sheet-message') {
+      void markTapped().finally(() => {
+        openChat();
+        window.dispatchEvent(new Event(SHEET_MESSAGE_EVENT));
+      });
+    } else if (route.kind === 'chat') {
+      openChat();
+    }
+  }, [phone, syncNow, getLatestSheet, todayIso, notify, openChat]);
 
   useEffect(() => {
-    if (!isNativeApp()) return;
-    return listenNotificationTaps((route) => {
-      if (route.kind === 'quest') {
-        void (async () => {
-          await syncNow();
-          const latest = getLatestSheet();
-          const quest = latest.quests.find((q) => q.id === route.questId);
-          if (!quest || isQuestDone(quest, todayIso)) {
-            await clearDeliveredNotificationsForQuest(route.questId, todayIso);
-            notify(quest ? `"${quest.title}" is already done` : 'Quest already removed');
-            return;
-          }
-          setDetail({ kind: 'quest', id: route.questId });
-        })();
-      } else if (route.kind === 'checkin') {
-        if (phone) window.dispatchEvent(new Event(OPEN_CHECKIN_TAB_EVENT));
-        else setCheckInOpen(true);
-      } else if (route.kind === 'activity-menu') {
-        setActivityWindowId(route.windowId ?? null);
-        setActivityMenuOpen(true);
-      } else if (route.kind === 'workout') {
-        window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT));
-      }
-    });
-  }, [phone, syncNow, getLatestSheet, todayIso, notify]);
+    // Android holds a tap until someone listens, so wait until there is a sheet to open.
+    if (loading || !isNativeApp()) return;
+    return listenNotificationTaps(openRoute);
+  }, [loading, openRoute]);
 
   useEffect(() => {
     if (triageCadence === 'manual') return;

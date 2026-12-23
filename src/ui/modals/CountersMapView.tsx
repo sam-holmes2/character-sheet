@@ -22,6 +22,7 @@ import { Tooltip } from '../components/Tooltip';
 import { PhoneCounters } from '../mobile/PhoneCounters';
 import { useIsPhone } from '../mobile/useIsPhone';
 import {
+  enemyArtKey,
   ELEMENT_ART,
   ELEMENT_COLORS,
   ROLE_ART,
@@ -78,8 +79,8 @@ function resolveEnemyFramedArt(enemy: Enemy, framing: CounterFraming): string {
   const rankIdx = Math.max(0, Math.min(4, Math.round(enemy.rank) - 1));
   const artFraming: ArtFraming = framing;
   return (
-    getCreatureArt(enemy.creatureKey, rankIdx, artFraming) ??
-    resolveEnemyArt(enemy.creatureKey, enemy.rank)
+    getCreatureArt(enemyArtKey(enemy), rankIdx, artFraming) ??
+    resolveEnemyArt(enemyArtKey(enemy), enemy.rank)
   );
 }
 

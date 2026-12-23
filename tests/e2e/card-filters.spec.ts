@@ -126,7 +126,7 @@ for (const width of [390, 741, 1440]) {
       else {
         await link.click();
         await expect(reader).toHaveCount(0);
-        await expect(page.getByText(/Story · Journal, Timeline/).first()).toBeVisible({ timeout: 4000 });
+        await expect(page.getByRole('dialog', { name: /^Story/ })).toBeVisible({ timeout: 4000 });
       }
       expect(posts).toEqual([]);
       expect(errors).toEqual([]);

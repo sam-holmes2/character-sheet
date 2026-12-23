@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, savedSheetJson, test } from './fixtures';
+import { importSheet, showHeader } from './sections';
 
 /**
  * CS-469: the grouped Quests pop-out reads at 16px. At 320 and 390 (phone project) and 741 and 1440 (desktop
@@ -39,13 +40,10 @@ const fixtureSheet = {
   ],
 };
 
-async function importFixture(page: Page) {
+async function importFixture(page: Page, phone: boolean) {
   await page.goto('/', { waitUntil: 'load', timeout: ACTION });
-  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csf-more button:has(img[src*="uiSettings"]):visible').first().click();
   page.on('dialog', (dialog) => dialog.accept());
-  await page.locator('.cs-modal input[type="file"]').setInputFiles({
-    name: 'robin.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixtureSheet)),
-  });
+  await importSheet(page, fixtureSheet, phone);
   await expect.poll(() => savedSheetJson(page), { timeout: 10_000 }).toContain('"name":"Robin"');
 }
 
@@ -54,6 +52,7 @@ async function openQuests(page: Page, phone: boolean) {
   await page.goto('/', { waitUntil: 'load', timeout: ACTION });
   await page.evaluate(() => document.fonts.ready);
   if (phone) {
+    await showHeader(page, phone);
     await page.getByRole('button', { name: 'Open Character Sheet' }).click();
     await page.locator('.cs-overview-goal').click();
   } else {
@@ -135,7 +134,7 @@ test.describe('Grouped Quest reading (CS-469)', () => {
     const widths = phone ? [320, 390] : [741, 1440];
     const height = phone ? 839 : 900;
     const sizes: Record<string, unknown> = {};
-    await importFixture(page);
+    await importFixture(page, phone);
 
     for (const width of widths) {
       await page.setViewportSize({ width, height });

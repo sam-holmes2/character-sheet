@@ -4,7 +4,7 @@ import { expect, test } from './fixtures';
 test('device loss keeps a private copy available without claiming a local save', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
   await page.goto('/');
-  const warning = page.getByRole('button', { name: 'Not saved on device' });
+  const warning = page.getByRole('button', { name: /^Not saved(?: on device|\. Tap to back up)$/ });
   await expect(warning).toBeVisible();
   await warning.click();
   await expect(page.locator('[data-storage-warning]')).toContainText('before closing');
@@ -44,7 +44,7 @@ test('local quota failure plus offline Drive never claims a local save', async (
     buffer: Buffer.from(JSON.stringify({ ...sheet, name: 'Changed Hero' })),
   });
   const replace = page.getByRole('button', { name: 'Replace sheet', exact: true });
-  const warning = page.getByRole('button', { name: 'Not saved on device' });
+  const warning = page.getByRole('button', { name: /^Not saved(?: on device|\. Tap to back up)$/ });
   await expect(replace.or(warning).first()).toBeVisible();
   if (await replace.isVisible()) await replace.click();
   await warning.click();

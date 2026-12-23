@@ -1,4 +1,5 @@
 import { test, expect, savedSheetJson } from './fixtures';
+import { showHeader } from './sections';
 
 test.use({ welcomeSeen: false });
 
@@ -11,7 +12,7 @@ test('welcome-activity: overnight Welcome owns Escape, Activity stays available 
   await expect(welcome).toBeVisible();
   await page.clock.fastForward(31000);
   await expect(activity).toHaveCount(0);
-  await expect(welcome.getByRole('button', { name: 'Show me around' })).toBeFocused();
+  await expect(welcome.getByRole('button', { name: 'Start my own sheet' })).toBeFocused();
   const before = await savedSheetJson(page);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -25,6 +26,7 @@ test('welcome-activity: overnight Welcome owns Escape, Activity stays available 
   await activity.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(activity).toHaveCount(0);
   expect(await dismissed()).toBe(true);
+  await showHeader(page, test.info().project.name.startsWith('mobile'));
   await page.locator('.cs-ring-icon:not(.is-checkin):visible, .csm-icon-btn[aria-label^="Current mode"]:visible, .csm-icon-btn[aria-label="What now?"]:visible').click();
   await expect(activity.getByRole('region', { name: 'Recommended now' })).toBeVisible();
 });

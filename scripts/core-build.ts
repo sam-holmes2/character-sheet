@@ -1,4 +1,4 @@
-import { rmSync, existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { rmSync, existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { collectPrivateInputs, scanTreeForLeaks } from './export-public.ts';
@@ -45,6 +45,30 @@ export function screenInputs(root: string, inputs: string[], local: string) {
   if (hits.length) throw Error('Private content detected in ' + hits[0].split(' [')[0]);
 }
 
+/**
+ * The phone app ships only stock pictures the built app names. Stock files are named by their
+ * content hash, so code can reach one only through that literal hash: one absent from every built
+ * text file cannot be shown. The originals stay in public/ and the website keeps them all.
+ */
+export function pruneUnreferencedStock(output: string): { removed: number; bytes: number } {
+  const stock = join(output, 'assets', 'stock');
+  if (!existsSync(stock)) return { removed: 0, bytes: 0 };
+  const named = new Set<string>();
+  for (const rel of files(output)) {
+    if (!/\.(js|mjs|css|html|json|webmanifest)$/.test(rel)) continue;
+    for (const hash of readFileSync(join(output, rel), 'utf8').match(/[0-9a-f]{64}/g) ?? []) named.add(hash);
+  }
+  let removed = 0, bytes = 0;
+  for (const rel of files(stock)) {
+    const hash = /(?:^|\/)([0-9a-f]{64})\.[a-z0-9]+$/.exec(rel)?.[1];
+    if (!hash || named.has(hash)) continue;
+    bytes += statSync(join(stock, rel)).size;
+    rmSync(join(stock, rel));
+    removed += 1;
+  }
+  return { removed, bytes };
+}
+
 export function verifyAndroid(web: string, android: string) {
   const expected = new Set(files(web));
   if (!expected.has('index.html')) throw Error('Missing web entry');
@@ -83,6 +107,8 @@ if (import.meta.main) {
   run('vite', 'build', '--outDir', output);
   run(process.execPath, 'scripts/check-egress-dist.ts', output);
   if (target !== 'web') {
+    const pruned = pruneUnreferencedStock(output);
+    console.log(`Phone app leaves out ${pruned.removed} unused stock pictures (${(pruned.bytes / 2 ** 20).toFixed(1)} MB).`);
     // Gradle has already configured native dependencies. Only refresh its web assets.
     run('cap', target === 'android' ? 'sync' : 'copy', 'android');
     const assets = 'android/app/src/main/assets';

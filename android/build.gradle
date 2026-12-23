@@ -24,6 +24,32 @@ allprojects {
     }
 }
 
+// The notifications plugin always posts as "private", which shows the words on a locked phone unless the
+// phone's own setting hides them. Compile a copy that keeps them off a locked screen unless told otherwise.
+subprojects { plugin ->
+    if (plugin.name != 'capacitor-local-notifications') return
+    plugin.plugins.withId('com.android.library') {
+        def original = 'mBuilder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE);'
+        def hidden = 'mBuilder.setVisibility(localNotification.getExtra() != null && localNotification.getExtra().optBoolean("showWhenLocked", false)' +
+            ' ? NotificationCompat.VISIBILITY_PRIVATE : NotificationCompat.VISIBILITY_SECRET);'
+        def manager = plugin.file('src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java')
+        def copied = plugin.layout.buildDirectory.dir('hiddenWhenLocked')
+        def hideWhenLocked = plugin.tasks.register('hideWhenLocked', Sync) {
+            from plugin.file('src/main/java')
+            into copied
+            inputs.property('hidden', hidden)
+            doFirst {
+                if (manager.text.count(original) != 1) {
+                    throw new GradleException('The notifications plugin changed how it sets visibility. Fix hideWhenLocked in android/build.gradle, or words will show on locked phones.')
+                }
+            }
+            filter { line -> line.replace(original, hidden) }
+        }
+        plugin.android.sourceSets.main.java.srcDirs = [copied.get().asFile]
+        plugin.tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn hideWhenLocked }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

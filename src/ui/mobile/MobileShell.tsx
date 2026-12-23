@@ -6,11 +6,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { EMBLEMS } from '../../assets/artManifest';
 import { getBeltProgress, getXpSegments, sortEnemiesByThreatPriority, sortSkillsByFocusPriority } from '../../domain/belts';
 import type { Quest } from '../../domain/types';
-import { OPEN_CHECKIN_TAB_EVENT } from '../../adapters/notify';
+import { OPEN_CHECKIN_TAB_EVENT, takeCheckInRequest } from '../../adapters/notify';
 import { isNativeApp } from '../../platform';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
 import type { DetailSelection } from '../drawers/DetailDrawers';
-import { ELEMENT_COLORS, SECTION_EMBLEMS, enemyCardLine, enemyLabel, rankToRoman, resolveEnemyArt, resolveSkillArt, skillLabel } from '../format';
+import { enemyArtKey, ELEMENT_COLORS, SECTION_EMBLEMS, enemyCardLine, enemyLabel, rankToRoman, resolveEnemyArt, resolveSkillArt, skillLabel } from '../format';
 import { MasteryBar, ThreatBar } from '../MasteryBar';
 import { OPEN_QUICKSTART_EVENT } from '../welcome/Quickstart';
 import { type DomainViewKind } from '../modals/DomainViewModal';
@@ -70,7 +70,7 @@ function PhoneSync({ onOpenSettings }: Pick<MobileShellProps, 'onOpenSettings'>)
   if (!unsaved && status === 'signed-out') return null;
   return (
     <button type="button" className={`csm-sync is-${status} ${unsaved ? 'is-unsaved' : ''}`} onClick={onOpenSettings}>
-      {unsaved ? 'Not saved on device' : SYNC_LABEL[status]}
+      {unsaved ? 'Not saved. Tap to back up' : SYNC_LABEL[status]}
     </button>
   );
 }
@@ -116,13 +116,13 @@ function PhoneHeader({ onOpenDomain, onOpenActivityMenu, onOpenAchievements, onO
 }
 
 function QuestsTab({ lists, onTick, onSelect }: { lists: QuestLists; onTick: (q: Quest) => void; onSelect: MobileShellProps['onSelect'] }) {
-  const { todayIso } = useSheetStore();
+  const { sheet, todayIso } = useSheetStore();
   const open = (id: string) => onSelect({ kind: 'quest', id });
   return (
     <div className="csm-page">
       <MainQuestBar onOpen={() => onSelect({ kind: 'main' })} />
       <h2 className="csm-head is-gold">Now <span>{lists.now.length}</span></h2>
-      {lists.now.length === 0 ? <p className="csm-empty">Nothing due right now.</p> : null}
+      {lists.now.length === 0 ? <p className="csm-empty">{sheet.quests.length ? 'Nothing due right now.' : 'Quests are things you want to do, big or small. Tap + to add your first.'}</p> : null}
       {lists.now.map(({ quest }) => (
         <QuestRow key={quest.id} quest={quest} title={lists.title(quest)} canStart={lists.canStart(quest)} why={lists.why(quest)} due={lists.countdown(quest)} onTick={onTick} onOpen={open} />
       ))}
@@ -187,7 +187,7 @@ function EnemiesTab({ onSelect }: Pick<MobileShellProps, 'onSelect'>) {
       {sheet.enemies.length === 0 ? <p className="csm-empty">Enemies are the habits and moods that get in your way. Add one to start fighting it.</p> : null}
       {sortEnemiesByThreatPriority(sheet.enemies).map((e) => (
         <button key={e.id} type="button" className="csm-card" onClick={() => onSelect({ kind: 'enemy', id: e.id })}>
-          <img src={resolveEnemyArt(e.creatureKey, e.rank)} alt="" />
+          <img src={resolveEnemyArt(enemyArtKey(e), e.rank)} alt="" />
           <span className="csm-card-text">
             <strong>{enemyLabel(e)}</strong>
             <small>{enemyCardLine(e)}</small>
@@ -200,6 +200,21 @@ function EnemiesTab({ onSelect }: Pick<MobileShellProps, 'onSelect'>) {
       ))}
     </div>
   );
+}
+
+/** Closes only the pop-up in front, the way Escape does. False when none is open. */
+function closeTopPopUp(): boolean {
+  const native = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].pop();
+  if (native) {
+    if (native.dispatchEvent(new Event('cancel', { cancelable: true }))) native.close();
+    return true;
+  }
+  const top = [...document.querySelectorAll('[role="dialog"]')].pop();
+  if (!top) return false;
+  // Sent from inside it, as a real key press is. Sent to the window, every open pop-up would close at once.
+  const from = top.contains(document.activeElement) ? document.activeElement! : top;
+  from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  return true;
 }
 
 export function MobileShell(props: MobileShellProps) {
@@ -229,7 +244,10 @@ export function MobileShell(props: MobileShellProps) {
   }, []);
 
   useEffect(() => {
-    const onOpenCheckIn = () => go('checkin');
+    const onOpenCheckIn = () => {
+      if (takeCheckInRequest()) go('checkin');
+    };
+    onOpenCheckIn();
     const onOpenQuickstart = () => setTab('sheet');
     window.addEventListener(OPEN_QUICKSTART_EVENT, onOpenQuickstart);
     window.addEventListener(OPEN_CHECKIN_TAB_EVENT, onOpenCheckIn);
@@ -243,14 +261,12 @@ export function MobileShell(props: MobileShellProps) {
   useEffect(() => {
     if (!isNativeApp()) return;
     const handle = NativeApp.addListener('backButton', () => {
-      if (adding) setAdding(false);
-      else if (document.querySelector('[role="dialog"]')) {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      } else if (tab !== 'sheet') go('sheet');
+      if (closeTopPopUp()) return;
+      if (tab !== 'sheet') go('sheet');
       else void NativeApp.minimizeApp();
     });
     return () => void handle.then((h) => h.remove());
-  }, [adding, tab, go]);
+  }, [tab, go]);
 
   const tick = (quest: Quest) => {
     const wasDone = quest.completedDates.includes(todayIso);

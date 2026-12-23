@@ -185,6 +185,9 @@ test.describe('Default verification coverage', () => {
         const visibleDialogs = page.locator('[role="dialog"]:visible, dialog[open]:visible');
         const hadDialog = (await visibleDialogs.count()) > 0;
         await loc.first().click({ timeout: 3000 });
+        // Chat and other parts load on first use, so give their window a moment before deciding there is none.
+        const opensHere = item.isDisclosure || (await loc.first().getAttribute('aria-current').catch(() => null)) !== null;
+        if (!hadDialog && !opensHere) await visibleDialogs.first().waitFor({ state: 'visible', timeout: 1500 }).catch(() => undefined);
         await page.evaluate(() => document.fonts.ready);
 
         await expectHealthyLayout(page);

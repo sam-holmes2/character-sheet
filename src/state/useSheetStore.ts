@@ -1,3 +1,5 @@
+import { driveWords } from '../adapters/driveWords';
+import { PlainError } from '../domain/plainError';
 import { cleanSteveRoster } from '../domain/steveRoster';
 import type { ModeEntry } from '../domain/modeInference';
 import {
@@ -61,7 +63,7 @@ export function getLocalTodayIso(now: Date = new Date()): string {
 export type DriveStatus = 'signed-out' | 'syncing' | 'synced' | 'saved-locally';
 
 /** A phone must never publish its demo sheet as the shared one just because it signed in first. */
-export class NoSharedSheetError extends Error {
+export class NoSharedSheetError extends PlainError {
   constructor() {
     super('This Google account has no shared sheet yet. Sync from your computer first, or start a new sheet here.');
   }
@@ -470,8 +472,8 @@ export function SheetProvider({
           await engineRef.current?.flush();
           // An open chat still holds what it knew before, and would save that over the restored record.
           window.location.reload();
-        } catch (err) {
-          setLastNotice(err instanceof Error ? err.message : 'Some chats or settings could not be restored');
+        } catch {
+          setLastNotice('Your sheet is back, but some chats or settings are not. Keep the backup, free up some space on this device and restore it again.');
         }
       })();
       setLastNotice(`Imported sheet for ${imported.name}`);
@@ -506,8 +508,8 @@ export function SheetProvider({
       const records = (await storageRef.current.readRecords?.()) ?? {};
       const { filename, json } = buildBackup(sheetRef.current, records, readPrefs(localStorage));
       if (await saveJsonFile(filename, json)) setLastNotice('Backup saved. Keep the file somewhere safe.');
-    } catch (err) {
-      setLastNotice(`Backup not saved. ${err instanceof Error ? err.message : 'Try again.'}`);
+    } catch {
+      setLastNotice('The backup was not saved. Your sheet has not changed. Try again.');
     }
   }, []);
 
@@ -550,11 +552,11 @@ export function SheetProvider({
         if (signedOut) {
           setDriveStatus('signed-out');
           setDriveReady(false);
-          setDriveError(result.error ?? 'Sign in to Google Drive to sync');
+          setDriveError(driveWords(result.error ?? 'Sign in to Google Drive to sync', durabilityRef.current === 'device'));
           if (isNativeApp()) void syncBackgroundDriveState({ enabled: false });
         } else {
           setDriveStatus(result.status);
-          setDriveError(result.error ?? null);
+          setDriveError(result.error ? driveWords(result.error, durabilityRef.current === 'device') : null);
           if (isNativeApp() && !engine.neverSynced) void syncBackgroundDriveState({ enabled: true });
         }
         if (isNativeApp()) void reconcileAppNotifications(sheetRef.current);
@@ -567,7 +569,7 @@ export function SheetProvider({
         } else {
           setDriveStatus('saved-locally');
         }
-        setDriveError(err instanceof Error ? err.message : 'Sync failed');
+        setDriveError(driveWords(err, durabilityRef.current === 'device'));
       } finally {
         syncingRef.current = null;
       }
@@ -580,7 +582,7 @@ export function SheetProvider({
     async (clientId: string, options: { startNew?: boolean } = {}): Promise<boolean> => {
       await signInRef.current.connect(clientId);
       const engine = engineRef.current;
-      if (!engine) throw new Error('This browser cannot store changes for sync.');
+      if (!engine) throw new PlainError('This browser cannot keep changes to sync. Save a backup, then use another browser or the app.');
       if (engine.neverSynced) {
         if (await driveRef.current.readCheckpoint()) {
           const mine = sheetRef.current;
@@ -632,7 +634,7 @@ export function SheetProvider({
           if (ok && active) stop();
         })
         .catch((err: unknown) => {
-          if (active) setDriveError(err instanceof Error ? err.message : 'Google sign-in failed');
+          if (active) setDriveError(driveWords(err, durabilityRef.current === 'device'));
         })
         .finally(() => {
           busy = false;
@@ -825,10 +827,10 @@ export function SheetProvider({
   if (recovery) {
     const store = storageRef.current;
     const setAside = async () => {
-      if (!(await store.setSheetAside?.(recovery.stored))) throw new Error('This device has no room to keep the old sheet. Save a backup first.');
+      if (!(await store.setSheetAside?.(recovery.stored))) throw new PlainError('This device has no room to keep the old sheet. It has not changed. Save a backup, free up some space and try again.');
     };
     const open = async (next: SheetV2) => {
-      if ((await store.saveSheet(next)) !== 'device') throw new Error('The sheet could not be saved on this device.');
+      if ((await store.saveSheet(next)) !== 'device') throw new PlainError('That sheet could not be saved on this device. Your old one has not changed. Free up some space and try again.');
       window.location.reload();
     };
     return createElement(SheetRecovery, {

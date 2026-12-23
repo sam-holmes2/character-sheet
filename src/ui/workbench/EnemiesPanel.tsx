@@ -3,10 +3,11 @@ import { ClassCard } from '../components/ClassCard';
 import { sortEnemiesByThreatPriority } from '../../domain/belts';
 import { Tooltip } from '../components/Tooltip';
 import {
+  enemyArtKey,
   ELEMENT_COLORS,
   SECTION_EMBLEMS,
   enemyCardLine,
-  formatCreatureLabel,
+  enemyLabel,
   rankToRoman,
   resolveEnemyArt,
 } from '../format';
@@ -45,9 +46,9 @@ export function EnemiesPanel({ onSelectEnemy, onOpenDomain }: EnemiesPanelProps)
       ) : (
         <div className="cs-class-grid is-panel">
           {visibleEnemies.map((enemy) => {
-            const art = resolveEnemyArt(enemy.creatureKey, enemy.rank);
+            const art = resolveEnemyArt(enemyArtKey(enemy), enemy.rank);
             const elColor = ELEMENT_COLORS[enemy.element];
-            const creatureLabel = formatCreatureLabel(enemy.creatureKey);
+            const creatureLabel = enemyLabel(enemy);
             const roman = rankToRoman(enemy.rank);
 
             const tip = (

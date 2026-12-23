@@ -8,7 +8,7 @@ import { CHECKIN_MEASURES, type InventoryItem, type InventoryKind, type SheetV2 
 import { OPEN_WORKOUT_EVENT } from '../../domain/workout';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import { useSheetStore } from '../../state/useSheetStore';
-import { ELEMENT_ART, SECTION_EMBLEMS, enemyLabel, resolveEnemyArt, skillLabel } from '../format';
+import { enemyArtKey, ELEMENT_ART, SECTION_EMBLEMS, enemyLabel, resolveEnemyArt, skillLabel } from '../format';
 import type { DomainViewKind } from '../modals/DomainViewModal';
 import { formatCheckInCountdown } from '../workbench/HudHeader';
 import { useNow } from './useQuestLists';
@@ -104,7 +104,7 @@ export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchieveme
     { key: 'skills', label: 'Skills', empty: !skill, name: skill ? skillLabel(skill) : 'Add your first skill',
       art: skillArt ?? getClassArt('bard', 0, 'full', 1, 'animal') ?? SECTION_EMBLEMS.skills, open: () => onGo('skills') },
     { key: 'enemies', label: 'Enemies', empty: !enemy, name: enemy ? enemyLabel(enemy) : 'Name your first enemy',
-      art: enemy ? (getCreatureArt(enemy.creatureKey, enemy.rank - 1, 'full') ?? resolveEnemyArt(enemy.creatureKey, enemy.rank))
+      art: enemy ? (getCreatureArt(enemyArtKey(enemy), enemy.rank - 1, 'full') ?? resolveEnemyArt(enemyArtKey(enemy), enemy.rank))
         : (getCreatureArt('beholder', 0, 'full') ?? SECTION_EMBLEMS.enemies), open: () => onGo('enemies') },
     { key: 'allies', label: 'Allies', empty: !ally, name: ally?.name ?? 'Add an ally',
       art: getAllyArt(ally?.artKey ?? 'DogGolden'), open: () => onOpenDomain('allies') },

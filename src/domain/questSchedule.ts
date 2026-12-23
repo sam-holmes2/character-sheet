@@ -132,9 +132,13 @@ export interface QuestBoardItem {
  * it stuck where it was. Anything else completes today, which takes a one-off off the board.
  */
 /** A one-off counts as done once it has any completion; a recurring quest only for the date asked. */
-export function isQuestDone(quest: Pick<Quest, 'recurrence' | 'nextDue' | 'completedDates'>, todayIso: string): boolean {
+export function isQuestDone(quest: Pick<Quest, 'recurrence' | 'nextDue' | 'completedDates'> & Partial<Pick<Quest, 'kind' | 'daysOfWeek' | 'dueDate'>>, todayIso: string): boolean {
+  if (isWeekdayHabit(quest)) return quest.completedDates.includes(todayIso);
   return quest.recurrence ? quest.completedDates.includes(completionDate(quest, todayIso)) : quest.completedDates.length > 0;
 }
+
+/** A habit set by weekday alone: each day is its own, so one done day never finishes it. */
+const isWeekdayHabit = (q: Partial<Quest>): boolean => !q.recurrence && !q.dueDate && q.kind === 'regular' && !!q.daysOfWeek?.length;
 
 /** The date a tick on a done quest clears: its occurrence, or a one-off's latest completion. */
 export function uncompletionDate(quest: Pick<Quest, 'recurrence' | 'nextDue' | 'completedDates'>, todayIso: string): string {
@@ -209,6 +213,28 @@ export function splitDoNowUpcoming(
   undatedP1.sort((a, b) => a.quest.title.localeCompare(b.quest.title));
   upcoming.sort((a, b) => (a.showFrom ?? '').localeCompare(b.showFrom ?? '') || a.quest.priority - b.quest.priority);
   return { doNow: [...doNow, ...undatedP1], upcoming };
+}
+
+/** The days a quest is open from today, up to `days` ahead, with moved and skipped days applied. */
+export function openDates(quest: Quest, todayIso: string, days: number): string[] {
+  const out = new Set<string>();
+  const { recurrence: rule, nextDue, dateOverrides = {} } = quest;
+  const repeats = !!rule || isWeekdayHabit(quest);
+  if (!repeats && quest.completedDates.length) return [];
+  const planned = (day: string): boolean => {
+    if (!rule) return quest.dueDate ? day === quest.dueDate : repeats && quest.daysOfWeek!.includes(new Date(`${day}T12:00:00Z`).getUTCDay());
+    if (!nextDue || day < nextDue) return false;
+    return day === nextDue || (!rule.afterCompletion && occursOn(rule, day));
+  };
+  const last = addDays(todayIso, days);
+  // Start a little early: a day that has passed may have been moved to one still to come.
+  for (let day = addDays(todayIso, -days); day <= last; day = addDays(day, 1)) {
+    if (!planned(day) || quest.completedDates.includes(day)) continue;
+    let on = day;
+    for (let hops = 0; dateOverrides[on] && hops < 30; hops += 1) on = dateOverrides[on];
+    if (on !== 'skip' && on >= todayIso && on <= last && !quest.completedDates.includes(on)) out.add(on);
+  }
+  return [...out].sort();
 }
 
 /** Timed Quests remind by default; only an explicit mute turns it off (CS-108). */

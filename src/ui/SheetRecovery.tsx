@@ -1,3 +1,4 @@
+import { plainWords } from '../domain/plainError';
 import { useState } from 'react';
 import type { SafetyCopy } from '../adapters/deviceBackup';
 
@@ -21,7 +22,7 @@ interface SheetRecoveryProps {
 export function SheetRecovery({ stored, copies, onSaveBackup, onUseCopy, onStartNew, onContinueUnsaved }: SheetRecoveryProps) {
   const [message, setMessage] = useState<string | null>(null);
   const run = (action: () => Promise<unknown>) => () =>
-    void action().catch((err: unknown) => setMessage(err instanceof Error ? err.message : 'That did not work. Try again.'));
+    void action().catch((err: unknown) => setMessage(plainWords(err, 'That did not work. Your saved sheet has not changed. Save a backup, then try again.')));
   return (
     <main style={{ display: 'grid', placeContent: 'center', gap: '0.9rem', minHeight: '100vh', maxWidth: '32rem', margin: '0 auto', padding: '1.25rem' }}>
       <h1 style={{ fontSize: '1.4rem', margin: 0 }}>Your sheet did not open</h1>

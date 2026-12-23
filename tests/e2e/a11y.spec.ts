@@ -18,7 +18,7 @@ test.describe('Accessibility and deep modes', () => {
     await expectA11yClean(page, { baseline: baseline.initial });
 
     if (isMobile) {
-      await page.locator('.csm-sections button', { hasText: 'Allies' }).click();
+      await page.locator('[data-tile="allies"]').click();
     } else {
       await page.locator('.cs-section-tab[data-tab="allies"]').click();
     }
@@ -43,7 +43,7 @@ test.describe('Accessibility and deep modes', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     const launcher = isMobile
-      ? page.locator('.csm-title')
+      ? page.locator('.csf-more button', { hasText: 'Achievements' })
       : page.locator('.cs-section-tab[data-tab="achievements"]');
     await launcher.focus();
     await expect(launcher).toBeFocused();

@@ -113,6 +113,34 @@ public class RemoteSheetReconcilerTest {
     }
 
     @Test
+    public void finishingOneDayOfAHabitLeavesItsLaterReminders() {
+        RemoteSheetReconciler.SheetState state = RemoteSheetReconciler.buildState(wrap(
+            "{\"sheet\":{\"quests\":[" +
+            "{\"id\":\"q-days\",\"kind\":\"regular\",\"dueTime\":\"08:00\",\"daysOfWeek\":[0,1,2,3,4,5,6],\"completedDates\":[\"2026-12-19\"]}," +
+            "{\"id\":\"q-rule\",\"kind\":\"regular\",\"dueTime\":\"08:00\",\"nextDue\":\"2026-12-20\",\"recurrence\":{\"freq\":\"daily\",\"interval\":1,\"anchor\":\"2026-12-01\"},\"completedDates\":[\"2026-12-19\"]}" +
+            "]},\"opsCursor\":{}}"
+        ), Collections.<String>emptyList());
+        for (String id : Arrays.asList("q-days", "q-rule")) {
+            int today = NotificationIds.questNotificationId(id, "2026-12-19");
+            int later = NotificationIds.questNotificationId(id, "2026-12-22");
+            RemoteSheetReconciler.ReconcileResult res = RemoteSheetReconciler.findStaleNotifications(
+                state,
+                Arrays.asList(
+                    new RemoteSheetReconciler.PendingCandidate(today, "quest", id, "2026-12-19", utcMs(2026, 12, 19, 8, 0)),
+                    new RemoteSheetReconciler.PendingCandidate(later, "quest", id, "2026-12-22", utcMs(2026, 12, 22, 8, 0))
+                ),
+                Collections.<RemoteSheetReconciler.DeliveredCandidate>emptyList(),
+                RemoteSheetReconciler.NotifyPrefs.defaults(),
+                utcMs(2026, 12, 19, 7, 0),
+                UTC,
+                ""
+            );
+            assertTrue(id, res.cancelPendingIds.contains(today));
+            assertFalse(id, res.cancelPendingIds.contains(later));
+        }
+    }
+
+    @Test
     public void cancelsCheckInWindDownMutedRemovedSkippedAndRescheduledReminders() {
         String checkpoint = wrap(
             "{\"sheet\":{\"quests\":[" +
@@ -182,5 +210,26 @@ public class RemoteSheetReconcilerTest {
             Collections.singletonList(shard)
         );
         assertTrue(state.quests.get("q-gap").completedDates.isEmpty());
+    }
+
+    @Test
+    public void keepsTheNextCheckInReminderAfterAMissedOne() throws Exception {
+        RemoteSheetReconciler.SheetState state = new RemoteSheetReconciler.SheetState();
+        state.checkInCadenceHours = 4;
+        state.lastCheckInAt = "2026-12-19T09:00:00.000Z";
+        long[] planned = { utcMs(2026, 12, 19, 17, 0), utcMs(2026, 12, 19, 13, 0) };
+        int[] cancelled = { 0, 1 };
+        for (int i = 0; i < planned.length; i++) {
+            RemoteSheetReconciler.ReconcileResult res = RemoteSheetReconciler.findStaleNotifications(
+                state,
+                Arrays.asList(new RemoteSheetReconciler.PendingCandidate(NotificationIds.CHECKIN_NOTIFICATION_ID, "checkin", "", "", planned[i])),
+                Arrays.asList(),
+                RemoteSheetReconciler.NotifyPrefs.defaults(),
+                utcMs(2026, 12, 19, 14, 0),
+                UTC,
+                ""
+            );
+            assertEquals(cancelled[i], res.cancelPendingIds.size());
+        }
     }
 }

@@ -166,7 +166,7 @@ export interface PlayerText { name?: string; description?: string }
 /** CS-230: a new Skill, from scratch or a stock class. No score: mastery starts at 0. */
 export interface NewSkillInput { id?: string; classArtKey?: string; name: string; description?: string; unplaced?: true }
 /** CS-230: a new Enemy, from scratch or a chosen stock creature. No score: rank starts at 1. */
-export interface NewEnemyInput { id?: string; creatureKey?: string; name: string; description?: string; unplaced?: true }
+export interface NewEnemyInput { id?: string; creatureKey?: string; artKey?: string; name: string; description?: string; unplaced?: true }
 
 /** What a card answer may change: the words. Mastery, HP, rank and importance stay the user's to move. */
 export type SkillInfoPatch = Partial<Pick<SkillMastery, 'description' | 'motto' | 'benefits' | 'dangers'>>;
@@ -176,6 +176,18 @@ export type EnemyRank = 1 | 2 | 3 | 4 | 5;
 
 export interface SkillScore { skillId: string; mastery?: number; importance?: number }
 export interface EnemyScore { enemyId: string; rank: EnemyRank }
+
+/** One real way a boss shows up for this player, in their own words. */
+export interface Minion {
+  id: string;
+  name: string;
+  /** Blurred while Hiding sensitive, and never sent to an AI. */
+  sensitive?: boolean;
+}
+
+/** Words only, for rows that hold more than words. A field left out keeps what is there now. */
+export interface DetailsPatch { name?: string; description?: string; date?: string }
+export type DetailsKind = 'ally' | 'item' | 'achievement' | 'event' | 'period';
 
 export interface Enemy {
   id: string;
@@ -188,6 +200,9 @@ export interface Enemy {
   desc: string;
   counter: string;
   counterSkillIds: string[];
+  minions?: Minion[];
+  /** Custom enemies only: the stock creature whose picture it borrows. */
+  artKey?: string;
   pinned?: boolean;
   /** CS-166: marked in its pop-out; blurred while the app is Hiding sensitive. */
   sensitive?: boolean;
@@ -560,6 +575,10 @@ export type SheetOperation =
   | { type: 'updateEnemyInfo'; enemyId: string; patch: EnemyInfoPatch }
   | { type: 'addSkill'; skill: NewSkillInput }
   | { type: 'addEnemy'; enemy: NewEnemyInput }
+  /** Idempotent by minion id: adds one, or rewords it. */
+  | { type: 'upsertMinion'; enemyId: string; minion: Minion }
+  | { type: 'removeMinion'; enemyId: string; minionId: string }
+  | { type: 'editDetails'; targetKind: DetailsKind; id: string; patch: DetailsPatch }
   | { type: 'editRosterText'; targetKind: 'skill' | 'enemy'; id: string; text: PlayerText }
   /** User-approved score recalibration (CS-86): absolute values, so replaying is a no-op. */
   | { type: 'setScores'; skills: SkillScore[]; enemies: EnemyScore[] }

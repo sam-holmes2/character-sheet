@@ -137,7 +137,6 @@ export function QuestInsightsPanel({
               >
                 <span>{c.label}</span>
                 <strong>{`${sign}${c.delta.toFixed(1)}`}</strong>
-                <span className="cs-qi-corr-r">{`r=${rSign}${c.r.toFixed(2)}`}</span>
               </span>
             );
           })

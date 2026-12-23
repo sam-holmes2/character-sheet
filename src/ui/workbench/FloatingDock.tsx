@@ -62,8 +62,8 @@ export function FloatingDock({
       : effectiveDriveStatus === 'syncing'
         ? 'Syncing changes with Google Drive…'
         : effectiveDriveStatus === 'saved-locally'
-          ? driveError || 'Changes saved locally. Click to retry Google Drive sync.'
-          : driveError || 'Google Drive sign-in expired. Click to resume syncing.';
+          ? driveError || 'Saved on this device. Click to sync with Google Drive.'
+          : driveError || 'Google needs you to sign in again. Click to carry on syncing.';
 
   const handleDrivePillClick = async () => {
     if (effectiveDriveStatus === 'syncing') return;

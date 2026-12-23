@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, savedSheetJson, test } from './fixtures';
+import { importSheet, showHeader } from './sections';
 
 /**
  * CS-149: Watcher folded into Monk. A fictional saved player, built from the Steve example,
@@ -24,11 +25,8 @@ const archived = {
 
 async function importArchived(page: Page) {
   await page.goto('/', { waitUntil: 'load' });
-  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csf-more button:has(img[src*="uiSettings"]):visible').first().click();
   page.on('dialog', (dialog) => dialog.accept());
-  await page.locator('.cs-modal input[type="file"]').setInputFiles({
-    name: 'robin.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(archived)),
-  });
+  await importSheet(page, archived, test.info().project.name.startsWith('mobile'));
   await expect.poll(() => savedSheetJson(page), { timeout: 10_000 }).toContain('"name":"Robin"');
   await closeAll(page);
 }
@@ -39,6 +37,7 @@ async function closeAll(page: Page) {
 }
 
 async function openSection(page: Page, link: string, destination: string) {
+  await showHeader(page, test.info().project.name.startsWith('mobile'));
   await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
   await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: new RegExp('^' + link) }).click();
   const view = page.getByRole('dialog', { name: new RegExp('^' + destination) });
@@ -76,10 +75,10 @@ test.describe('Monk title retirement (CS-149)', () => {
     await closeAll(page);
   });
 
-  test('Monk title retirement: picker and quick buttons drop Watcher and keep custom, earned and saved titles', async ({ page }) => {
+  test('Monk title retirement: the picker drops Watcher and keeps custom, earned and saved titles', async ({ page }) => {
     await importArchived(page);
 
-    await page.locator('.cs-featured-title-btn:visible, .csm-title:visible').first().click();
+    await page.locator('.cs-featured-title-btn:visible, .csf-more button:has-text("Achievements"):visible').first().click();
     const modal = page.getByRole('dialog', { name: 'Achievements and Titles' });
     await expect(modal).toBeVisible();
     const picker = modal.getByRole('combobox', { name: 'Select active title' });
@@ -92,14 +91,11 @@ test.describe('Monk title retirement (CS-149)', () => {
     await expect(picker.locator('option:checked')).toBeDisabled();
     expect(JSON.parse(await savedSheetJson(page)).title).toBe('Watcher');
 
-    // Custom title, through the picker then the quick button.
-    await picker.selectOption('Lantern Keeper');
-    await expect.poll(() => savedSheetJson(page), { timeout: 5_000 }).toContain('"title":"Lantern Keeper"');
-    await modal.getByRole('button', { name: 'Monk', exact: true }).click();
-    await expect.poll(() => savedSheetJson(page), { timeout: 5_000 }).toContain('"title":"Monk"');
-    const custom = modal.getByRole('button', { name: 'Lantern Keeper', exact: true });
-    await custom.click();
-    await expect(custom).toHaveClass(/cs-btn-gold/);
+    // Custom title, then Monk, then the custom one again, each saved.
+    for (const title of ['Lantern Keeper', 'Monk', 'Lantern Keeper']) {
+      await picker.selectOption(title);
+      await expect.poll(() => savedSheetJson(page), { timeout: 5_000 }).toContain(`"title":"${title}"`);
+    }
     await expect(picker).toHaveValue('Lantern Keeper');
 
     // Earned title stays wearable.

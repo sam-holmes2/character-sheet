@@ -1,4 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
+import { addToRoster, openCard, openRoster } from './sections';
 
 /**
  * CS-234: Sheet notes (Skill and Enemy) and the Quest edit groups open as pop-outs from the detail
@@ -24,46 +25,6 @@ async function savedQuest(page: Page, title: string): Promise<SavedQuest | undef
   return (JSON.parse(json) as { quests: SavedQuest[] }).quests.find((q) => q.title === title);
 }
 
-/** Desktop: the Home panel. Phone: the header Enemy pin's "Open Enemies". */
-async function openEnemies(page: Page, phone: boolean) {
-  if (phone) {
-    const sheet = JSON.parse(await savedSheetJson(page));
-    if (sheet.enemies.length === 0) {
-      // No pin exists until the first Enemy is added.
-      await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
-      await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: /^Enemy/ }).click();
-    } else {
-      await page.locator('.csm-pins .cs-header-slot.is-enemy').click();
-      await page.getByRole('button', { name: 'Open Enemies' }).click();
-    }
-  } else {
-    await page.getByRole('region', { name: 'Enemies' }).getByRole('button', { name: /Enemies/ }).click();
-  }
-  const view = page.getByRole('dialog', { name: 'Enemies' });
-  await expect(view).toBeVisible();
-  return view;
-}
-
-/** Desktop: the Home panel. Phone: Enemies, then its Skills switch. */
-async function openSkills(page: Page, phone: boolean) {
-  if (phone) {
-    const enemies = await openEnemies(page, true);
-    await enemies.getByRole('button', { name: 'Skills', exact: true }).click();
-  } else {
-    await page.getByRole('region', { name: 'Skills' }).getByRole('button', { name: /Skills/ }).click();
-  }
-  const view = page.getByRole('dialog', { name: 'Skills' });
-  await expect(view).toBeVisible();
-  return view;
-}
-
-async function openCard(page: Page, view: Locator, text: string, kind: 'skill' | 'enemy') {
-  await view.locator('.cs-class-grid .cs-class-card', { hasText: text }).click();
-  const drawer = page.getByRole('dialog', { name: `${kind} details` });
-  await expect(drawer).toBeVisible();
-  return drawer;
-}
-
 /** Keyboard opens the pop-out and it takes focus; Escape closes only it and focus returns to the button. */
 async function keyboardRoundTrip(page: Page, drawer: Locator, button: Locator, title: string) {
   await expect(button).toHaveAttribute('aria-expanded', 'false');
@@ -83,7 +44,7 @@ async function keyboardRoundTrip(page: Page, drawer: Locator, button: Locator, t
 /** The Sheet notes pop-out shows the saved glossary text once the player has typed their own. */
 async function checkSheetNotes(page: Page, drawer: Locator, kind: 'Skill' | 'Enemy', name: string, own: string) {
   await expect(drawer.locator('details')).toHaveCount(0);
-  await drawer.getByLabel(`${kind} description`).fill(own);
+  await drawer.getByRole('textbox', { name: 'Description', exact: true }).fill(own);
   await drawer.getByRole('button', { name: `Save ${kind.toLowerCase()} text` }).click();
   const notes = drawer.getByRole('button', { name: 'Sheet notes', exact: true });
   await expect(notes).toBeVisible();
@@ -97,7 +58,7 @@ async function checkSheetNotes(page: Page, drawer: Locator, kind: 'Skill' | 'Ene
   await pop.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(pop).toHaveCount(0);
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByLabel(`${kind} description`)).toHaveValue(own);
+  await expect(drawer.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(own);
 }
 
 test.describe('Drawer pop-outs (CS-234)', () => {
@@ -110,14 +71,10 @@ test.describe('Drawer pop-outs (CS-234)', () => {
     const phone = testInfo.project.name === 'mobile-chromium';
     await startOwnSheet(page);
 
-    const skills = await openSkills(page, phone);
-    await skills.getByRole('button', { name: '+ Add Skill' }).click();
-    const addSkill = skills.getByRole('form', { name: 'Add Skill' });
-    await addSkill.getByLabel('Class').selectOption({ index: 1 });
-    await addSkill.getByLabel('Skill name').fill('Lantern Craft');
-    await addSkill.getByRole('button', { name: 'Add', exact: true }).click();
+    const skills = await openRoster(page, 'skill', phone);
+    await addToRoster(page, skills, 'skill', phone, { pick: 1, name: 'Lantern Craft' });
     await expect.poll(() => savedSheetJson(page)).toContain('Lantern Craft');
-    const drawer = await openCard(page, skills, 'Lantern Craft', 'skill');
+    const drawer = await openCard(page, skills, 'Lantern Craft', 'skill', phone);
     await checkSheetNotes(page, drawer, 'Skill', 'Lantern Craft', 'Lights the way home');
   });
 
@@ -126,14 +83,10 @@ test.describe('Drawer pop-outs (CS-234)', () => {
     const phone = testInfo.project.name === 'mobile-chromium';
     await startOwnSheet(page);
 
-    const enemies = await openEnemies(page, phone);
-    await enemies.getByRole('button', { name: '+ Add Enemy' }).click();
-    const addEnemy = enemies.getByRole('form', { name: 'Add Enemy' });
-    await addEnemy.getByLabel('Creature').selectOption('ghost');
-    await addEnemy.getByLabel('Enemy name').fill('Mirror Gremlin');
-    await addEnemy.getByRole('button', { name: 'Add', exact: true }).click();
+    const enemies = await openRoster(page, 'enemy', phone);
+    await addToRoster(page, enemies, 'enemy', phone, { pick: 'ghost', name: 'Mirror Gremlin' });
     await expect.poll(() => savedSheetJson(page)).toContain('Mirror Gremlin');
-    const enemyDrawer = await openCard(page, enemies, 'Mirror Gremlin', 'enemy');
+    const enemyDrawer = await openCard(page, enemies, 'Mirror Gremlin', 'enemy', phone);
     await checkSheetNotes(page, enemyDrawer, 'Enemy', 'Mirror Gremlin', 'Hides in the hall mirror');
   });
 
@@ -206,7 +159,7 @@ test.describe('Drawer pop-outs (CS-234)', () => {
 
     // Nothing saved yet; Save writes every typed field from the drawer and both pop-outs.
     expect((await savedQuest(page, 'Water the ferns'))?.priority).toBe(1);
-    await drawer.getByRole('button', { name: 'Save Quest Changes' }).click();
+    await drawer.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(drawer).toHaveCount(0);
     await expect
       .poll(async () => {

@@ -14,6 +14,7 @@ import type { EnemyRank, PlayerText, Quest, QuestKind, QuestStep } from '../../d
 import { useSheetStore } from '../../state/useSheetStore';
 import { completionDate, remindsFor } from '../../domain/questSchedule';
 import {
+  enemyArtKey,
   ELEMENT_ART,
   ELEMENT_COLORS,
   QUEST_KIND_META,
@@ -28,6 +29,7 @@ import { QuestInsightsPanel } from './QuestInsightsPanel';
 import { QuestDueInput } from '../components/QuestDueInput';
 import { QuestLinks } from '../components/QuestLinks';
 import { questArtwork } from '../questArtwork';
+import { Minions } from './Minions';
 import './detailPopouts.css';
 
 export type DetailSelection =
@@ -210,12 +212,12 @@ function RosterTextFields({ targetKind, id, name, description, custom, sensitive
     // Field values are not text nodes, so CS-166 redaction needs the explicit mark on sensitive rows.
     <div style={{ display: 'grid', gap: '0.4rem' }} data-sensitive={sensitive ? '' : undefined}>
       <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-        <span className="cs-muted">{label} name</span>
+        <span className="cs-muted">Name</span>
         <input className="cs-input" type="text" value={draft.name ?? name}
           onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-        <span className="cs-muted">{label} description</span>
+        <span className="cs-muted">Description</span>
         <textarea className="cs-textarea" rows={2} value={draft.description ?? description}
           onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))} />
       </label>
@@ -287,7 +289,6 @@ function SkillDetail({ skillId, onClose, flushRef }: { skillId: string; onClose:
           >
             {skill.pinned ? 'Pinned' : 'Pin to sheet'}
           </button>
-          <SensitiveToggle on={!!skill.sensitive} onToggle={() => applyOperations([{ type: 'toggleSensitive', targetKind: 'skill', id: skill.id }])} />
           <button type="button" className="cs-btn" onClick={onClose}>
             Close
           </button>
@@ -300,7 +301,7 @@ function SkillDetail({ skillId, onClose, flushRef }: { skillId: string; onClose:
         <span className="cs-muted">Importance {skill.importance}% · Focus {Math.round(getSkillFocusScore(skill))}</span>
       </TierPicker>
       {trait && <strong>{trait}</strong>}
-      {skill.motto && <em className="cs-muted">“{skill.motto}”</em>}
+      {skill.motto && skill.motto.toLowerCase() !== skill.name.toLowerCase() && <em className="cs-muted">“{skill.motto}”</em>}
       <RosterTextFields key={`text-${skill.id}`} targetKind="skill" id={skill.id} name={skill.name}
         description={skill.description} custom={!skill.classArtKey} sensitive={skill.sensitive} flushRef={flushRef} />
       <ThisIsOff item="skill" id={skill.id} name={skill.name} />
@@ -322,6 +323,9 @@ function SkillDetail({ skillId, onClose, flushRef }: { skillId: string; onClose:
       {counteredEnemies.length > 0 && (
         <div className="cs-muted">Counters: {counteredEnemies.join(', ')}</div>
       )}
+      <div className="cs-tier-actions">
+        <SensitiveToggle on={!!skill.sensitive} onToggle={() => applyOperations([{ type: 'toggleSensitive', targetKind: 'skill', id: skill.id }])} />
+      </div>
     </>
   );
 }
@@ -354,7 +358,6 @@ function EnemyDetail({ enemyId, onClose, flushRef }: { enemyId: string; onClose:
           >
             {enemy.pinned ? 'Pinned' : 'Pin to sheet'}
           </button>
-          <SensitiveToggle on={!!enemy.sensitive} onToggle={() => applyOperations([{ type: 'toggleSensitive', targetKind: 'enemy', id: enemy.id }])} />
           <button type="button" className="cs-btn" onClick={onClose}>
             Close
           </button>
@@ -362,13 +365,14 @@ function EnemyDetail({ enemyId, onClose, flushRef }: { enemyId: string; onClose:
       </div>
 
       <TierPicker key={enemy.id} name={enemy.name} rank={enemy.rank}
-        art={rank => resolveEnemyArt(enemy.creatureKey, rank)}
+        art={rank => resolveEnemyArt(enemyArtKey(enemy), rank)}
         save={rank => applyOperations([{ type: 'setScores', skills: [], enemies: [{ enemyId: enemy.id, rank: rank as EnemyRank }] }])}>
         <span className="cs-tier-actions" style={{ color: ELEMENT_COLORS[enemy.element], textTransform: 'capitalize' }}>
           <img src={ELEMENT_ART[enemy.element]} alt="" width={28} height={28} />
           {enemy.element}
         </span>
       </TierPicker>
+      <Minions enemy={enemy} />
       <div className="cs-tier-actions">
         <strong>HP: {enemy.hp} / 100</strong>
         <meter min={0} max={100} value={enemy.hp} aria-label="Enemy HP" />
@@ -384,7 +388,7 @@ function EnemyDetail({ enemyId, onClose, flushRef }: { enemyId: string; onClose:
       </div>
 
       <p className="cs-muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-        At 0 HP, the enemy drops one rank and recovers 100 HP. Rank I stays at 0.
+        At 0 HP it drops one rank.
       </p>
 
       <RosterTextFields key={`text-${enemy.id}`} targetKind="enemy" id={enemy.id} name={enemy.name}
@@ -405,6 +409,9 @@ function EnemyDetail({ enemyId, onClose, flushRef }: { enemyId: string; onClose:
           Linked on this sheet · {counterClasses.map((s) => `${s!.className} (${s!.name})`).join(', ')}
         </div>
       )}
+      <div className="cs-tier-actions">
+        <SensitiveToggle on={!!enemy.sensitive} onToggle={() => applyOperations([{ type: 'toggleSensitive', targetKind: 'enemy', id: enemy.id }])} />
+      </div>
     </>
   );
 }
@@ -522,7 +529,7 @@ function QuestDetail({ questId, onClose, flushRef }: { questId: string; onClose:
     <form className="cs-quest-editor" onSubmit={handleSave} data-sensitive={quest.sensitive ? '' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
         <strong style={{ color: 'var(--cs-quest-gold)', fontFamily: 'var(--cs-font-display)' }}>
-          Quest Details
+          Quest
         </strong>
         <div className="cs-tier-actions">
           <button
@@ -543,7 +550,6 @@ function QuestDetail({ questId, onClose, flushRef }: { questId: string; onClose:
           >
             {quest.pinned ? 'Pinned' : 'Pin to sheet'}
           </button>
-          <SensitiveToggle on={!!quest.sensitive} onToggle={() => applyOperations([{ type: 'toggleSensitive', targetKind: 'quest', id: quest.id }])} />
           <button type="button" className="cs-btn" onClick={onClose}>
             Close
           </button>
@@ -792,16 +798,18 @@ function QuestDetail({ questId, onClose, flushRef }: { questId: string; onClose:
           />
         </label>
       </DetailPopout>
-      <div className="cs-muted" style={{ fontSize: '0.8rem' }}>
-        Completed {quest.completedDates.length}×
-        {quest.dateOverrides && Object.keys(quest.dateOverrides).length > 0
-          ? ` · Overrides: ${Object.entries(quest.dateOverrides).map(([k, v]) => `${k}→${v}`).join(', ')}`
-          : ''}
-      </div>
+      {/* A regular quest's history panel already shows its total. */}
+      {quest.kind !== 'regular' && quest.completedDates.length > 0 && <div className="cs-muted">Completed {quest.completedDates.length}×</div>}
+      {quest.dateOverrides && Object.keys(quest.dateOverrides).length > 0 && (
+        <div className="cs-muted">Changed dates: {Object.entries(quest.dateOverrides).map(([from, to]) => `${from}→${to}`).join(', ')}</div>
+      )}
 
       <button type="submit" className="cs-btn cs-btn-gold">
-        Save Quest Changes
+        Save
       </button>
+      <div className="cs-tier-actions">
+        <SensitiveToggle on={!!quest.sensitive} onToggle={() => applyOperations([{ type: 'toggleSensitive', targetKind: 'quest', id: quest.id }])} />
+      </div>
     </form>
   );
 }

@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { showHeader } from './sections';
 
 /**
  * CS-171: a visitor can read Steve's sheet. Body text is at least 14px and nothing a visitor must
@@ -76,6 +77,7 @@ test.describe('Visitor reading floor (CS-171)', () => {
     const phone = testInfo.project.name === 'mobile-chromium';
     const log: string[] = [];
     await page.goto('/?demo=steve', { waitUntil: 'load' });
+    await showHeader(page, phone);
     const open = page.getByRole('button', { name: 'Open Character Sheet', exact: true });
     await expect(open).toBeVisible({ timeout: 20_000 }); // the single-tab gate may show its wait notice first
     await page.evaluate(() => document.fonts.ready);
@@ -181,6 +183,7 @@ test.describe('Visitor reading floor (CS-171)', () => {
         const where = `${width}px ${surface.name}`;
         await page.setViewportSize({ width, height });
         await page.goto('/?demo=steve', { waitUntil: 'load', timeout: ACTION });
+        await showHeader(page, phone);
         const open = page.getByRole('button', { name: 'Open Character Sheet', exact: true });
         await expect(open).toBeVisible({ timeout: ACTION });
         await page.evaluate(() => document.fonts.ready);

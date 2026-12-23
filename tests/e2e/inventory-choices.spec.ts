@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { coreItemsOfKind } from '../../src/domain/armoury';
 import type { InventoryKind } from '../../src/domain/types';
 import { expect, savedSheetJson, test } from './fixtures';
+import { openSection } from './sections';
 
 /** CS-239: Add Weapon and Add Armor show the remaining catalogue without typing, on a fictional blank sheet. */
 test.use({ welcomeSeen: false });
@@ -10,14 +11,6 @@ const KINDS: readonly { kind: InventoryKind; add: string }[] = [
   { kind: 'loot', add: '+ Add Weapon' },
   { kind: 'essential', add: '+ Add Armor' },
 ];
-
-async function openInventory(page: Page, isMobile: boolean) {
-  if (isMobile) {
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Inventory', exact: true }).click();
-  } else {
-    await page.getByRole('region', { name: 'Inventory' }).getByRole('button', { name: /Inventory/ }).click();
-  }
-}
 
 async function savedInventory(page: Page): Promise<{ kind: InventoryKind; name: string; description: string }[]> {
   const raw = await savedSheetJson(page);
@@ -60,7 +53,7 @@ test.describe('inventory-choices', () => {
     await page.goto('/', { waitUntil: 'load' });
     await page.getByRole('button', { name: 'Start my own sheet' }).click();
     await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
-    await openInventory(page, isMobile);
+    await openSection(page, 'Inventory', isMobile);
 
     for (const { kind, add } of KINDS) {
       const dialog = page.getByRole('dialog', { name: 'Add Inventory Item' });

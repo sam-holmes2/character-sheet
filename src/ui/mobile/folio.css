@@ -54,10 +54,10 @@
 .csf-example { margin: 10px 0 0; text-align: center; color: var(--soft); font-size: 0.92rem; }
 .csf-example button { padding: 0; border: 0; background: none; color: var(--head); text-decoration: underline; font: inherit; }
 
-/* Phone chrome for the folio: a small sync pill above the dock, never a band over content. */
+/* Phone chrome for the folio: a small sync pill floats above the dock. Usage batteries are taller, so they keep their own solid band and never cover a quest. */
 .cs-app.is-phone { min-height: 100dvh; }
-.cs-app.is-phone .csm-status { position: fixed; left: 0.5rem; bottom: calc(4.6rem + env(safe-area-inset-bottom)); margin: 0; max-width: 60%; pointer-events: auto; }
-.cs-app.is-phone .csm-status::before { content: none; }
+.cs-app.is-phone .csm-status:not(:has(.cs-ai-usage)) { position: fixed; left: 0.5rem; bottom: calc(4.6rem + env(safe-area-inset-bottom)); margin: 0; max-width: 60%; pointer-events: auto; }
+.cs-app.is-phone .csm-status:not(:has(.cs-ai-usage))::before { content: none; }
 .cs-app.is-phone .csm-sync { min-height: 0; padding: 2px 7px; font-size: 0.68rem; opacity: 0.85; border-radius: 999px; }
 /* The routine save status stays off the home page. The warning that nothing is being saved tops every phone screen, clear of the keyboard and Check-in. */
 .cs-app.is-phone:has(.csf-page) .csm-status:not(:has(.is-unsaved)) { display: none; }

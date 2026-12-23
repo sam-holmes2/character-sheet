@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { applySheetOperations } from './actions';
 import { createBlankSheet } from './blankSheet';
-import { buildSystemPrompt, depthOf, NEW_COMPANION, offerIsOnSheet, readSheetReply, recentMessages, STYLE_PRESETS, withStyle } from './companion';
+import { buildTurn, depthOf, NEW_COMPANION, offerIsOnSheet, readSheetReply, soundsAtRisk, STYLE_PRESETS, wantsBestModel, type Companion, withStyle } from './companion';
 
 const DAY = '2026-12-22';
+const buildSystemPrompt = (sheet: ReturnType<typeof createBlankSheet>, companion: Companion, today: string) => buildTurn(sheet, companion, today, [], '18:00').system;
 const offers = (changes: unknown[], sheet = createBlankSheet()) => readSheetReply({ reply: 'x', changes }, sheet, DAY).offers;
 
 describe('the sheet’s own chat', () => {
@@ -18,7 +19,7 @@ describe('the sheet’s own chat', () => {
 
   it('lets the chosen style decide how deep the questions go', () => {
     const preset = (label: string) => depthOf({ style: STYLE_PRESETS.find((p) => p.label === label)!.style });
-    expect(['Plain and quiet', 'Coach', 'Kind friend', 'Clear thinker', 'Playful'].map(preset)).toEqual(['light', 'some', 'some', 'deep', 'light']);
+    expect(STYLE_PRESETS.map((p) => preset(p.label))).toEqual(['light', 'light', 'some', 'some', 'deep', 'light', 'light']);
     expect(depthOf({ style: '' })).toBe('light');
     expect(depthOf({ style: 'gentle, encouraging, light and playful' })).toBe('light');
     expect(depthOf({ style: 'warm, but not too deep' })).toBe('light');
@@ -47,6 +48,34 @@ describe('the sheet’s own chat', () => {
     }
     const depth = (d: unknown) => readSheetReply({ reply: 'x', depth: d }, createBlankSheet(), DAY).depth;
     expect([depth('light'), depth('unchanged'), depth('abyss')]).toEqual(['light', undefined, undefined]);
+  });
+
+  it('cares in every tone, and puts tasks away on a hard day', () => {
+    for (const { style } of STYLE_PRESETS) expect(buildSystemPrompt(createBlankSheet(), { ...NEW_COMPANION, style }, DAY)).toMatch(/feel they matter[\s\S]*ON A HARD DAY/);
+    const changes = [{ kind: 'quest', title: 'Tidy up' }];
+    expect(readSheetReply({ reply: 'x', hardDay: true, options: ['Ok'], changes }, createBlankSheet(), DAY)).toMatchObject({ options: [], offers: [] });
+    expect(readSheetReply({ reply: 'x', hardDay: false, options: ['Ok'], changes }, createBlankSheet(), DAY).offers).toHaveLength(1);
+  });
+
+  it('puts care last in front of the model when they sound low, and only then', () => {
+    const system = (text: string) => buildTurn(createBlankSheet(), NEW_COMPANION, DAY, [{ from: 'me', text, at: DAY }], '18:00').system;
+    expect(system('i just feel useless')).toMatch(/If they sound low.*going\.$/s);
+    expect(system('morning')).not.toContain('If they sound low');
+  });
+
+  it('keeps the few better replies a free key gets for when they count', () => {
+    const best = (text: string, style = 'A coach', hard = false) => wantsBestModel({ ...NEW_COMPANION, style }, [{ from: 'me', text, at: DAY }], hard);
+    for (const t of ['morning', 'did my stretches', 'what should I do first today?']) expect(best(t), t).toBe(false);
+    for (const t of ['awful day, got shouted at', 'my nan died in march', 'I can’t cope with this', 'didnt do any of it again', 'I want to die', 'so '.repeat(80)]) expect(best(t, 'playful'), t).toBe(true);
+    expect(best('ok', 'playful', true)).toBe(true);
+    expect(best('why do I always leave things unfinished until the end?', 'go deep with me')).toBe(true);
+    // The message after a heavy one still counts.
+    expect(wantsBestModel(NEW_COMPANION, [{ from: 'me', text: 'been crying all day', at: DAY }, { from: 'ai', text: 'Oh no.', at: DAY }, { from: 'me', text: 'dunno', at: DAY }], false)).toBe(true);
+  });
+
+  it('notices plain signs of danger, and not everyday words', () => {
+    for (const t of ['I want to die', 'thinking about killing myself', 'i don’t want to be here anymore', 'they’d be better off without me', 'I keep hurting myself', 'feeling suicidal']) expect(soundsAtRisk(t), t).toBe(true);
+    for (const t of ['this queue is killing me', 'I cut myself shaving', 'dying to see that film', 'I don’t want to live in Leeds again', 'I want to diet']) expect(soundsAtRisk(t), t).toBe(false);
   });
 
   it('leaves sensitive entries and private logs out of what is sent', () => {
@@ -86,12 +115,6 @@ describe('the sheet’s own chat', () => {
     expect(offers([{ kind: 'skill', class: 'Astronaut' }, { kind: 'deleteEverything' }, null, { kind: 'mastery', name: 'Nope', amount: 5 }])).toEqual([]);
     expect(readSheetReply('nonsense', createBlankSheet(), DAY)).toMatchObject({ offers: [], options: [], remember: [], style: '' });
   });
-
-  it('sends the recent end of a long chat, and always the last message', () => {
-    const chat = ['a'.repeat(50), 'b'.repeat(50), 'c'.repeat(50)].map((text) => ({ text }));
-    expect(recentMessages(chat, 110)).toEqual(chat.slice(1));
-    expect(recentMessages(chat, 10)).toEqual(chat.slice(2));
-  });
 });
 
 describe('changing how the sheet talks', () => {
@@ -104,5 +127,11 @@ describe('changing how the sheet talks', () => {
       expect(next.style).toBe(style);
       expect(depthOf(next)).toBe(depthOf({ style }));
     }
+  });
+
+  it('explains reminders and messaging only when they come up', () => {
+    const says = (text: string) => buildTurn(createBlankSheet(), { ...NEW_COMPANION, interview: 'done' }, '2026-12-22', [{ from: 'me', text, at: '2026-12-22T09:00:00Z' }], '09:00').system;
+    for (const text of ['remind me at 8 to stretch', 'message me less', 'stop texting me', 'could you check in every morning?']) expect(says(text)).toContain('REMINDERS AND MESSAGES');
+    expect(says('my sister made a cake')).not.toContain('REMINDERS AND MESSAGES');
   });
 });

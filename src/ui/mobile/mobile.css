@@ -1,5 +1,7 @@
 /* Phone shell (CS-12). Everything here is prefixed csm- or scoped to .is-phone, so desktop never changes. */
 .cs-app.is-phone { display: block; min-height: 100vh; min-height: 100dvh; background: var(--cs-bg); max-width: 600px; margin: 0 auto; padding: 0 0.7rem calc(5.4rem + env(safe-area-inset-bottom)); -webkit-tap-highlight-color: transparent; }
+/* Enough for the last row to scroll clear of the + button. */
+.cs-app.is-phone:has(.csm-fab) { padding-bottom: calc(9.5rem + env(safe-area-inset-bottom)); }
 .is-phone button { touch-action: manipulation; }
 
 .csm-header { --phone-avatar: clamp(54px, 17vw, 76px); position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 0.5rem; margin: 0 -0.7rem 0.5rem; padding: calc(0.45rem + env(safe-area-inset-top)) 0.7rem 0.45rem; background: rgba(27, 20, 15, 0.97); border-bottom: 1px solid var(--cs-border); }

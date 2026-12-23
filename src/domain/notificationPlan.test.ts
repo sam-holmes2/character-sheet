@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createBlankSheet } from './blankSheet';
 import { createDemoSheet } from './demoSheet';
 import {
   CHECKIN_NOTIFICATION_ID,
@@ -167,5 +168,41 @@ describe('notificationPlan', () => {
       CHECKIN_NOTIFICATION_ID,
       WINDDOWN_NOTIFICATION_ID,
     ]);
+  });
+
+  it('reminds on every coming day, leaves later days alone when one is done, and follows moves and skips', () => {
+    const now = new Date(2026, 11, 19, 7, 0, 0);
+    const days = (patch: object) => {
+      const sheet = createDemoSheet('2026-12-19');
+      sheet.quests = [{ id: 'q', kind: 'regular', title: 'Stretch', priority: 2, progress: 0, xpReward: 10, dueTime: '08:00', completedDates: [], ...patch }];
+      return planNotifications(sheet, DEFAULT_NATIVE_NOTIFY_PREFS, now).filter((p) => p.route.kind === 'quest').map((p) => new Date(p.atMs).getDate());
+    };
+    const daily = { recurrence: { freq: 'daily', interval: 1, anchor: '2026-12-01' }, nextDue: '2026-12-19' };
+    expect(days(daily)).toHaveLength(15);
+    expect(days({ ...daily, nextDue: '2026-12-20', completedDates: ['2026-12-19'] })[0]).toBe(20);
+    expect(days({ daysOfWeek: [6], completedDates: ['2026-12-12'] })).toEqual([19, 26, 2]);
+    expect(days({ kind: 'side', dueDate: '2026-12-19', dateOverrides: { '2026-12-19': '2026-12-21' } })).toEqual([21]);
+    expect(days({ kind: 'side', dueDate: '2026-12-19', dateOverrides: { '2026-12-19': 'skip' } })).toEqual([]);
+    expect(days({ kind: 'side', dueDate: '2026-12-19', completedDates: ['2026-12-18'] })).toEqual([]);
+  });
+
+  it('groups quests due at the same minute, and hides the group if one is sensitive', () => {
+    const sheet = createDemoSheet('2026-12-19');
+    const base = { kind: 'side' as const, priority: 2 as const, progress: 0, xpReward: 10, dueDate: '2026-12-19', completedDates: [], dueTime: '08:00' };
+    sheet.quests = [{ ...base, id: 'a', title: 'Stretch' }, { ...base, id: 'b', title: 'Vitamins', sensitive: true }, { ...base, id: 'c', title: 'Bins', dueTime: '09:00' }];
+    const now = new Date(2026, 11, 19, 7, 0, 0);
+    const planned = planNotifications(sheet, DEFAULT_NATIVE_NOTIFY_PREFS, now).filter((p) => p.route.kind.startsWith('quest'));
+    expect(planned.map((p) => [p.title, p.body, !!p.sensitive])).toEqual([['2 quests to do now', 'Stretch, Vitamins', true], ['Bins', 'Quest reminder from Character Sheet', false]]);
+    expect(planned[0].route).toEqual({ kind: 'quests', questIds: ['a', 'b'] });
+  });
+
+  it('reminds someone who has never checked in, and again after a missed one', () => {
+    const sheet = createBlankSheet();
+    sheet.headerConfig.checkInCadenceHours = 4;
+    const now = new Date(2026, 11, 19, 10, 0, 0);
+    const next = () => planNotifications(sheet, DEFAULT_NATIVE_NOTIFY_PREFS, now).filter((n) => n.route.kind === 'checkin').map((n) => new Date(n.atMs).getHours());
+    expect(next()).toEqual([14]);
+    sheet.lastCheckInAt = new Date(2026, 11, 18, 9, 0, 0).toISOString();
+    expect(next()).toEqual([13]);
   });
 });

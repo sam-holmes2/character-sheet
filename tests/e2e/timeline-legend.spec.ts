@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { FOUR_ELEMENTS } from '../../src/domain/periodActivity';
 import { expect, savedSheetJson, test } from './fixtures';
+import { showHeader } from './sections';
 
 /** CS-142: Story Timeline event dots use the same four category colours as its legend. Fictional data only. */
 
@@ -41,6 +42,7 @@ const fillOf = (l: Locator) => l.evaluate((el) => getComputedStyle(el).fill);
 test('timeline-legend: event dots match the categories of the same visible events and the legend', async ({ page }) => {
   test.slow();
   await page.goto('/');
+  await showHeader(page, test.info().project.name.startsWith('mobile'));
   await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
   await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: /^Story/ }).click();
   const story = page.getByRole('dialog', { name: /^Story/ });

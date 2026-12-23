@@ -1,7 +1,9 @@
 import { expect, test } from './fixtures';
+import { showHeader } from './sections';
 
-test('Steve can change each header pin and keep it after reload', async ({ page }) => {
+test('Steve can change each header pin and keep it after reload', async ({ page, isMobile }) => {
   await page.goto('/');
+  await showHeader(page, isMobile);
   const header = page.locator('.cs-hud-header:visible, .csm-header:visible');
   const title = header.locator('.cs-identity-sub, .csm-title');
   await expect(title).toContainText('Title:');
@@ -23,6 +25,7 @@ test('Steve can change each header pin and keep it after reload', async ({ page 
     await expect(slot.locator('img')).toHaveAttribute('src', src!);
   }
   await page.reload();
+  await showHeader(page, isMobile);
   await expect.poll(() => header.locator('.cs-header-slot img').evaluateAll(imgs => imgs.map(i => i.getAttribute('src')))).toEqual(chosen);
   await header.locator('.is-ally').click();
   await page.keyboard.press('Escape');

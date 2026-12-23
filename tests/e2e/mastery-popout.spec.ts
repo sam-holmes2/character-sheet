@@ -1,4 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
+import { addToRoster, openCard, openRoster } from './sections';
 
 /**
  * CS-233: a Skill's mastery fine-tune opens as a pop-out from its editor, not a native details.
@@ -21,39 +22,6 @@ async function saved(page: Page): Promise<Saved> {
   return JSON.parse(await savedSheetJson(page)) as Saved;
 }
 
-/** Desktop: the Home panel. Phone: the header Enemy pin's "Open Enemies". */
-async function openEnemies(page: Page, phone: boolean) {
-  if (phone) {
-    await page.locator('.csm-pins .cs-header-slot.is-enemy').click();
-    await page.getByRole('button', { name: 'Open Enemies' }).click();
-  } else {
-    await page.getByRole('region', { name: 'Enemies' }).getByRole('button', { name: /Enemies/ }).click();
-  }
-  const view = page.getByRole('dialog', { name: 'Enemies' });
-  await expect(view).toBeVisible();
-  return view;
-}
-
-/** Desktop: the Home panel. Phone: Enemies, then its Skills switch. */
-async function openSkills(page: Page, phone: boolean) {
-  if (phone) {
-    const enemies = await openEnemies(page, true);
-    await enemies.getByRole('button', { name: 'Skills', exact: true }).click();
-  } else {
-    await page.getByRole('region', { name: 'Skills' }).getByRole('button', { name: /Skills/ }).click();
-  }
-  const view = page.getByRole('dialog', { name: 'Skills' });
-  await expect(view).toBeVisible();
-  return view;
-}
-
-async function openCard(page: Page, view: import('@playwright/test').Locator, text: string, kind: 'skill' | 'enemy') {
-  await view.locator('.cs-class-grid .cs-class-card', { hasText: text }).click();
-  const pop = page.getByRole('dialog', { name: `${kind} details` });
-  await expect(pop).toBeVisible();
-  return pop;
-}
-
 async function undoOnce(page: Page) {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('ControlOrMeta+z');
@@ -69,14 +37,11 @@ test.describe('Mastery pop-out (CS-233)', () => {
     const phone = testInfo.project.name === 'mobile-chromium';
     await startOwnSheet(page);
 
-    const skills = await openSkills(page, phone);
-    await skills.getByRole('button', { name: '+ Add Skill' }).click();
-    const addSkill = skills.getByRole('form', { name: 'Add Skill' });
-    await addSkill.getByLabel('Skill name').fill('Lantern Craft');
-    await addSkill.getByRole('button', { name: 'Add', exact: true }).click();
+    const skills = await openRoster(page, 'skill', phone);
+    await addToRoster(page, skills, 'skill', phone, { name: 'Lantern Craft' });
     await expect.poll(() => savedSheetJson(page)).toContain('Lantern Craft');
 
-    const pop = await openCard(page, skills, 'Lantern Craft', 'skill');
+    const pop = await openCard(page, skills, 'Lantern Craft', 'skill', phone);
     const fine = pop.getByRole('button', { name: /Fine-tune mastery/ });
     await expect(fine).toHaveAttribute('aria-expanded', 'false');
     // No native details anywhere in the tier picker.
@@ -125,15 +90,11 @@ test.describe('Mastery pop-out (CS-233)', () => {
     const phone = testInfo.project.name === 'mobile-chromium';
     await startOwnSheet(page);
 
-    const enemies = await openEnemies(page, phone);
-    await enemies.getByRole('button', { name: '+ Add Enemy' }).click();
-    const form = enemies.getByRole('form', { name: 'Add Enemy' });
-    await form.getByLabel('Creature').selectOption('ghost');
-    await form.getByLabel('Enemy name').fill('Mirror Gremlin');
-    await form.getByRole('button', { name: 'Add', exact: true }).click();
+    const enemies = await openRoster(page, 'enemy', phone);
+    await addToRoster(page, enemies, 'enemy', phone, { pick: 'ghost', name: 'Mirror Gremlin' });
     await expect.poll(() => savedSheetJson(page)).toContain('Mirror Gremlin');
 
-    const pop = await openCard(page, enemies, 'Mirror Gremlin', 'enemy');
+    const pop = await openCard(page, enemies, 'Mirror Gremlin', 'enemy', phone);
     await expect(pop.getByRole('button', { name: /Fine-tune mastery/ })).toHaveCount(0);
     await expect(pop.getByRole('slider', { name: 'Skill mastery' })).toHaveCount(0);
     const rank = pop.getByRole('slider', { name: 'Enemy rank' });

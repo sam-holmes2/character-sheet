@@ -409,9 +409,11 @@ export function LifeTimeline() {
               {p.label}
             </button>
           ))}
-          <button type="button" className="cs-btn" disabled={!back.length} onClick={() => { setView(back.at(-1)!); setBack((b) => b.slice(0, -1)); }}>
-            ← Back
-          </button>
+          {back.length ? (
+            <button type="button" className="cs-btn" onClick={() => { setView(back.at(-1)!); setBack((b) => b.slice(0, -1)); }}>
+              ← Back
+            </button>
+          ) : null}
         </div>
         <span className="cs-life-span" aria-live="polite">
           {hover ? (
@@ -442,7 +444,7 @@ export function LifeTimeline() {
       </ul>
 
       {!lifePeriods.length && !timelineEvents.length ? (
-        <p className="cs-life-empty">No Story yet. Add an Event or Period, or import your life timeline from Data.</p>
+        <p className="cs-life-empty">Add the first event or period of your story.</p>
       ) : null}
 
       <svg
@@ -615,7 +617,7 @@ export function LifeTimeline() {
           <span>{hoverItem.sub}</span>
         </div>
       ) : null}
-      <p className="cs-life-hint">Scroll to zoom, drag to pan, click a date to drill in, click anything to edit.</p>
+      <p className="cs-life-hint">Scroll to zoom, drag to move.</p>
 
       {selection ? (
         <StoryItemEditor

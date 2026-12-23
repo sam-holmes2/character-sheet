@@ -1,6 +1,6 @@
 import './timeReading.css';
 import { useEffect, useMemo, useState } from 'react';
-import { shownModes, XP_MODES, minutesByMode, modeGaps, modeSegments, modeXpEarned, type ModeId, type ModeSegment } from '../../domain/modeInference';
+import { shownModes, minutesByMode, modeGaps, modeSegments, modeXpEarned, type ModeId, type ModeSegment } from '../../domain/modeInference';
 import { useSheetStore } from '../../state/useSheetStore';
 import { MODE_ART } from '../modeArt';
 import { ModeDonut, formatMins } from '../components/ModeDonut';
@@ -104,7 +104,7 @@ export function TimeSplitTab() {
       </div>
 
       <p className="cs-time-xp-line">
-        <strong>+{xp.total} XP</strong> from time in {XP_MODES.join(', ')}. Other modes log time only.
+        <strong>+{xp.total} XP</strong>
       </p>
 
       <div className="cs-time-strip" aria-hidden="true">
@@ -162,7 +162,6 @@ export function TimeSplitTab() {
         </select>
         <button type="button" className="cs-btn" disabled={!add.from || !add.to} onClick={addSpan}>Log it</button>
       </div>
-      <p className="cs-time-note">When nothing is detected (Mac idle, no session) the time shows as unlogged instead of stretching the last mode. Every change can be undone.</p>
     </section>
   );
 }

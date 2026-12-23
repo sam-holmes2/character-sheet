@@ -93,10 +93,6 @@ export function AlliesView() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
       <div className="cs-fullscreen-toolbar">
-        <span className="cs-muted" style={{ fontSize: '0.86rem' }}>
-          {sheet.allies.length} {sheet.allies.length === 1 ? 'ally' : 'allies'}
-        </span>
-
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
           <button
             type="button"
@@ -111,7 +107,7 @@ export function AlliesView() {
       {sheet.allies.length === 0 ? (
         <div className="cs-panel">
           <p className="cs-muted" style={{ margin: 0 }}>
-            No allies claimed yet. Click + Add Ally to add one.
+            Add a person, pet or keepsake that matters to you.
           </p>
         </div>
       ) : (
@@ -186,7 +182,7 @@ export function AlliesView() {
 
                   {ally.meaningfulDate && (
                     <div className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                      Date: {ally.meaningfulDate}
+                      {new Date(`${ally.meaningfulDate}T12:00`).toLocaleDateString([], { dateStyle: 'medium' })}
                     </div>
                   )}
                 </div>
@@ -232,18 +228,6 @@ export function AlliesView() {
                     Edit
                   </button>
 
-                  <button
-                    type="button"
-                    className="cs-btn cs-btn-danger"
-                    style={{
-                      fontSize: '0.76rem',
-                      padding: '0.18rem 0.48rem',
-                      marginLeft: 'auto',
-                    }}
-                    onClick={() => removeAlly(ally.id)}
-                  >
-                    Remove
-                  </button>
                 </div>
               </article>
             );
@@ -294,7 +278,7 @@ export function AlliesView() {
 
             {previewArt && <img src={previewArt} alt={formatArtLabel(displayedAllyKey(artKey))} className="cs-portrait-frame"
               style={{ width: '100%', height: 'min(30dvh, 240px)', objectFit: 'contain', flex: 'none' }} />}
-            <EditorPopout label={`Artwork · ${formatArtLabel(displayedAllyKey(artKey))}`} title="Artwork"
+            <EditorPopout label="Change picture" title="Artwork"
               open={artOpen} onOpenChange={setArtOpen}>
               <div
                 style={{
@@ -366,7 +350,7 @@ export function AlliesView() {
                   className="cs-input"
                   type="text"
                   required
-                  placeholder="e.g. Ember Fox or Trusted Friend"
+                  placeholder="Ember Fox"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
@@ -374,7 +358,7 @@ export function AlliesView() {
 
               <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
                 <span className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                  Meaningful date (optional)
+                  Special date
                 </span>
                 <input
                   className="cs-input"
@@ -392,26 +376,28 @@ export function AlliesView() {
               <textarea
                 className="cs-textarea"
                 rows={3}
-                placeholder="What does this companion, person, or keepsake mean to you?"
+                placeholder="What they mean to you"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </label>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem' }}>
-              <button
-                type="button"
-                className="cs-btn"
-                onClick={() => setModalOpen(false)}
-              >
-                Cancel
-              </button>
+              {editingAlly ? (
+                <button
+                  type="button"
+                  className="cs-btn cs-btn-danger"
+                  onClick={() => { removeAlly(editingAlly.id); setModalOpen(false); }}
+                >
+                  Remove
+                </button>
+              ) : null}
               <button
                 type="submit"
                 className="cs-btn cs-btn-gold"
                 disabled={!name.trim()}
               >
-                Claim &amp; Save
+                Save
               </button>
             </div>
           </form>

@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 
 test('a second tab waits, can explicitly take over and releases on close', async ({ page, context }) => {
-  const editor = '.cs-hud-header, .csm-header';
+  const editor = '.cs-hud-header, .csm-header, .csf-page';
   const move = { name: 'Move editing here' };
   await page.goto('/');
   await expect(page.locator(editor).first()).toBeVisible();

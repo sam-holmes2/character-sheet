@@ -3010,7 +3010,7 @@ dialog.cs-gear-picker .cs-avatar-option img { width: min(100%, 148px); height: a
 .cs-card-slot.is-confirm, .cs-card-slot.is-triage { border-left-color: #7cb6d9; }
 .cs-card-option.is-recommended { border-color: var(--cs-xp-today); }
 .cs-card-reveal { margin: 10px 0 4px; padding: 10px 14px; border: 1px dashed var(--cs-border-strong); border-radius: 8px; background: transparent; color: var(--cs-ink-muted); font: inherit; cursor: pointer; }
-.cs-card-error { margin: 6px 0 0; color: var(--cs-danger-ember); font-size: 0.9rem; }
+.cs-card-error { margin: 6px 0 0; color: #f2a48f; font-size: 0.95rem; }
 
 /* Global Sensitive toggle */
 .cs-sensitive-toggle { align-self: flex-end; padding: 2px 9px; border: 1px solid var(--cs-border); border-radius: 999px; background: transparent; color: var(--cs-ink-dim); font: inherit; font-size: 0.78rem; cursor: pointer; }
@@ -4374,6 +4374,8 @@ html { scroll-padding-bottom: 110px; }
   z-index: 1;
 }
 .cs-object-editor > div:last-child { background: var(--cs-surface); padding-block: .4rem; }
+/* The box being typed in scrolls clear of the Save button pinned below it. */
+:is(.cs-object-editor, .cs-quest-editor) :is(input, textarea, select) { scroll-margin-bottom: 5rem; }
 .cs-object-editor label > .cs-muted { font-size: .92rem !important; }
 .cs-quest-editor > div:first-child,
 .cs-quest-editor > div:first-child > div,

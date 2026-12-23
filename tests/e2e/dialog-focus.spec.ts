@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { showHeader } from './sections';
 
 /**
  * CS-159: every v2 panel opened from the keyboard is a modal dialog, takes focus on open and hands it
@@ -15,7 +16,7 @@ type Panel = { name: string; launcher: (page: Page) => Locator };
 const tab = (id: string) => (page: Page) => page.locator(`.cs-section-tab[data-tab="${id}"]`);
 const dock = (label: string) => (page: Page) => page.locator('.cs-dock-btn', { hasText: label });
 const phoneSection = (label: string) => (page: Page) =>
-  page.locator('.csm-sections button', { hasText: new RegExp(`^${label}$`) });
+  page.locator('.csf-tiles button, .csf-more button', { has: page.getByText(label, { exact: true }) });
 const sheetButton = (page: Page) => page.getByRole('button', { name: 'Open Character Sheet', exact: true });
 
 const DESKTOP: Panel[] = [
@@ -31,7 +32,7 @@ const DESKTOP: Panel[] = [
 
 const PHONE: Panel[] = [
   { name: 'Character Sheet', launcher: sheetButton },
-  ...['Inventory', 'Allies', 'Achievements', 'Story', 'Stats', 'Counters', 'Workout', 'Settings'].map((label) => ({
+  ...['Weapons', 'Armor', 'Allies', 'Achievements', 'Story', 'Stats', 'Counters', 'Workout', 'Settings'].map((label) => ({
     name: `Section ${label}`,
     launcher: phoneSection(label),
   })),
@@ -67,6 +68,7 @@ test.describe('Dialog focus return', () => {
       test(`${viewport}: ${panel.name} is a modal dialog that takes and returns focus`, async ({ page, isMobile }) => {
         test.skip(isMobile !== (viewport === 'phone'), `${viewport} matrix runs on its own project`);
         await ready(page, isMobile);
+        if (panel.name === 'Character Sheet') await showHeader(page, isMobile);
 
         const launcher = panel.launcher(page);
         await launcher.focus();
@@ -86,6 +88,7 @@ test.describe('Dialog focus return', () => {
   for (const [panel, label] of [['Skills', 'Strongest skills'], ['Achievements', 'Achievements']] as const) {
     test(`Sheet overview returns focus after ${panel}`, async ({ page, isMobile }) => {
       await ready(page, isMobile);
+      await showHeader(page, isMobile);
       const launcher = sheetButton(page);
       for (const exit of ['Escape', 'Close']) {
         await launcher.press('Enter');
@@ -103,6 +106,7 @@ test.describe('Dialog focus return', () => {
 
   test('Tab wraps past the final Quest date without skipping its segments', async ({ page, isMobile }) => {
     await ready(page, isMobile);
+    await showHeader(page, isMobile);
     const launcher = sheetButton(page);
     await launcher.press('Enter');
     await page.getByRole('dialog', { name: 'Character Sheet' }).getByRole('button', { name: /^Main Quest/ }).press('Enter');
@@ -136,19 +140,20 @@ test.describe('Dialog focus return', () => {
 
   test('the inner Ally editor wraps and closes before its parent panel', async ({ page, isMobile }) => {
     await ready(page, isMobile);
+    await showHeader(page, isMobile);
     const launcher = sheetButton(page);
     await launcher.press('Enter');
     await page.getByRole('dialog', { name: 'Character Sheet' }).getByRole('button', { name: /^Ally/ }).press('Enter');
     const allies = page.getByRole('dialog', { name: /^Allies/ });
     await allies.getByRole('button', { name: '+ Add Ally' }).press('Enter');
     const editor = page.getByRole('dialog', { name: 'Add Ally' });
-    const buttons = editor.locator('button:enabled:visible');
-    await buttons.last().focus();
+    const controls = editor.locator('button:enabled:visible, input:enabled:visible, textarea:enabled:visible');
+    await controls.last().focus();
     for (let i = 0; i < 5; i++) {
       await page.keyboard.press('Tab');
-      await expect(buttons.first()).toBeFocused();
+      await expect(controls.first()).toBeFocused();
       await page.keyboard.press('Shift+Tab');
-      await expect(buttons.last()).toBeFocused();
+      await expect(controls.last()).toBeFocused();
     }
     await page.keyboard.press('Escape');
     await expect(editor).toHaveCount(0);

@@ -1,0 +1,9 @@
+/* CS-164: one list of what the phone will show, used in Settings and in the sheet's chat. */
+.cs-scheduled h3 { margin: 0.6rem 0 0.3rem; }
+.cs-scheduled label { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; }
+.cs-scheduled :is(select, textarea, input[type='time']) { min-height: 44px; padding: 0.4rem 0.6rem; font: inherit; color: var(--cs-ink); background: var(--cs-bg-deep); border: 1px solid var(--cs-border-strong); border-radius: 6px; }
+.cs-scheduled input[type='checkbox'] { flex: none; width: 22px; height: 22px; }
+.cs-scheduled .cs-btn { min-height: 44px; }
+.cs-scheduled-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0; border-top: 1px solid var(--cs-border); }
+.cs-scheduled-row strong { flex: 1 1 100%; }
+.cs-scheduled-row textarea { flex: 1 1 100%; }

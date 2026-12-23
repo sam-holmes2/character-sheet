@@ -1,3 +1,5 @@
+import { PlainError } from '../domain/plainError';
+
 /** Google sign-in for Drive (drive.file scope). Reading and writing lives in driveOpTransport.ts. */
 export interface DriveSyncSettings {
   googleClientId?: string;
@@ -30,6 +32,7 @@ interface GisWindow {
 }
 
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+const NOT_FINISHED = 'Google sign-in was not finished. Nothing has changed. Try again when you are ready.';
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 let gisLoadPromise: Promise<void> | null = null;
@@ -182,11 +185,11 @@ export class GoogleDriveSignIn implements DriveSignIn {
   /** Must run from a click: Google opens a popup. */
   async connect(clientId: string): Promise<void> {
     const id = clientId.trim();
-    if (!id) throw new Error('Enter your Google OAuth Client ID first.');
+    if (!id) throw new PlainError('Add your Google client ID in Settings, under Advanced, then sign in again.');
     if (typeof window === 'undefined') throw new Error('Google sign-in requires a browser window.');
     await loadGisScript();
     const oauth2 = (window as unknown as GisWindow).google?.accounts?.oauth2;
-    if (!oauth2?.initTokenClient) throw new Error('Google sign-in is unavailable.');
+    if (!oauth2?.initTokenClient) throw new PlainError('Google sign-in did not open. Nothing has changed. Try again in a minute.');
     const resp = await new Promise<GisTokenResponse>((resolve, reject) => {
       oauth2
         .initTokenClient({
@@ -194,9 +197,9 @@ export class GoogleDriveSignIn implements DriveSignIn {
           scope: DRIVE_FILE_SCOPE,
           callback: (r) =>
             r.error || !r.access_token
-              ? reject(new Error(r.error_description || r.error || 'Google sign-in was declined.'))
+              ? reject(new PlainError(NOT_FINISHED))
               : resolve(r),
-          error_callback: (err) => reject(new Error(err.message || err.type || 'Google sign-in was closed.')),
+          error_callback: (err) => reject(new PlainError(err.type === 'popup_failed_to_open' ? 'Your browser blocked the Google window. Allow pop-ups for this page, then try again.' : NOT_FINISHED)),
         })
         .requestAccessToken({ prompt: '' });
     });

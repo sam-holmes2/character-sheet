@@ -95,7 +95,7 @@ test('storage that fails to read once does not cost the sheet', async ({ page })
   // Storage comes back while the app is still open: this visit's blank sheet must not be written.
   await page.evaluate(() => (window as unknown as { heal(): void }).heal());
   await page.getByRole('button', { name: 'Carry on without saving' }).click();
-  await expect(page.getByRole('button', { name: 'Not saved on device' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Not saved(?: on device|\. Tap to back up)$/ })).toBeVisible();
   expect((await get(page, 'sheet')).name).toBe('Mira');
   await page.reload();
   await expect(stopped(page)).toHaveCount(0);

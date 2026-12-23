@@ -28,6 +28,7 @@ import {
   type LifePeriod,
   type MainQuestSummary,
   type MeasureId,
+  type Minion,
   type PlayerText,
   type Quest,
   type QuestStep,
@@ -304,6 +305,7 @@ const skill: Shape<SkillMastery & { unplaced?: true }> = {
   playerText: opt(obj(playerText)),
   unplaced: opt(oneOf([true])),
 };
+const minion: Shape<Minion> = { id: need(id), name: need(str, ''), sensitive: opt(bool) };
 const enemy: Shape<Enemy & { unplaced?: true }> = {
   id: need(id),
   name: need(str, ''),
@@ -315,6 +317,8 @@ const enemy: Shape<Enemy & { unplaced?: true }> = {
   desc: need(str, ''),
   counter: need(str, ''),
   counterSkillIds: need(list(str), []),
+  minions: opt(rows('minion', minion)),
+  artKey: opt(str),
   pinned: opt(bool),
   sensitive: opt(bool),
   playerText: opt(obj(playerText)),
@@ -482,7 +486,7 @@ export const restKind = oneOf([...REST_KINDS, ...LEGACY_REST_KINDS]);
 
 /** Row and payload shapes shared with the synced-op parser. */
 export const SHAPES = {
-  measures, outcome, quest, skill, enemy, playerText, achievement, ally, inventoryItem, journalEntry,
+  measures, outcome, quest, skill, enemy, minion, playerText, achievement, ally, inventoryItem, journalEntry,
   timelineEvent, lifePeriod, activityMenu, earnedTitle, mainQuest, headerConfig, workoutSession, workoutPlan,
 };
 

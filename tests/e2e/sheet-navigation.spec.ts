@@ -5,6 +5,8 @@ test('all sections stay visible without a More button on portrait screens', asyn
   for (const width of [1440, 800, 741, 601, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.locator(width > 600 ? '.cs-hud-header' : '.csm-bar')).toBeVisible();
+    // On the phone's Sheet tab the sheet is the page; its other tabs carry the button.
+    if (width <= 600) await page.locator('.csm-bar [data-tab="quests"]').click();
     const logo = page.getByRole('button', { name: 'Open Character Sheet', exact: true });
     await logo.press('Enter');
     const overview = page.getByRole('dialog', { name: 'Character Sheet', exact: true });
@@ -33,8 +35,12 @@ test('all sections stay visible without a More button on portrait screens', asyn
       await page.keyboard.press('Escape');
       await expect(page.locator('section[aria-label="Quests"]').getByTestId('main-quest-bar')).toBeVisible();
     } else {
-      await expect(nav.locator('button:visible')).toHaveCount(8);
       await expect(page.locator('.csm-bar button:visible')).toHaveCount(5);
+      await page.locator('.csm-bar [data-tab="sheet"]').click();
+      await expect(page.locator('.csf-tiles button:visible')).toHaveCount(6);
+      await expect(page.locator('.csf-more button:visible')).toHaveCount(5);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.locator('.csm-bar [data-tab="quests"]').click();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.getByTestId('main-quest-bar').click();
@@ -44,11 +50,12 @@ test('all sections stay visible without a More button on portrait screens', asyn
 });
 
 for (const blank of [true, false]) {
-  test(`sheet overview opens each destination on a ${blank ? 'blank' : 'populated'} sheet`, async ({ page }) => {
+  test(`sheet overview opens each destination on a ${blank ? 'blank' : 'populated'} sheet`, async ({ page, isMobile }) => {
     if (blank) await page.addInitScript(() => localStorage.setItem('cs-own-sheet', '1'));
     await page.goto('/');
     const launcher = page.getByRole('button', { name: 'Open Character Sheet', exact: true });
     const overview = page.getByRole('dialog', { name: 'Character Sheet', exact: true });
+    if (isMobile) await page.locator('.csm-bar [data-tab="quests"]').click();
     for (const [link, destination] of [
       ['Main Quest', 'Quests'], ['Vitals', 'Stats'], ['Strongest skills', 'Skills'], ['Enemy', 'Enemies'],
       ['Ally', 'Allies'], ['Inventory', 'Inventory'], ['Achievements', 'Achievements'], ['Story', 'Story'],

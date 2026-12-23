@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { checkInputs, screenInputs, verifyAndroid } from './core-build';
+import { checkInputs, pruneUnreferencedStock, screenInputs, verifyAndroid } from './core-build';
 
 let root: string;
 function write(name: string, text: string) {
@@ -49,4 +49,23 @@ it('refuses changed, extra and missing Android assets', () => {
   expect(check).toThrow(/missing/);
   write('phone/cordova.js', 'unexpected');
   expect(check).toThrow(/Unexpected/);
+});
+
+it('the phone build drops only stock pictures no built file names', () => {
+  const out = mkdtempSync(join(tmpdir(), 'cs-prune-'));
+  const [used, viaJson, unused] = ['a', 'b', 'c'].map((c) => c.repeat(64));
+  mkdirSync(join(out, 'assets', 'stock', 'allies'), { recursive: true });
+  for (const h of [used, viaJson, unused]) writeFileSync(join(out, 'assets', 'stock', `${h}.webp`), 'img');
+  writeFileSync(join(out, 'assets', 'stock', 'allies', 'named-by-hand.webp'), 'img');
+  writeFileSync(join(out, 'assets', 'stock', 'dog-pale-golden.webp'), 'img');
+  mkdirSync(join(out, 'assets', 'js'), { recursive: true });
+  // Code may name a picture with another extension; the hash is what counts.
+  writeFileSync(join(out, 'assets', 'js', 'app.js'), `const a = "/assets/stock/${used}.png";`);
+  writeFileSync(join(out, 'paintings.json'), JSON.stringify({ x: `/assets/stock/${viaJson}.webp` }));
+  writeFileSync(join(out, 'index.html'), '<html></html>');
+  expect(pruneUnreferencedStock(out)).toEqual({ removed: 1, bytes: 3 });
+  const left = (p: string) => existsSync(join(out, 'assets', 'stock', p));
+  expect([left(`${used}.webp`), left(`${viaJson}.webp`), left(`${unused}.webp`)]).toEqual([true, true, false]);
+  expect(left('allies/named-by-hand.webp') && left('dog-pale-golden.webp')).toBe(true);
+  rmSync(out, { recursive: true, force: true });
 });

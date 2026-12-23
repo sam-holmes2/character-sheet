@@ -1,4 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
+import { showHeader } from './sections';
 
 /**
  * CS-54: Skill and Enemy cards show a milestone track marked I to V, and both popouts get
@@ -15,6 +16,7 @@ const beltTier = (mastery: number) => [0, 20, 45, 70, 90].filter((min) => master
 const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
 
 async function openRoster(page: Page, section: 'Skills' | 'Enemies') {
+  await showHeader(page, test.info().project.name.startsWith('mobile'));
   await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
   const overview = page.getByRole('dialog', { name: 'Character Sheet', exact: true });
   await overview.getByRole('button', { name: section === 'Skills' ? /^Strongest skills/ : /^Enemy/ }).click();
@@ -79,7 +81,7 @@ test.describe('Rank milestones and roster sort (CS-54)', () => {
     test.slow();
     const phone = testInfo.project.name === 'mobile-chromium';
     await page.goto('/?demo=steve', { waitUntil: 'load' });
-    await expect(page.getByRole('button', { name: 'Open Character Sheet', exact: true })).toBeVisible();
+    await expect(page.locator('.cs-hud-header, .csf-page').first()).toBeVisible();
     // Boot normalizes the example roster and adds stock entries absent from the raw fixture.
     await expect.poll(() => savedSheetJson(page), { timeout: 15000 }).toContain('"name":"Steve"');
     const steve = await savedRoster(page);

@@ -1,3 +1,4 @@
+import { PlainError, plainWords } from '../../domain/plainError';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { isUntouchedBlankSheet } from '../../domain/blankSheet';
 import { QUICKSTART_PROMPT, readQuickstartReply } from '../../domain/quickstart';
@@ -111,7 +112,7 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
       if (words) void savePastedChat(words).catch(() => notify('Your sheet is filled in, but the pasted answer could not be kept in Past chats.'));
       keepOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'That could not be read. Try copying it again.');
+      setError(plainWords(err, 'That could not be read. Your sheet has not changed. Copy all of it again and paste it here.'));
     }
   };
 
@@ -124,12 +125,12 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
       try {
         return JSON.parse(text) as unknown;
       } catch {
-        throw new Error('That file is not a Character Sheet export.');
+        throw new PlainError('That is not a Character Sheet file, or it is damaged. Your sheet has not changed. Choose a backup, which ends in .json.');
       }
     });
   };
   const filePicker = (
-    <label className="cs-quickstart-field">
+    <label className="cs-quickstart-file">
       Or import a sheet file
       <input type="file" accept=".json,application/json" onChange={(e) => void loadFile(e)} />
     </label>
@@ -143,7 +144,7 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
       <section className="cs-quickstart" aria-label="Quickstart">
         <Banner title="Let me get to know you" />
         <div className="cs-quickstart-body">
-        <p>We can talk right here. I ask one easy question at a time, and you choose what goes on your sheet.</p>
+        <p>I ask one easy question at a time. You choose what goes on your sheet.</p>
         <div className="cs-quickstart-actions">
           <button type="button" className="cs-btn cs-btn-gold is-wide" onClick={talk}>
             Talk with me here
@@ -158,9 +159,9 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
         {otherApp ? (
           <>
         <ol className="cs-quickstart-steps">
-          <li>Copy my interview and paste it into an AI app you already use.</li>
-          <li>Chat in your own words. Pick how I talk, and skip anything you like.</li>
-          <li>Copy the finished sheet it writes, and paste it here.</li>
+          <li>Paste my interview into an AI app you use.</li>
+          <li>Answer it, and skip anything you like.</li>
+          <li>Paste the sheet it writes below.</li>
         </ol>
         <p>Your answers go to the company behind that AI app, so share only what you are happy to.</p>
         <button type="button" className="cs-btn cs-btn-gold is-wide" style={{ marginBottom: '0.8rem' }} onClick={() => void copy()}>

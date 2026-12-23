@@ -1,4 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
+import { addToRoster, closeAll, openRoster, openSection } from './sections';
 
 /**
  * CS-235: the Ally editor's Artwork and the Inventory editor's linked Skills, Enemies & Quests open
@@ -26,15 +27,6 @@ async function startOwnSheet(page: Page) {
   await page.goto('/', { waitUntil: 'load' });
   await page.getByRole('button', { name: 'Start my own sheet' }).click();
   await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
-}
-
-/** Both widths: the sheet overview's Ally and Inventory links (as manual-edit.spec.ts). */
-async function openFromOverview(page: Page, link: 'Ally' | 'Inventory' | 'Enemy', destination: 'Allies' | 'Inventory' | 'Enemies') {
-  await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: new RegExp('^' + link) }).click();
-  const view = page.getByRole('dialog', { name: new RegExp('^' + destination) });
-  await expect(view).toBeVisible();
-  return view;
 }
 
 /** Keyboard opens the pop-out over its editor and focus moves into it, with nothing native left to expand. */
@@ -102,15 +94,17 @@ test.describe('Editor pop-outs (CS-235)', () => {
     test.skip(!['desktop-chromium', 'mobile-chromium'].includes(testInfo.project.name), 'one desktop and one phone journey');
   });
 
-  test('editor-popouts: a visitor picks Ally artwork in a pop-out and Escape returns to the editor with typed text and the choice kept', async ({ page }) => {
+  test('editor-popouts: a visitor picks Ally artwork in a pop-out and Escape returns to the editor with typed text and the choice kept', async ({ page, isMobile: phone }) => {
     await startOwnSheet(page);
-    const allies = await openFromOverview(page, 'Ally', 'Allies');
+    const allies = await openSection(page, 'Allies', phone);
     await allies.getByRole('button', { name: '+ Add Ally' }).click();
     const editor = page.getByRole('dialog', { name: 'Add Ally' });
     await editor.getByRole('textbox', { name: 'Name' }).fill('Bramble the Hedgehog');
     await editor.getByRole('textbox', { name: 'Description' }).fill('Rolls up when the week gets loud.');
 
-    const button = editor.getByRole('button', { name: /^Artwork · / });
+    const button = editor.getByRole('button', { name: 'Change picture', exact: true });
+    const picture = (dialog: Locator) => dialog.locator('img.cs-portrait-frame').first();
+    const firstPicture = (await picture(editor).getAttribute('src'))!;
     let pop = await keyboardOpen(page, editor, button, 'Artwork');
     const choice = pop.locator('button[aria-pressed="false"]').nth(1);
     const label = (await choice.getAttribute('title'))!;
@@ -120,7 +114,8 @@ test.describe('Editor pop-outs (CS-235)', () => {
     await expect(pop.locator('button[aria-pressed="true"]')).toHaveCount(1);
     await escapeBack(page, editor, pop, button);
 
-    await expect(button).toHaveText(`Artwork · ${label}`);
+    const chosenPicture = (await picture(editor).getAttribute('src'))!;
+    expect(chosenPicture).not.toBe(firstPicture);
     await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue('Bramble the Hedgehog');
     await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue('Rolls up when the week gets loud.');
     expect(await savedSheetJson(page)).not.toContain('Bramble the Hedgehog');
@@ -135,35 +130,29 @@ test.describe('Editor pop-outs (CS-235)', () => {
     await page.mouse.click(4, 4);
     await expect(pop).toHaveCount(0);
     await expect(editor).toBeVisible();
-    await expect(button).toHaveText(`Artwork · ${label}`);
+    await expect(picture(editor)).toHaveAttribute('src', chosenPicture);
 
-    await editor.getByRole('button', { name: 'Claim & Save' }).click();
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(editor).toHaveCount(0);
     await expect.poll(async () => (await saved(page)).allies.filter((a) => a.name === 'Bramble the Hedgehog')).toHaveLength(1);
 
     // Reopening the saved Ally shows the same artwork.
     await allies.locator('.cs-ally-card', { hasText: 'Bramble the Hedgehog' }).getByRole('button', { name: 'Edit', exact: true }).click();
     const edit = page.getByRole('dialog', { name: 'Edit Ally' });
-    await expect(edit.getByRole('button', { name: /^Artwork · / })).toHaveText(`Artwork · ${label}`);
-    await escapeTwice(page, allies, edit, edit.getByRole('button', { name: /^Artwork · / }), 'Artwork');
+    await expect(picture(edit)).toHaveAttribute('src', chosenPicture);
+    await escapeTwice(page, allies, edit, edit.getByRole('button', { name: 'Change picture', exact: true }), 'Artwork');
   });
 
-  test('editor-popouts: a visitor links Skills, Enemies and Quests in a pop-out and Escape returns to the editor with the count and typed text kept', async ({ page }) => {
+  test('editor-popouts: a visitor links Skills, Enemies and Quests in a pop-out and Escape returns to the editor with the count and typed text kept', async ({ page, isMobile: phone }) => {
     await startOwnSheet(page);
     // Build the same editable item and link targets with or without a starter catalogue.
-    const enemies = await openFromOverview(page, 'Enemy', 'Enemies');
-    await enemies.getByRole('button', { name: 'Skills', exact: true }).click();
-    const skills = page.getByRole('dialog', { name: 'Skills', exact: true });
+    const skills = await openRoster(page, 'skill', phone);
     for (const name of ['Tide Reading', 'Rope Splicing']) {
-      await skills.getByRole('button', { name: '+ Add Skill' }).click();
-      const form = skills.getByRole('form', { name: 'Add Skill' });
-      await form.getByLabel('Skill name').fill(name);
-      await form.getByRole('button', { name: 'Add', exact: true }).click();
+      await addToRoster(page, skills, 'skill', phone, { name });
       await expect.poll(() => savedSheetJson(page)).toContain(name);
     }
-    await page.keyboard.press('Escape');
-    await expect(skills).toHaveCount(0);
-    const inventory = await openFromOverview(page, 'Inventory', 'Inventory');
+    await closeAll(page);
+    const inventory = await openSection(page, 'Inventory', phone);
     await inventory.getByRole('button', { name: '+ Add Weapon', exact: true }).click();
     const add = page.getByRole('dialog', { name: 'Add Inventory Item' });
     await add.getByRole('button', { name: 'Custom item' }).click();
@@ -178,9 +167,9 @@ test.describe('Editor pop-outs (CS-235)', () => {
     const before = (await saved(page)).inventory.find((i) => i.id === itemId)!.linkedIds?.length ?? 0;
     await editor.getByRole('textbox', { name: 'Description' }).fill('Rewritten by hand before linking.');
 
-    const button = editor.getByRole('button', { name: /^Linked Skills, Enemies & Quests/ });
-    await expect(button).toHaveText(`Linked Skills, Enemies & Quests (${before})`);
-    const pop = await keyboardOpen(page, editor, button, 'Linked Skills, Enemies & Quests');
+    const button = editor.getByRole('button', { name: /^Links/ });
+    await expect(button).toHaveText(`Links (${before})`);
+    const pop = await keyboardOpen(page, editor, button, 'Links');
     for (const _ of [0, 1]) {
       const target = pop.locator('button[aria-pressed="false"]').first();
       await target.focus();
@@ -189,7 +178,7 @@ test.describe('Editor pop-outs (CS-235)', () => {
     await expect(pop.locator('button[aria-pressed="true"]')).toHaveCount(before + 2);
     await escapeBack(page, editor, pop, button);
 
-    await expect(button).toHaveText(`Linked Skills, Enemies & Quests (${before + 2})`);
+    await expect(button).toHaveText(`Links (${before + 2})`);
     await expect(editor.getByRole('combobox', { name: 'Name' })).toHaveValue(itemName);
     await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue('Rewritten by hand before linking.');
     expect(await savedSheetJson(page)).not.toContain('Rewritten by hand before linking.');
@@ -203,8 +192,8 @@ test.describe('Editor pop-outs (CS-235)', () => {
     // Reopening the saved item shows the same count.
     await inventory.locator('.cs-inv-card', { hasText: itemName }).getByRole('button', { name: 'Edit', exact: true }).click();
     const reopened = page.getByRole('dialog', { name: 'Edit Inventory Item' });
-    const relinks = reopened.getByRole('button', { name: /^Linked Skills/ });
-    await expect(relinks).toHaveText(`Linked Skills, Enemies & Quests (${before + 2})`);
-    await escapeTwice(page, inventory, reopened, relinks, 'Linked Skills, Enemies & Quests');
+    const relinks = reopened.getByRole('button', { name: /^Links/ });
+    await expect(relinks).toHaveText(`Links (${before + 2})`);
+    await escapeTwice(page, inventory, reopened, relinks, 'Links');
   });
 });

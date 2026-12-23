@@ -11,12 +11,21 @@
 .cs-sheet-chat-page p { margin: 0 0 0.7rem; }
 .cs-sheet-chat a { display: inline-block; padding: 0.2rem 0; color: var(--cs-quest-gold); text-decoration: underline; }
 .cs-sheet-chat-options { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.6rem; }
+/* Scrolls on its own, so a small phone with the keyboard open still shows the box to type in. */
+.cs-sheet-chat-help { flex: none; max-height: 13rem; overflow-y: auto; margin-bottom: 0.6rem; padding: 0.6rem 0.75rem; border: 1px solid var(--cs-border-strong); border-radius: 6px; background: var(--cs-bg-deep); }
+.cs-sheet-chat-help p { margin: 0 0 0.4rem; }
+.cs-sheet-chat-help a { color: inherit; font-weight: 700; }
 .cs-sheet-chat-offer { margin-top: 0.5rem; }
+.cs-sheet-chat-offer .cs-sheet-chat-waiting { margin: 0 0 0.35rem; font-size: 0.85rem; font-weight: 600; color: var(--cs-quest-gold); }
+.cs-sheet-chat-offer li > ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
 .cs-sheet-chat-offer .cs-btn + .cs-btn { margin-left: 0.45rem; }
+.cs-sheet-chat-day { margin: 0.4rem 0; text-align: center; font-size: 0.8rem; color: var(--cs-ink-muted, var(--cs-ink)); }
 .cs-sheet-chat-foot { margin: 0; font-size: 0.8rem; color: var(--cs-ink-muted, var(--cs-ink)); }
 .cs-sheet-chat-fact { display: grid; gap: 0.35rem; margin-bottom: 0.9rem; justify-items: start; }
 .cs-sheet-chat-fact textarea { width: 100%; padding: 0.5rem; font: inherit; color: var(--cs-ink); background: var(--cs-bg-deep); border: 1px solid var(--cs-border-strong); border-radius: 6px; }
 .cs-key-kinds { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.8rem; }
+.cs-key-setup .cs-key-get { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin-bottom: 0.8rem; font-size: 1rem; text-decoration: none; }
+.cs-key-setup .cs-card-error { margin: -0.3rem 0 0.8rem; }
 .cs-key-setup ol { margin: 0 0 0.8rem; padding-left: 1.3rem; }
 .cs-key-setup li { margin-bottom: 0.4rem; }
 .cs-key-note { margin-bottom: 0.8rem; padding: 0.7rem; background: var(--cs-bg-deep); border: 1px solid var(--cs-border); border-radius: 6px; }

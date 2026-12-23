@@ -145,11 +145,11 @@ export function TierPicker({
           preview={(n) => preview(n === null ? null : score(n))}
           save={(n) => commit(score(n))}
         />
-        <div className="cs-tier-actions">
-          <button type="button" className="cs-btn" disabled={!canUndo} onClick={() => undo()}>
-            Undo last edit
-          </button>
-        </div>
+        {canUndo ? (
+          <div className="cs-tier-actions">
+            <button type="button" className="cs-btn" onClick={() => undo()}>Undo last edit</button>
+          </div>
+        ) : null}
         {skill && (
           <button
             type="button"

@@ -4,9 +4,23 @@ import { remindsFor } from '../domain/questSchedule';
 import type { Quest, SheetV2 } from '../domain/types';
 import { isNativeApp } from '../platform';
 import { reconcileNativeNotifications } from './nativeNotify';
+import { withPrefs, type Outreach } from '../domain/outreach';
+import { refreshOutreach, updateOutreach } from './outreach';
 import { IndexedDbStorageAdapter } from './storage';
 
 export const OPEN_CHECKIN_TAB_EVENT = 'cs-open-checkin-tab';
+
+/** Remembered until the phone screen takes it: a tap that starts the app arrives before that screen exists. */
+let checkInWanted = false;
+export function openCheckInTab(): void {
+  checkInWanted = true;
+  window.dispatchEvent(new Event(OPEN_CHECKIN_TAB_EVENT));
+}
+export function takeCheckInRequest(): boolean {
+  const wanted = checkInWanted;
+  checkInWanted = false;
+  return wanted;
+}
 
 export interface MobileNotifySettings {
   pushRelayUrl?: string;
@@ -25,10 +39,33 @@ export async function loadNativeNotifyPrefs(): Promise<NativeNotifyPrefs> {
   }
 }
 
+export async function saveNativeNotifyPrefs(prefs: NativeNotifyPrefs, sheet: SheetV2): Promise<void> {
+  const settings = await settingsStorage.loadSettings<MobileNotifySettings>();
+  await settingsStorage.saveSettings<MobileNotifySettings>({ ...settings, nativeNotify: prefs });
+  await reconcileAppNotifications(sheet);
+}
+
+export interface PopUps { chat: boolean; quests: boolean; checkIns: boolean }
+
+/** What this person mainly uses the app for decides what pops up. */
+export async function choosePopUps(sheet: SheetV2, pick: PopUps): Promise<Outreach> {
+  const prefs = await loadNativeNotifyPrefs();
+  await saveNativeNotifyPrefs({ ...prefs, questsEnabled: pick.quests, checkInEnabled: pick.checkIns }, sheet);
+  return updateOutreach(sheet, (now) => withPrefs(now, { ...now.prefs, on: pick.chat }, Date.now()));
+}
+
+/** A reminder they asked for must arrive, even if quest reminders were off. */
+export async function allowQuestReminders(sheet: SheetV2): Promise<void> {
+  const prefs = await loadNativeNotifyPrefs();
+  if (!prefs.questsEnabled) await saveNativeNotifyPrefs({ ...prefs, questsEnabled: true }, sheet);
+}
+
 export async function reconcileAppNotifications(sheet: SheetV2, now: Date = new Date()): Promise<void> {
   if (!isNativeApp()) return;
   const prefs = await loadNativeNotifyPrefs();
   await reconcileNativeNotifications(sheet, prefs, now);
+  // Not waited for: Google may take a while to answer.
+  void refreshOutreach(sheet, now);
 }
 
 const activeTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -80,10 +117,10 @@ export async function showReminderNotification(
 export async function sendTestNotification(): Promise<{ ok: boolean; message: string }> {
   const perm = await requestNotificationPermission();
   if (perm === 'unsupported') {
-    return { ok: false, message: 'Notifications are not supported in this browser.' };
+    return { ok: false, message: 'This browser cannot show notifications. Try another browser, or the Android app.' };
   }
   if (perm !== 'granted') {
-    return { ok: false, message: 'Notification permission was denied in browser settings.' };
+    return { ok: false, message: 'Notifications are off for this site. Turn them on in your browser’s settings, then try again.' };
   }
   const shown = await showReminderNotification(
     'Character Sheet',
@@ -91,8 +128,8 @@ export async function sendTestNotification(): Promise<{ ok: boolean; message: st
     'cs-test-notification',
   );
   return shown
-    ? { ok: true, message: 'Test notification sent.' }
-    : { ok: false, message: 'Could not display notification.' };
+    ? { ok: true, message: 'Test sent.' }
+    : { ok: false, message: 'The test did not show. Check that notifications are on for this browser, then try again.' };
 }
 
 export function cancelQuestReminder(questId: string): void {
@@ -160,14 +197,14 @@ export async function subscribeWebPush(
   quests: readonly Quest[],
 ): Promise<{ ok: boolean; message: string }> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-    return { ok: false, message: 'Web Push requires an installed PWA / HTTPS service worker.' };
+    return { ok: false, message: 'This browser cannot get reminders while the app is closed. Install the app from your browser’s menu, then try again.' };
   }
   const perm = await requestNotificationPermission();
   if (perm !== 'granted') {
-    return { ok: false, message: 'Allow notifications first to enable mobile push reminders.' };
+    return { ok: false, message: 'Notifications are off for this site. Turn them on in your browser’s settings, then try again.' };
   }
   if (!vapidPublicKey.trim() || !relayUrl.trim()) {
-    return { ok: false, message: 'Enter both your VAPID public key and personal push relay URL.' };
+    return { ok: false, message: 'Fill in both boxes first: the public key and the relay address.' };
   }
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.subscribe({
@@ -185,7 +222,7 @@ export async function subscribeWebPush(
     body: JSON.stringify({ subscription: sub.toJSON(), schedules }),
   });
   if (!res.ok) {
-    return { ok: false, message: `Push relay returned status ${res.status}.` };
+    return { ok: false, message: 'Your relay did not accept that. Check its address and try again.' };
   }
-  return { ok: true, message: `Subscribed mobile push for ${schedules.length} timed quest(s).` };
+  return { ok: true, message: `Reminders are on for ${schedules.length} timed ${schedules.length === 1 ? 'quest' : 'quests'}.` };
 }

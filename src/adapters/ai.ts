@@ -49,7 +49,7 @@ export interface AISettings {
 }
 
 /** CS-230: roster creation and player wording are the player's own saves, never a model's. */
-const PLAYER_ONLY_OPS: ReadonlySet<SheetOperation['type']> = new Set(['addSkill', 'addEnemy', 'editRosterText']);
+const PLAYER_ONLY_OPS: ReadonlySet<SheetOperation['type']> = new Set(['addSkill', 'addEnemy', 'editRosterText', 'upsertMinion', 'removeMinion', 'editDetails']);
 
 export function modelOperations(raw: unknown): SheetOperation[] {
   return Array.isArray(raw) ? (raw as SheetOperation[]).filter((op) => !PLAYER_ONLY_OPS.has(op?.type)) : [];
@@ -135,6 +135,12 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
       return `Add Skill "${op.skill.name}"`;
     case 'addEnemy':
       return `Add Enemy "${op.enemy.name}"`;
+    case 'upsertMinion':
+      return `Minion "${op.minion.name}"`;
+    case 'removeMinion':
+      return `Remove a minion of "${sheet.enemies.find((e) => e.id === op.enemyId)?.name ?? op.enemyId}"`;
+    case 'editDetails':
+      return `Change the words on "${[...sheet.allies, ...sheet.inventory, ...sheet.story.lifePeriods].find((x) => x.id === op.id)?.name ?? [...sheet.achievements, ...sheet.story.timelineEvents].find((x) => x.id === op.id)?.title ?? op.id}"`;
     case 'editRosterText': {
       const row = op.targetKind === 'skill' ? sheet.skills.find((s) => s.id === op.id) : sheet.enemies.find((e) => e.id === op.id);
       return `Rename or describe "${row?.name ?? op.id}"`;

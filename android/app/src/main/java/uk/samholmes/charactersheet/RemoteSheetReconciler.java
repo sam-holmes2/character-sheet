@@ -168,6 +168,7 @@ public final class RemoteSheetReconciler {
         final Set<String> completedDates = new LinkedHashSet<>();
         final Map<String, String> dateOverrides = new HashMap<>();
         boolean notifyReminder;
+        boolean weeklyHabit;
         String parentId;
         String importBatch;
 
@@ -193,6 +194,8 @@ public final class RemoteSheetReconciler {
                 }
             }
             q.dueDate = nonEmptyString(obj, "dueDate");
+            JSONArray days = obj.optJSONArray("daysOfWeek");
+            q.weeklyHabit = obj.optJSONObject("recurrence") == null && q.dueDate == null && "regular".equals(q.kind) && days != null && days.length() > 0;
             q.nextDue = nonEmptyString(obj, "nextDue");
             q.recurrence = RecurrenceRule.fromJson(obj.optJSONObject("recurrence"));
             JSONArray completed = obj.optJSONArray("completedDates");
@@ -211,7 +214,7 @@ public final class RemoteSheetReconciler {
                     if (v != null) q.dateOverrides.put(k, v);
                 }
             }
-            q.notifyReminder = obj.optBoolean("notifyReminder", false);
+            q.notifyReminder = obj.optBoolean("notifyReminder", true);
             q.parentId = nonEmptyString(obj, "parentId");
             q.importBatch = nonEmptyString(obj, "importBatch");
             return q;
@@ -304,7 +307,13 @@ public final class RemoteSheetReconciler {
         }
 
         Long checkInDueMs = computeCheckInDueMs(state);
-        Long expectedCheckInAtMs = checkInDueMs != null ? shiftOutOfQuietHours(checkInDueMs, prefs.quietStart, prefs.quietEnd, timeZone) : null;
+        // After a missed check-in the app plans the next one, a whole number of gaps later. Match src/domain/notificationPlan.ts.
+        Long nextCheckInMs = checkInDueMs;
+        if (checkInDueMs != null && checkInDueMs <= nowMs) {
+            long gapMs = Math.round(state.checkInCadenceHours * 3_600_000.0);
+            nextCheckInMs = checkInDueMs + ((nowMs - checkInDueMs) / gapMs + 1) * gapMs;
+        }
+        Long expectedCheckInAtMs = nextCheckInMs != null ? shiftOutOfQuietHours(nextCheckInMs, prefs.quietStart, prefs.quietEnd, timeZone) : null;
         boolean checkInNoLongerDue = !prefs.checkInEnabled || (checkInDueMs != null && checkInDueMs > nowMs);
 
         boolean windDownLoggedToday = state.windDownLoggedDates.contains(todayIso);
@@ -382,14 +391,15 @@ public final class RemoteSheetReconciler {
             if ((dateIso == null || dateIso.isEmpty()) && item.scheduledAtMs > 0) {
                 dateIso = localDateIso(item.scheduledAtMs, timeZone);
             }
-            if (isQuestNotificationStale(q, dateIso, todayIso)) {
-                return true;
-            }
+            // Reminders are set two weeks ahead, so finishing one day must leave the later days alone.
+            if (q == null || !q.notifyReminder) return true;
+            boolean repeats = q.recurrence != null || q.weeklyHabit;
+            if (repeats ? q.completedDates.contains(dateIso) : !q.completedDates.isEmpty()) return true;
             if (dateIso != null && !dateIso.isEmpty()) {
-                if ("skip".equals(q.dateOverrides.get(dateIso))) {
+                if (q.dateOverrides.containsKey(dateIso)) {
                     return true;
                 }
-                if (q.recurrence != null && q.nextDue != null && !dateIso.equals(q.nextDue)) {
+                if (q.recurrence != null && q.nextDue != null && dateIso.compareTo(q.nextDue) < 0) {
                     return true;
                 }
                 if (item.scheduledAtMs > 0) {
@@ -408,6 +418,7 @@ public final class RemoteSheetReconciler {
 
     private static boolean isQuestNotificationStale(QuestState q, String dateIso, String todayIso) {
         if (q == null || !q.notifyReminder) return true;
+        if (q.weeklyHabit) return q.completedDates.contains(dateIso == null || dateIso.isEmpty() ? todayIso : dateIso);
         if (q.recurrence == null) {
             return !q.completedDates.isEmpty();
         }
@@ -422,7 +433,7 @@ public final class RemoteSheetReconciler {
             String date = (q.nextDue != null && q.nextDue.compareTo(todayIso) > 0) ? q.nextDue : todayIso;
             return q.completedDates.contains(date);
         }
-        return !q.completedDates.isEmpty();
+        return q.weeklyHabit ? q.completedDates.contains(todayIso) : !q.completedDates.isEmpty();
     }
 
     private static Long computeCheckInDueMs(SheetState state) {

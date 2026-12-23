@@ -1,4 +1,5 @@
 import { expect, expectHealthyLayout, savedSheetJson, test } from './fixtures';
+import { openSection } from './sections';
 
 /** CS-164: name a blank sheet, survive a restart mid-quickstart, paste a fictional sheet, Undo. */
 const REPLY = 'Done! ' + JSON.stringify({
@@ -69,7 +70,7 @@ test('phone welcome can start blank or import a file, and shows once', async ({ 
   await page.getByRole('button', { name: 'Start my own sheet' }).click();
   const start = page.getByRole('region', { name: 'Start your sheet' });
   await start.getByLabel('Or import a sheet file').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('nope') });
-  await expect(start.getByRole('alert')).toContainText('not a Character Sheet export');
+  await expect(start.getByRole('alert')).toContainText('not a Character Sheet file');
   await start.getByLabel('Your name or a nickname').fill('Moss');
   await start.getByRole('button', { name: 'Start blank' }).click();
   await expect(start).toHaveCount(0);
@@ -123,6 +124,7 @@ test.describe('own Gemini key', () => {
     const sent: { store?: boolean; contents: unknown }[] = [];
     let limited = false;
     let depth = 'unchanged';
+    let sensitive: string[] = [];
     await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
       const req = route.request();
       if (req.method() === 'GET') {
@@ -133,7 +135,7 @@ test.describe('own Gemini key', () => {
       if (limited) return route.fulfill({ status: 429, json: { error: { details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } } });
       return route.fulfill({ json: { candidates: [{ content: { parts: [{ text: JSON.stringify({
         reply: 'Bard sounds right. Shall I add it?', options: ['Yes'], style: '', depth, interviewDone: false,
-        changes: [{ kind: 'skill', class: 'Bard', name: 'Telling stories', pin: true }], remember: ['Loves sea swimming'],
+        changes: [{ kind: 'skill', class: 'Bard', name: 'Telling stories', pin: true }], remember: [{ text: 'Loves sea swimming', kind: 'other' }, ...sensitive.map((text) => ({ text, kind: 'now', sensitive: true }))], summary: 'We talked about stories.',
       }) }] } }] } });
     });
     await page.goto('/', { waitUntil: 'load' });
@@ -156,11 +158,11 @@ test.describe('own Gemini key', () => {
     await expect(chat).toContainText('Bard sounds right');
     await expect(chat).toContainText('Pin Telling stories');
     expect(await savedSheetJson(page)).not.toContain('Telling stories');
-    await chat.getByRole('button', { name: 'Put on my sheet' }).click();
+    await chat.getByRole('button', { name: 'Tap to add' }).click();
     await expect.poll(() => savedSheetJson(page)).toContain('Telling stories');
     await chat.getByRole('button', { name: 'Undo' }).click();
     await expect.poll(() => savedSheetJson(page)).not.toContain('Telling stories');
-    await chat.getByRole('button', { name: 'Put on my sheet' }).click();
+    await chat.getByRole('button', { name: 'Tap to add' }).click();
     await expectHealthyLayout(page);
 
     limited = true;
@@ -192,12 +194,60 @@ test.describe('own Gemini key', () => {
     expect(JSON.stringify(sent[sent.length - 1])).not.toContain('different in a few months');
     expect(JSON.stringify(sent)).not.toContain('made-up-key');
 
-    await chat.getByRole('button', { name: 'About us' }).click();
+    // Something sensitive is kept only after a yes, and the next chat starts from the last one's summary.
+    sensitive = ['Their cat Biscuit died in May'];
+    await chat.getByLabel('Chat message').fill('I miss Biscuit');
+    await chat.getByRole('button', { name: 'Send' }).click();
+    const ask = chat.getByRole('group', { name: 'Want me to remember that?' });
+    await expect(ask).toContainText('Biscuit');
+    await expectHealthyLayout(page);
+    await chat.getByRole('button', { name: 'New', exact: true }).click();
+    await chat.getByLabel('Chat message').fill('hello again');
+    await chat.getByRole('button', { name: 'Send' }).click();
+    await expect(chat).toContainText('Bard sounds right');
+    await expect(ask).toHaveCount(0);
+    const fresh = JSON.stringify(sent[sent.length - 1]);
+    expect(fresh).toContain('We talked about stories.');
+    expect(fresh).not.toContain('Biscuit');
+    sensitive = ['Money is tight this month'];
+    await chat.getByLabel('Chat message').fill('bills again');
+    await chat.getByRole('button', { name: 'Send' }).click();
+    await ask.getByRole('button', { name: 'Yes, remember it' }).click();
+    // Real help shows even when Google cannot answer.
+    limited = true;
+    await chat.getByLabel('Chat message').fill('honestly I want to die');
+    await chat.getByRole('button', { name: 'Send' }).click();
+    await expect(chat.getByRole('alert')).toContainText('for today');
+    await expect(chat.getByRole('note', { name: 'Help right now' }).getByRole('link', { name: '999' })).toBeInViewport({ ratio: 1 });
+    await expect(chat.getByLabel('Chat message')).toBeInViewport();
+    await expectHealthyLayout(page);
+    limited = false;
+    await chat.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(chat.getByLabel('Something I know')).toHaveCount(2);
+    await chat.getByRole('button', { name: 'Forget', exact: true }).last().click();
     await expect(chat.getByLabel('In your words')).toHaveValue(/A coach/);
     await expect(chat.getByLabel('Something I know')).toHaveValue('Loves sea swimming');
     await expectHealthyLayout(page);
     await chat.getByRole('button', { name: 'Forget', exact: true }).click();
     await expect(chat.getByLabel('Something I know')).toHaveCount(0);
+
+    // Stats counts what the player sent, from the chats saved on this device.
+    const mine = await page.evaluate(() => new Promise<number>((resolve, reject) => {
+      const open = indexedDB.open('character_sheet_v2');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const all = open.result.transaction('kv').objectStore('kv').getAll(IDBKeyRange.bound('chat:', 'chat:\uffff'));
+        all.onsuccess = () => {
+          open.result.close();
+          resolve((all.result as { messages: { from: string }[] }[]).flatMap((c) => c.messages).filter((m) => m.from === 'me').length);
+        };
+      };
+    }));
+    expect(mine).toBeGreaterThan(5);
+    await chat.getByRole('button', { name: 'Close chat' }).click();
+    const stats = await openSection(page, 'Stats', true);
+    await stats.getByRole('button', { name: 'Words', exact: true }).click();
+    await expect(stats.getByRole('row', { name: `Messages to your sheet ${mine}` })).toBeVisible();
   });
 
   test('phone sheet picks up a key saved by an older build and survives a retired model', async ({ page, isMobile }) => {
@@ -228,5 +278,66 @@ test.describe('own Gemini key', () => {
     await expect(chat.getByLabel('Paste your key')).toHaveCount(0);
     await chat.getByRole('button', { name: 'Playful' }).click();
     await expect(chat).toContainText('Good to meet you.');
+  });
+
+  test('phone chat names a boss, gives it minions, and undoes, without claiming what is not there', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phone home only');
+    page.setDefaultTimeout(5_000);
+    let next: { reply: string; changes: unknown[] } = { reply: 'Hello.', changes: [] };
+    await page.route('https://generativelanguage.googleapis.com/**', (route) =>
+      route.fulfill({ json: route.request().method() === 'GET' ? MODELS : { candidates: [{ content: { parts: [{ text: JSON.stringify(next) }] } }] } }));
+    await page.goto('/', { waitUntil: 'load' });
+    await page.getByRole('button', { name: 'Start my own sheet' }).click();
+    const start = page.getByRole('region', { name: 'Start your sheet' });
+    await start.getByLabel('Your name or a nickname').fill('Moss');
+    await start.getByRole('button', { name: 'Let my sheet interview me' }).click();
+    const chat = page.getByRole('dialog', { name: 'Chat' });
+    await chat.getByLabel('Paste your key').fill('made-up-key');
+    await chat.getByRole('button', { name: 'Check my key and start' }).click();
+    const say = async (text: string, reply: string, ...changes: unknown[]) => {
+      next = { reply, changes };
+      await chat.getByLabel('Chat message').fill(text);
+      await chat.getByRole('button', { name: 'Send' }).click();
+      await expect(chat.locator('.cs-journal-msg.is-ai').last()).toContainText(reply);
+    };
+    const boss = { kind: 'enemy', custom: true, creature: 'dragon', name: 'The Craft Hoarder', minions: ['Buying a third glue gun'] };
+    await say('I keep buying supplies and making nothing', 'All supplies and no quilt, that is a sneaky one. Shall I add The Craft Hoarder?', boss);
+    await expect(chat.locator('li', { hasText: 'Enemy: The Craft Hoarder' }).getByRole('listitem')).toHaveText('Buying a third glue gun');
+    expect(await savedSheetJson(page)).not.toContain('Craft Hoarder');
+    // It cannot say it is added while the card waits.
+    next = { reply: "Added! I've popped Odell on your sheet. Did they teach you?", changes: [{ kind: 'ally', name: 'Odell', person: true }] };
+    await chat.getByLabel('Chat message').fill('my neighbour Odell helped');
+    await chat.getByRole('button', { name: 'Send' }).click();
+    const waiting = chat.locator('.cs-journal-msg.is-ai').last();
+    await expect(waiting.getByText('Not added yet')).toBeVisible();
+    await expect(waiting.locator('> p')).toHaveText('Did they teach you?');
+    expect(await savedSheetJson(page)).not.toContain('Odell');
+    await say('back to the glue guns', 'Shall I add The Craft Hoarder?', boss);
+    // Typing yes to its question is the same as tapping, and its Undo is still there.
+    await say('yes please', 'It is on your sheet.');
+    await expect.poll(() => savedSheetJson(page)).toContain('Buying a third glue gun');
+    await expect(chat.getByRole('button', { name: 'Undo' })).toBeVisible();
+    // Asked first with nothing to tap, the yes covers it. Money still waits.
+    await say('and the paint aisle', 'Shall I add the paint aisle as a minion?');
+    await say('yes', 'Done.', { kind: 'minion', boss: 'The Craft Hoarder', name: 'The paint aisle' });
+    await expect.poll(() => savedSheetJson(page)).toContain('The paint aisle');
+    await chat.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(() => savedSheetJson(page)).not.toContain('The paint aisle');
+    await say('add that it is all on my overdraft', 'Shall I add that?', { kind: 'minion', boss: 'The Craft Hoarder', name: 'Paying with my overdraft' });
+    expect(await savedSheetJson(page)).not.toContain('overdraft');
+    await expectHealthyLayout(page);
+    await page.getByRole('button', { name: 'Close chat' }).click();
+    await page.locator('.csm-bar button[data-tab="enemies"]').click();
+    await page.locator('.csm-card', { hasText: 'The Craft Hoarder' }).click();
+    const minions = page.getByRole('region', { name: 'Minions' });
+    await expect(minions).toContainText('Buying a third glue gun');
+    await minions.getByLabel('New minion').fill('One more ball of wool');
+    await minions.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect.poll(() => savedSheetJson(page)).toContain('One more ball of wool');
+    await expectHealthyLayout(page);
+    await minions.getByRole('button', { name: 'Remove minion Buying a third glue gun' }).click();
+    await expect(minions).not.toContainText('third glue gun');
+    await page.reload({ waitUntil: 'load' });
+    expect(await savedSheetJson(page)).toContain('One more ball of wool');
   });
 });

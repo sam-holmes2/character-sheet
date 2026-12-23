@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, savedSheetJson, test } from './fixtures';
+import { openSection } from './sections';
 
 /**
  * CS-432: Steve's Weapons and Armor plots read at 16px with no label collisions or clipping at 601,
@@ -8,24 +9,18 @@ import { expect, savedSheetJson, test } from './fixtures';
  * Phones keep the plots hidden (list only).
  */
 const FLOOR = 16;
-const PLOTS = ['Weapons · Values quadrant', 'Armor · Needs quadrant'];
+const PLOTS = ['Weapons quadrant', 'Armor quadrant'];
 const NODE = /^Edit #(\d+) (.+), (\w+) (\d+)%$/;
 
 type Rect = { l: number; t: number; r: number; b: number };
 type Label = Rect & { text: string; px: number; node: boolean };
 
-async function openInventory(page: Page): Promise<Locator> {
+async function openInventory(page: Page, phone = false): Promise<Locator> {
   await page.goto('/?demo=steve', { waitUntil: 'load' });
-  const open = page.getByRole('button', { name: 'Open Character Sheet', exact: true });
-  await expect(open).toBeVisible({ timeout: 20_000 }); // the single-tab gate may show its wait notice first
+  const start = phone ? page.locator('.csf-page') : page.getByRole('button', { name: 'Open Character Sheet', exact: true });
+  await expect(start).toBeVisible({ timeout: 20_000 }); // the single-tab gate may show its wait notice first
   await page.evaluate(() => document.fonts.ready);
-  await open.click();
-  const overview = page.getByRole('dialog', { name: 'Character Sheet', exact: true });
-  await overview.getByRole('button', { name: /^Inventory/ }).click();
-  await expect(overview).toBeHidden();
-  const dialog = page.getByRole('dialog').filter({ has: page.locator('.cs-inventory-view') });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  return openSection(page, 'Inventory', phone);
 }
 
 /** Every SVG label with its on-screen size and box, the node circles, the SVG box and viewport width. */
@@ -129,7 +124,6 @@ for (const width of [601, 741, 1440]) {
         for (const l of labels) expect(l, `${where} node name`).toMatch(NODE);
         const plotted = labels.map((l) => { const m = NODE.exec(l)!; return `#${m[1]} ${m[4]}%`; }).sort();
         expect(plotted, `${where} keeps the listed values`).toEqual(await listedValues(section));
-        await expect(section.locator('h3 small')).toContainText(`${labels.length} plotted`);
 
         // Tab from the section heading reaches every node in order.
         await section.locator('h3').click();
@@ -158,8 +152,8 @@ for (const width of [601, 741, 1440]) {
 
 test('Inventory plot reading: phones keep the list and hide both plots', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Phone widths run on the touch projects');
-  const dialog = await openInventory(page);
-  await expect(dialog.getByRole('heading', { name: /Weapons · Values/ })).toBeVisible();
+  const dialog = await openInventory(page, true);
+  await expect(dialog.getByRole('heading', { name: /^Weapons/ })).toBeVisible();
   const wraps = dialog.locator('.cs-quadrant-wrap');
   await expect(wraps).toHaveCount(2);
   expect(await wraps.evaluateAll((els) => els.filter((el) => (el as HTMLElement).checkVisibility()).length)).toBe(0);

@@ -1,3 +1,4 @@
+import { PlainError } from '../domain/plainError';
 import type { SheetV2 } from '../domain/types';
 import { importV1ToV2, missingSheetPart, normalizeV2 } from '../domain/importV1';
 
@@ -98,7 +99,7 @@ const record = (v: unknown): Records => (v && typeof v === 'object' && !Array.is
 export function parseBackup(raw: unknown): DeviceBackup {
   const doc = record(raw);
   if (doc.kind !== BACKUP_KIND) return { sheet: importV1ToV2(raw), records: {}, prefs: {} };
-  if (doc.version !== 1) throw new Error('This backup was made by a newer version of the app. Update the app, then try again.');
+  if (doc.version !== 1) throw new PlainError('This backup was made by a newer version of the app. Your sheet has not changed. Update the app, then try again.');
   return {
     sheet: importV1ToV2(doc.sheet),
     records: Object.fromEntries(Object.entries(record(doc.records)).filter(([k]) => !NOT_RESTORED.has(k))),

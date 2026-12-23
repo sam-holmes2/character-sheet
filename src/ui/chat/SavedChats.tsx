@@ -46,7 +46,7 @@ export function useSavedChats(chats: readonly LiveChat[], enabled: boolean): boo
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 /** The player's own past chats: read, delete, or bring one in from another AI app. */
-export function SavedChats({ saving }: { saving: boolean }) {
+export function SavedChats({ saving, onDeleted }: { saving: boolean; onDeleted?: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [chats, setChats] = useState<LoggedChat[]>([]);
   const [readingId, setReadingId] = useState<string | null>(null);
@@ -57,7 +57,7 @@ export function SavedChats({ saving }: { saving: boolean }) {
   const refresh = () => listChats().then(setChats);
   const act = (work: Promise<unknown>) => {
     setProblem('');
-    void work.then(refresh).catch(() => setProblem('That did not work. Your saved chats are unchanged.'));
+    void work.then(refresh).catch(() => setProblem('That did not work. Your saved chats have not changed. Try again.'));
   };
 
   return (
@@ -73,10 +73,10 @@ export function SavedChats({ saving }: { saving: boolean }) {
       >
         Past chats
       </button>
-      {saving ? null : <p role="alert">This chat could not be saved on this device. Copy anything you want to keep.</p>}
+      {saving ? null : <p role="alert">This chat is not being saved. Copy anything you want to keep, then free up some space on this device.</p>}
       {open ? (
         <section aria-label="Past chats">
-          <p>Every message is kept word for word on this device, even after Clear. Only you can see them here. They are not in Google Drive yet.</p>
+          <p>Kept word for word on this device, even after Clear. Not in Google Drive yet.</p>
           {reading ? (
             <>
               <button type="button" className="cs-btn" onClick={() => setReadingId(null)}>
@@ -94,7 +94,7 @@ export function SavedChats({ saving }: { saving: boolean }) {
                 type="button"
                 className="cs-btn"
                 onClick={() => {
-                  if (window.confirm('Delete this chat for good? This cannot be undone.')) act(deleteChat(reading.id));
+                  if (window.confirm('Delete this chat for good? This cannot be undone.')) act(deleteChat(reading.id).then(() => onDeleted?.(reading.id)));
                 }}
               >
                 Delete this chat

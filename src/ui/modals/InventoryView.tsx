@@ -1,6 +1,7 @@
 import './inventoryGallery.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { InventoryItem, InventoryKind } from '../../domain/types';
+import { useIsPhone } from '../mobile/useIsPhone';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import { coreItemFor, coreItemsOfKind } from '../../domain/armoury';
 import { InventoryPair } from '../workbench/InventoryPanel';
@@ -116,7 +117,6 @@ function spreadCollidingCoords<T>(
 interface SectionConfig {
   kind: InventoryKind;
   title: string;
-  subtitle: string;
   metricLabel: string;
   accent: string;
   quadLabels: readonly [string, string, string, string];
@@ -125,21 +125,33 @@ interface SectionConfig {
 const SECTION_CONFIGS: readonly SectionConfig[] = [
   {
     kind: 'loot',
-    title: 'Weapons · Values',
-    subtitle: 'Core values ranked #1 upward against lived alignment.',
+    title: 'Weapons',
     metricLabel: 'Alignment',
     accent: '#f0c840',
     quadLabels: ['Realign Now', 'Living It', 'Hold Lightly', 'Steady Ground'],
   },
   {
     kind: 'essential',
-    title: 'Armor · Needs',
-    subtitle: 'Foundational needs ranked #1 upward against current sufficiency.',
+    title: 'Armor',
     metricLabel: 'Sufficiency',
     accent: '#4a9ae8',
     quadLabels: ['Needs Attention', 'Well Supported', 'Monitor', 'Resourced'],
   },
 ] as const;
+
+/** Order and removal live in the editor, so each card carries one button. */
+function ItemTools({ item, close }: { item: InventoryItem; close: () => void }) {
+  const { sheet, removeInventoryItem, reorderInventoryItem } = useCatalogueView();
+  const same = sheet.inventory.filter((i) => i.kind === item.kind).sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name));
+  const at = same.findIndex((i) => i.id === item.id);
+  return (
+    <>
+      <button type="button" className="cs-btn cs-btn-danger" onClick={() => { removeInventoryItem(item.id); close(); }}>Remove</button>
+      <button type="button" className="cs-btn" aria-label={`Move ${inventoryLabel(item)} up`} disabled={at <= 0} onClick={() => reorderInventoryItem(item.id, 'up')}>↑</button>
+      <button type="button" className="cs-btn" aria-label={`Move ${inventoryLabel(item)} down`} disabled={at === same.length - 1} onClick={() => reorderInventoryItem(item.id, 'down')}>↓</button>
+    </>
+  );
+}
 
 /**
  * One Inventory plot. CS-432: each node is a button in Tab order; Enter or Space, click and tap
@@ -285,10 +297,9 @@ export function InventoryView() {
   const {
     sheet,
     upsertInventoryItem,
-    removeInventoryItem,
-    reorderInventoryItem,
   } = useCatalogueView();
 
+  const isPhone = useIsPhone();
   const [gallery, setGallery] = useState<'item' | 'icon' | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [linksOpen, setLinksOpen] = useState(false);
@@ -395,7 +406,7 @@ export function InventoryView() {
     const sameKindCount = sheet.inventory.filter(
       (i) => i.kind === editor.kind,
     ).length;
-    const priority = editor.editingItem?.priority ?? sameKindCount + 1;
+    const priority = sheet.inventory.find((i) => i.id === editor.editingItem?.id)?.priority ?? sameKindCount + 1;
     const cleanCtx = editor.personalContext.trim();
 
     upsertInventoryItem({
@@ -425,15 +436,16 @@ export function InventoryView() {
         alignItems: 'start',
       }}
     >
-      <div style={{ gridColumn: '1 / -1' }}>
-        <InventoryPair onSelect={item => openEditEditor(item)} onAdd={openAddEditor} />
-      </div>
+      {isPhone ? null : (
+        <div style={{ gridColumn: '1 / -1' }}>
+          <InventoryPair onSelect={item => openEditEditor(item)} onAdd={openAddEditor} />
+        </div>
+      )}
       {SECTION_CONFIGS.map((cfg) => {
         const items = sheet.inventory
           .filter((item) => item.kind === cfg.kind)
           .sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name));
 
-        const assessedCount = items.filter((item) => typeof item.alignment === 'number').length;
         const unassessedItems = items.filter(
           (item) => typeof item.alignment !== 'number',
         );
@@ -446,7 +458,11 @@ export function InventoryView() {
           >
             <h3 className="cs-gear-detail-heading" style={{ color: cfg.accent }}>
               {cfg.title}
-              <small>{assessedCount} plotted · {unassessedItems.length} unassessed</small>
+              {isPhone && (
+                <button type="button" className="cs-btn cs-btn-gold" onClick={() => openAddEditor(cfg.kind)}>
+                  + Add {cfg.title.replace(/s$/, '')}
+                </button>
+              )}
             </h3>
 
             <div className="cs-quadrant-wrap cs-gear-plot">
@@ -469,7 +485,7 @@ export function InventoryView() {
                   className="cs-muted"
                   style={{ fontSize: '0.78rem', fontWeight: 600 }}
                 >
-                  Unassessed ({unassessedItems.length}) — not yet plotted
+                  Not scored yet
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
                   {unassessedItems.map((item) => (
@@ -480,7 +496,7 @@ export function InventoryView() {
                       style={{ fontSize: '0.76rem', padding: '0.16rem 0.5rem' }}
                       onClick={() => openEditEditor(item, true)}
                     >
-                      Assess #{item.priority} {inventoryLabel(item)}
+                      Score {inventoryLabel(item)}
                     </button>
                   ))}
                 </div>
@@ -489,11 +505,11 @@ export function InventoryView() {
 
             {items.length === 0 ? (
               <p className="cs-muted" style={{ margin: 0 }}>
-                No items yet. Add one above.
+                {cfg.kind === 'essential' ? 'Armor is what you need to feel all right, such as sleep or time alone.' : 'Weapons are the values you lead with, such as courage or honesty.'}
               </p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                {items.map((item, idx) => {
+                {items.map((item) => {
                   const hasScore = typeof item.alignment === 'number';
                   return (
                     <article
@@ -532,38 +548,10 @@ export function InventoryView() {
                           <button
                             type="button"
                             className="cs-btn"
-                            aria-label={`Move ${inventoryLabel(item)} up`}
-                            disabled={idx === 0}
-                            style={{ fontSize: '0.74rem', padding: '0.14rem 0.4rem' }}
-                            onClick={() => reorderInventoryItem(item.id, 'up')}
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            className="cs-btn"
-                            aria-label={`Move ${inventoryLabel(item)} down`}
-                            disabled={idx === items.length - 1}
-                            style={{ fontSize: '0.74rem', padding: '0.14rem 0.4rem' }}
-                            onClick={() => reorderInventoryItem(item.id, 'down')}
-                          >
-                            ↓
-                          </button>
-                          <button
-                            type="button"
-                            className="cs-btn"
                             style={{ fontSize: '0.74rem', padding: '0.14rem 0.46rem' }}
                             onClick={() => openEditEditor(item)}
                           >
                             Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="cs-btn cs-btn-danger"
-                            style={{ fontSize: '0.74rem', padding: '0.14rem 0.46rem' }}
-                            onClick={() => removeInventoryItem(item.id)}
-                          >
-                            Remove
                           </button>
                         </div>
                       </div>
@@ -628,7 +616,7 @@ export function InventoryView() {
                             style={{ fontSize: '0.74rem', padding: '0.12rem 0.45rem' }}
                             onClick={() => openEditEditor(item, true)}
                           >
-                            Assess {cfg.metricLabel}
+                            Score it
                           </button>
                         )}
                       </div>
@@ -802,7 +790,7 @@ export function InventoryView() {
                   <input
                     className="cs-input"
                     type="text"
-                    placeholder="Short summary of this need or value"
+                    placeholder="What it means to you"
                     value={editor.description}
                     onChange={(e) =>
                       setEditor((prev) =>
@@ -849,7 +837,7 @@ export function InventoryView() {
                           )
                         }
                       />
-                      <span>Assessed ({editorConfig.metricLabel})</span>
+                      <span>{editorConfig.metricLabel}</span>
                     </label>
                     {editor.assessed && (
                       <span className="cs-chip cs-chip-gold">{editor.alignment}%</span>
@@ -876,12 +864,12 @@ export function InventoryView() {
 
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
                   <span className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                    Personal context
+                    In your week
                   </span>
                   <textarea
                     className="cs-textarea"
                     rows={2}
-                    placeholder="How this shows up in your real week"
+                    placeholder="How it shows up"
                     value={editor.personalContext}
                     onChange={(e) =>
                       setEditor((prev) =>
@@ -891,8 +879,8 @@ export function InventoryView() {
                   />
                 </label>
 
-                <EditorPopout label={`Linked Skills, Enemies & Quests (${editor.linkedIds.length})`}
-                  title="Linked Skills, Enemies & Quests" open={linksOpen} onOpenChange={setLinksOpen}>
+                <EditorPopout label={`Links (${editor.linkedIds.length})`}
+                  title="Links" open={linksOpen} onOpenChange={setLinksOpen}>
                   <div
                     style={{
                       display: 'flex',
@@ -925,13 +913,7 @@ export function InventoryView() {
                 </EditorPopout>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem' }}>
-                  <button
-                    type="button"
-                    className="cs-btn"
-                    onClick={() => setEditor(null)}
-                  >
-                    Cancel
-                  </button>
+                  {editor.editingItem && <ItemTools item={editor.editingItem} close={() => setEditor(null)} />}
                   <button
                     type="submit"
                     className="cs-btn cs-btn-gold"

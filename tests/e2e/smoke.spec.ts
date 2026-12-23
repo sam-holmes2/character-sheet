@@ -31,9 +31,17 @@ test.describe('Core smoke', () => {
       for (let i = 0; i < count; i += 1) {
         const tab = tabs.nth(i);
         await tab.click();
+        if ((await tab.getAttribute('data-tab')) === 'chat') {
+          // Chat opens over the page instead of replacing it.
+          await expect(page.getByRole('dialog', { name: 'Chat' })).toBeVisible();
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('dialog')).toHaveCount(0);
+          continue;
+        }
         await expect(tab).toHaveAttribute('aria-current', 'page');
       }
-      await page.locator('.csm-sections button', { hasText: 'Allies' }).click();
+      await page.locator('.csm-bar [data-tab="sheet"]').click();
+      await page.locator('[data-tile="allies"]').click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);

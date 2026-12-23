@@ -21,6 +21,7 @@ import { useNow } from '../mobile/useQuestLists';
 import { QuestDueInput } from '../components/QuestDueInput';
 import { useEscapeClose } from '../components/useEscapeClose';
 import {
+  enemyArtKey,
   ELEMENT_COLORS,
   QUEST_KIND_META,
   SECTION_EMBLEMS,
@@ -62,54 +63,46 @@ interface DomainViewModalProps {
 
 const DOMAIN_META: Record<
   Exclude<DomainViewKind, null>,
-  { title: string; subtitle: string; color: string; emblem: string; bang?: boolean }
+  { title: string; color: string; emblem: string; bang?: boolean }
 > = {
   skills: {
     title: 'Skills',
-    subtitle: '',
     color: '#c99dff',
     emblem: SECTION_EMBLEMS.skills,
   },
   enemies: {
     title: 'Enemies',
-    subtitle: '',
     color: '#e86b54',
     emblem: SECTION_EMBLEMS.enemies,
   },
   quests: {
-    title: 'Quests · Quest Board',
-    subtitle: 'Every quest in priority order: tick it off or change its date right here',
+    title: 'Quests',
     color: 'var(--cs-quest-gold)',
     emblem: SECTION_EMBLEMS.quests,
     bang: true,
   },
   counters: {
-    title: 'Counters Map · Matchups',
-    subtitle: 'Bipartite skill-to-enemy counter links — trace which skills disarm which pressures',
+    title: 'Counters',
     color: '#e08e5a',
     emblem: PAINTED_ART.counters,
   },
   allies: {
     title: 'Allies',
-    subtitle: 'Companions, trusted people, and keepsakes in your corner',
     color: '#7ee39f',
     emblem: PAINTED_ART.fox,
   },
   inventory: {
     title: 'Inventory',
-    subtitle: '',
     color: 'var(--cs-brass)',
     emblem: PAINTED_ART.inventorySatchel,
   },
   story: {
-    title: 'Story · Journal, Timeline & Activity',
-    subtitle: 'Reading rail, life periods & milestones, and unified cross-domain feed',
+    title: 'Story',
     color: '#9ecae8',
     emblem: PAINTED_ART.library,
   },
   stats: {
-    title: 'Stats · Progress, Words, Patterns & Balance',
-    subtitle: 'Multi-window averages, cross-harness writing output, correlations & sheet balance',
+    title: 'Stats',
     color: 'var(--cs-quest-gold)',
     emblem: SECTION_EMBLEMS.stats,
   },
@@ -159,11 +152,6 @@ export function DomainViewModal({
               )}
               <span>{meta.title}</span>
             </h2>
-            {meta.subtitle ? (
-              <p className="cs-muted" style={{ margin: '0.15rem 0 0', fontSize: '0.84rem' }}>
-                {meta.subtitle}
-              </p>
-            ) : null}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
             {(domain === 'skills' || domain === 'enemies') && onOpenDomain && (
@@ -181,7 +169,7 @@ export function DomainViewModal({
                   className="cs-btn"
                   onClick={() => onOpenDomain('counters')}
                 >
-                  Counters Map
+                  Counters
                 </button>
               </>
             )}
@@ -811,7 +799,7 @@ function EnemiesDomainBody({ onSelectEnemy }: { onSelectEnemy: (id: string) => v
           return (
             <ClassCard
               key={enemy.id}
-              art={resolveEnemyArt(enemy.creatureKey, enemy.rank)}
+              art={resolveEnemyArt(enemyArtKey(enemy), enemy.rank)}
               title={enemyLabel(enemy)}
               subtitle={enemyCardLine(enemy)}
               accent={elColor}
@@ -844,7 +832,7 @@ function EnemiesDomainBody({ onSelectEnemy }: { onSelectEnemy: (id: string) => v
         </defs>
         {placed.map(({ item: en, cx, cy }) => {
           const elColor = ELEMENT_COLORS[en.element];
-          const art = resolveEnemyArt(en.creatureKey, en.rank);
+          const art = resolveEnemyArt(enemyArtKey(en), en.rank);
           return (
             <g
               key={en.id}

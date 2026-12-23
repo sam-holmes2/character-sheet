@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { checkGeminiKey, GEMINI_KEY_PAGE, GEMINI_TERMS_PAGE } from '../../adapters/gemini';
+import { checkGeminiKey, GeminiError, GEMINI_KEY_PAGE, GEMINI_TERMS_PAGE } from '../../adapters/gemini';
 
 /** CS-164: connects the player's own Gemini key: a free one first, a paid or shared one beside it. */
 export function KeySetup({ onReady, onSkip }: { onReady: (key: string) => Promise<void>; onSkip: () => void }) {
@@ -16,14 +16,14 @@ export function KeySetup({ onReady, onSkip }: { onReady: (key: string) => Promis
       await checkGeminiKey(clean);
       await onReady(clean);
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'That did not work. Try again.');
+      setProblem(err instanceof GeminiError ? err.message : 'That did not work, and your key is not saved yet. Try again.');
       setBusy(false);
     }
   };
 
   return (
     <section className="cs-key-setup" aria-label="Set up chat">
-      <p>Chat uses Google’s Gemini, which needs a key. A key works like a password.</p>
+      <p>I think with Google’s Gemini, so I need a key from Google. It works like a password, and you only do this once.</p>
       <div className="cs-key-kinds" role="group" aria-label="Which key">
         <button type="button" className={`cs-btn ${kind === 'free' ? 'cs-btn-gold' : ''}`} aria-pressed={kind === 'free'} onClick={() => setKind('free')}>
           Free key
@@ -33,13 +33,14 @@ export function KeySetup({ onReady, onSkip }: { onReady: (key: string) => Promis
         </button>
       </div>
       {kind === 'free' ? (
-        <ol>
-          <li>
-            Open <a href={GEMINI_KEY_PAGE} target="_blank" rel="noopener noreferrer">Google’s key page</a> and sign in.
-          </li>
-          <li>Copy your key. If there isn’t one, tap <strong>Create API key</strong> first.</li>
-          <li>Paste it below.</li>
-        </ol>
+        <>
+          <a className="cs-btn cs-btn-gold cs-key-get" href={GEMINI_KEY_PAGE} target="_blank" rel="noopener noreferrer">Get my free key from Google</a>
+          <ol>
+            <li>Sign in with your Google account.</li>
+            <li>Copy your key. If there isn’t one, tap <strong>Create API key</strong> first.</li>
+            <li>Come back here and paste it.</li>
+          </ol>
+        </>
       ) : (
         <>
           <p>
@@ -54,6 +55,7 @@ export function KeySetup({ onReady, onSkip }: { onReady: (key: string) => Promis
         Paste your key
         <input type="password" value={key} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => setKey(e.target.value)} />
       </label>
+      {problem ? <p role="alert" className="cs-card-error">{problem}</p> : null}
       <div className="cs-key-note">
         <strong>Before you start</strong>
         <p>Your messages, sheet and my notes about you go to Google each time we talk. Anything marked sensitive is left out.</p>
@@ -69,7 +71,6 @@ export function KeySetup({ onReady, onSkip }: { onReady: (key: string) => Promis
         </p>
         <p>Your key stays on this device.</p>
       </div>
-      {problem ? <p role="alert">{problem}</p> : null}
       <div className="cs-quickstart-actions">
         <button type="button" className="cs-btn cs-btn-gold" disabled={!key.trim() || busy} onClick={() => void check()}>
           {busy ? 'Checking…' : 'Check my key and start'}

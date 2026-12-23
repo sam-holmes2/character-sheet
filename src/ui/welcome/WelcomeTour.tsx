@@ -213,26 +213,28 @@ export function WelcomeTour({ onOpenSettings }: { onOpenSettings: () => void }) 
               Welcome to Character Sheet
             </h2>
             <p>
-              Keep track of your life as a role-playing character. Goals become quests, the patterns that trip you up
-              become enemies, and the things you get better at become skills that level up.
+              Your life as a role-playing game. Goals become quests, habits that trip you up become enemies, and what
+              you get better at becomes skills.
             </p>
             {isDemo ? (
               <p className="cs-muted">
-                You are looking at Steve's example sheet. Changes you make stay on this device.{' '}
+                Behind this is Steve's example sheet.{' '}
                 <button type="button" className="cs-welcome-inline" onClick={() => { resetToStarter(); close(); }}>
                   Reset Steve
                 </button>
               </p>
             ) : null}
             <div className="cs-welcome-choices">
-              <button type="button" className="cs-btn cs-btn-gold" data-autofocus onClick={() => setPhase({ kind: 'tour', step: 0 })}>
+              {isDemo ? (
+                <button type="button" className="cs-btn cs-btn-gold" data-autofocus onClick={startOwn}>
+                  Start my own sheet
+                </button>
+              ) : null}
+              <button type="button" className={isDemo ? 'cs-btn' : 'cs-btn cs-btn-gold'} data-autofocus={isDemo ? undefined : true} onClick={() => setPhase({ kind: 'tour', step: 0 })}>
                 Show me around
               </button>
               {isDemo ? (
                 <>
-                  <button type="button" className="cs-btn" onClick={startOwn}>
-                    Start my own sheet
-                  </button>
                   <button type="button" className="cs-btn" onClick={close}>
                     Explore Steve's sheet
                   </button>

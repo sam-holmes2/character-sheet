@@ -1,3 +1,4 @@
+import { driveWords } from '../../adapters/driveWords';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import { useState } from 'react';
 import { PAINTED_ART } from '../../assets/artManifest';
@@ -7,7 +8,7 @@ import { OPEN_WORKOUT_EVENT } from '../../domain/workout';
 import { driveSyncOffered, isNativeApp } from '../../platform';
 import { NoSharedSheetError, useSheetStore } from '../../state/useSheetStore';
 import type { DetailSelection } from '../drawers/DetailDrawers';
-import { ELEMENT_COLORS, enemyLabel, resolveEnemyArt, resolveSkillArt, skillLabel } from '../format';
+import { enemyArtKey, ELEMENT_COLORS, enemyLabel, resolveEnemyArt, resolveSkillArt, skillLabel } from '../format';
 import { MasteryBar, ThreatBar } from '../MasteryBar';
 import { DueActions } from '../DueActions';
 import { formatCheckInCountdown } from '../workbench/HudHeader';
@@ -26,7 +27,7 @@ interface SheetTabProps {
 
 /** Android app only, until the phone has joined the shared sheet. */
 export function ConnectCard() {
-  const { driveStatus, connectDrive } = useSheetStore();
+  const { driveStatus, connectDrive, storageDurability } = useSheetStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [canStartNew, setCanStartNew] = useState(false);
@@ -38,7 +39,7 @@ export function ConnectCard() {
       await connectDrive('', { startNew });
     } catch (err) {
       setCanStartNew(err instanceof NoSharedSheetError);
-      setError(err instanceof Error ? err.message : 'Google sign-in failed');
+      setError(driveWords(err, storageDurability === 'device'));
     } finally {
       setBusy(false);
     }
@@ -139,7 +140,7 @@ export function SheetTab({ lists, onTick, onSelect, onGo, onOpenChat }: SheetTab
           <div className="csm-enemy-row">
             {enemies.map((e) => (
               <button key={e.id} type="button" className="csm-enemy" onClick={() => onSelect({ kind: 'enemy', id: e.id })}>
-                <img src={resolveEnemyArt(e.creatureKey, e.rank)} alt="" />
+                <img src={resolveEnemyArt(enemyArtKey(e), e.rank)} alt="" />
                 <span className="csm-enemy-text">
                   <strong>{enemyLabel(e)}</strong>
                   <ThreatBar value={e.hp} colour={ELEMENT_COLORS[e.element]} />

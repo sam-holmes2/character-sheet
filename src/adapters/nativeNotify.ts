@@ -7,6 +7,7 @@ import {
 } from '@capacitor/local-notifications';
 import { getWindowOccurrenceKey } from '../domain/activityMenu';
 import {
+  REPLY_NOTIFICATION_ID,
   REST_TIMER_NOTIFICATION_ID,
   TEST_NOTIFICATION_ID,
   findStaleDeliveredNotifications,
@@ -16,37 +17,28 @@ import {
   type NativeNotifyPrefs,
   type NotificationRoute,
 } from '../domain/notificationPlan';
+import { isOutreachId, outreachId } from '../domain/outreach';
 import type { SheetV2 } from '../domain/types';
 import { isNativeApp } from '../platform';
 import { syncBackgroundNotifyConfig } from './backgroundSync';
 
 export type NativeNotifyPermission = PermissionStatus['display'] | 'unsupported';
 
+const KINDS = [
+  { id: 'cs-quests', name: 'Quest Reminders', description: 'Timed quest reminders from Character Sheet', importance: 4 },
+  { id: 'cs-checkin', name: 'Check-in Reminders', description: 'Check-in due and evening wind-down reminders', importance: 3 },
+  { id: 'cs-sheet', name: 'Messages from your sheet', description: 'Your sheet talking to you, as often as you asked', importance: 4 },
+] as const;
+
+/**
+ * Goes in every notification's `extra`. Without it, android/build.gradle has the plugin keep the whole
+ * notification off a locked screen. Android ignores the lock-screen setting on an app's channels.
+ */
+const onLockedScreen = (showWhenLocked: boolean) => (showWhenLocked ? { showWhenLocked } : {});
+
 const CHANNELS: readonly Channel[] = [
-  {
-    id: 'cs-quests',
-    name: 'Quest Reminders',
-    description: 'Timed quest reminders from Character Sheet',
-    importance: 4,
-    visibility: 1,
-    vibration: true,
-  },
-  {
-    id: 'cs-checkin',
-    name: 'Check-in Reminders',
-    description: 'Check-in due and evening wind-down reminders',
-    importance: 3,
-    visibility: 1,
-    vibration: true,
-  },
-  {
-    id: 'cs-timers',
-    name: 'Workout & Rest Timers',
-    description: 'Workout rest countdown alerts',
-    importance: 4,
-    visibility: 1,
-    vibration: true,
-  },
+  ...KINDS.map((kind): Channel => ({ ...kind, vibration: true })),
+  { id: 'cs-timers', name: 'Workout & Rest Timers', description: 'Workout rest countdown alerts', importance: 4, vibration: true },
 ];
 
 let channelsPromise: Promise<void> | null = null;
@@ -92,11 +84,11 @@ export async function sendNativeTestNotification(): Promise<{
   permission: NativeNotifyPermission;
 }> {
   if (!isNativeNotifyAvailable()) {
-    return { ok: false, message: 'Native Android notifications are only available in the Android app.', permission: 'unsupported' };
+    return { ok: false, message: 'This only works in the Android app.', permission: 'unsupported' };
   }
   const permission = await requestNativeNotifyPermission();
   if (permission !== 'granted') {
-    return { ok: false, message: 'Allow notifications in Android settings to receive reminders.', permission };
+    return { ok: false, message: 'Notifications are off. Turn them on for Character Sheet in your phone’s settings.', permission };
   }
   await ensureChannels();
   const notification: LocalNotificationSchema = {
@@ -109,7 +101,7 @@ export async function sendNativeTestNotification(): Promise<{
     extra: { kind: 'checkin' } satisfies NotificationRoute,
   };
   await LocalNotifications.schedule({ notifications: [notification] });
-  return { ok: true, message: 'Test notification scheduled.', permission };
+  return { ok: true, message: 'Test on its way.', permission };
 }
 
 function localDateIso(now: Date): string {
@@ -138,12 +130,14 @@ export function reconcileNativeNotifications(
   reconcileChain = reconcileChain
     .then(async () => {
       const pending = await LocalNotifications.getPending().catch(() => ({ notifications: [] }));
-      const toCancel = pending.notifications
-        .filter((n) => isReconciledNotificationId(n.id))
-        .map((n) => ({ id: n.id }));
-      if (toCancel.length > 0) {
-        await LocalNotifications.cancel({ notifications: toCancel });
-      }
+      // The new ones go on first, replacing any with the same id. If the app is stopped part way, reminders survive.
+      const cancelAllBut = async (kept: readonly { id: number }[]) => {
+        const keep = new Set(kept.map((n) => n.id));
+        const notifications = pending.notifications
+          .filter((n) => isReconciledNotificationId(n.id) && !keep.has(n.id))
+          .map((n) => ({ id: n.id }));
+        if (notifications.length > 0) await LocalNotifications.cancel({ notifications });
+      };
       const windDownDismissedToday = isWindDownDismissedToday(sheet, now);
       const windDownDismissedDate = windDownDismissedToday ? localDateIso(now) : '';
       const delivered = await LocalNotifications.getDeliveredNotifications().catch(() => ({ notifications: [] }));
@@ -155,6 +149,7 @@ export function reconcileNativeNotifications(
       }
       const perm = await getNativeNotifyPermission();
       if (perm !== 'granted') {
+        await cancelAllBut([]);
         await syncBackgroundNotifyConfig({ prefs, windDownDismissedDate, planned: [] });
         return;
       }
@@ -169,10 +164,11 @@ export function reconcileNativeNotifications(
           body: item.body,
           schedule: { at: new Date(item.atMs), allowWhileIdle: true },
           autoCancel: true,
-          extra: item.route,
+          extra: { ...item.route, ...onLockedScreen(prefs.showWhenLocked && !item.sensitive) },
         }));
         await LocalNotifications.schedule({ notifications });
       }
+      await cancelAllBut(planned);
       await syncBackgroundNotifyConfig({ prefs, windDownDismissedDate, planned });
     })
     .catch(() => undefined);
@@ -200,20 +196,76 @@ export async function scheduleRestTimerNotification(endsAtMs: number, enabled: b
         body: 'Ready for your next set.',
         schedule: { at: new Date(endsAtMs), allowWhileIdle: true },
         autoCancel: true,
-        extra: { kind: 'workout' } satisfies NotificationRoute,
+        extra: { kind: 'workout', ...onLockedScreen(true) },
       },
     ],
   }).catch(() => undefined);
 }
 
-function parseNotificationRoute(extra: unknown): NotificationRoute | null {
+/**
+ * Replaces the messages still to come. Android can run late, so one that is due but not yet shown is left
+ * alone, as are any already showing.
+ */
+export async function scheduleSheetMessages(coming: readonly { text: string; atMs: number }[], due: readonly { atMs: number }[], showWhenLocked: boolean): Promise<void> {
+  if (!isNativeNotifyAvailable()) return;
+  const leave = new Set(due.map((m) => outreachId(m.atMs)));
+  const pending = await LocalNotifications.getPending();
+  const old = pending.notifications.filter((n) => isOutreachId(n.id) && !leave.has(n.id)).map((n) => ({ id: n.id }));
+  if (old.length) await LocalNotifications.cancel({ notifications: old });
+  if (!coming.length) return;
+  await ensureChannels();
+  await LocalNotifications.schedule({
+    notifications: coming.map((m) => ({
+      id: outreachId(m.atMs),
+      channelId: 'cs-sheet',
+      title: 'Your sheet',
+      body: m.text,
+      largeBody: m.text,
+      schedule: { at: new Date(m.atMs), allowWhileIdle: true },
+      autoCancel: true,
+      extra: { kind: 'sheet-message', ...onLockedScreen(showWhenLocked) },
+    })),
+  });
+}
+
+/** A reply that came after they left the chat. Tapping it opens the chat, where it is already saved. */
+export async function showReply(text: string, showWhenLocked: boolean): Promise<void> {
+  if ((await getNativeNotifyPermission()) !== 'granted') return;
+  await ensureChannels();
+  await LocalNotifications.schedule({
+    notifications: [{
+      id: REPLY_NOTIFICATION_ID,
+      channelId: 'cs-sheet',
+      title: 'Your sheet',
+      body: text,
+      largeBody: text,
+      schedule: { at: new Date(Date.now() + 500), allowWhileIdle: true },
+      autoCancel: true,
+      extra: { kind: 'sheet-message', ...onLockedScreen(showWhenLocked) },
+    }],
+  }).catch(() => undefined);
+}
+
+/** Their words are in the chat now, so clear them from the phone, including one Android has not got to yet. */
+export async function clearSheetMessages(shown: readonly { atMs: number }[]): Promise<void> {
+  if (!isNativeNotifyAvailable()) return;
+  await LocalNotifications.cancel({ notifications: [{ id: REPLY_NOTIFICATION_ID }, ...shown.map((m) => ({ id: outreachId(m.atMs) }))] }).catch(() => undefined);
+}
+
+export const canMessageFirst = (): boolean => isNativeNotifyAvailable();
+
+/** The one list of places a notification or home screen shortcut can open. */
+export function parseNotificationRoute(extra: unknown): NotificationRoute | null {
   if (!extra || typeof extra !== 'object') return null;
   const raw = extra as Record<string, unknown>;
   if (raw.kind === 'quest' && typeof raw.questId === 'string' && raw.questId) {
     return { kind: 'quest', questId: raw.questId };
   }
+  if (raw.kind === 'quests' && Array.isArray(raw.questIds)) return { kind: 'quests', questIds: raw.questIds.filter((id): id is string => typeof id === 'string') };
   if (raw.kind === 'checkin') return { kind: 'checkin' };
   if (raw.kind === 'workout') return { kind: 'workout' };
+  if (raw.kind === 'chat') return { kind: 'chat' };
+  if (raw.kind === 'sheet-message') return { kind: 'sheet-message' };
   if (raw.kind === 'activity-menu') {
     return {
       kind: 'activity-menu',

@@ -1,5 +1,5 @@
 import { parseHHMM } from './activityMenu';
-import { dueTimeForDate, isQuestDone, remindsFor, splitDoNowUpcoming } from './questSchedule';
+import { dueTimeForDate, isQuestDone, openDates, remindsFor } from './questSchedule';
 import type { SheetV2 } from './types';
 
 export const QUEST_NOTIFICATION_ID_BASE = 100_000;
@@ -8,6 +8,7 @@ export const CHECKIN_NOTIFICATION_ID = 200_001;
 export const WINDDOWN_NOTIFICATION_ID = 200_002;
 export const REST_TIMER_NOTIFICATION_ID = 200_003;
 export const TEST_NOTIFICATION_ID = 200_004;
+export const REPLY_NOTIFICATION_ID = 200_005;
 
 export type NotificationChannelId = 'cs-quests' | 'cs-checkin' | 'cs-timers';
 
@@ -18,6 +19,8 @@ export interface NativeNotifyPrefs {
   restTimerEnabled: boolean;
   quietStart: string;
   quietEnd: string;
+  /** Off: a locked phone shows that something came, never what it says. */
+  showWhenLocked: boolean;
 }
 
 export const DEFAULT_NATIVE_NOTIFY_PREFS: NativeNotifyPrefs = {
@@ -27,6 +30,7 @@ export const DEFAULT_NATIVE_NOTIFY_PREFS: NativeNotifyPrefs = {
   restTimerEnabled: true,
   quietStart: '22:30',
   quietEnd: '08:00',
+  showWhenLocked: false,
 };
 
 export function normalizeNativeNotifyPrefs(raw?: Partial<NativeNotifyPrefs> | null): NativeNotifyPrefs {
@@ -43,14 +47,20 @@ export function normalizeNativeNotifyPrefs(raw?: Partial<NativeNotifyPrefs> | nu
       typeof raw?.quietEnd === 'string' && parseHHMM(raw.quietEnd) !== null
         ? raw.quietEnd
         : DEFAULT_NATIVE_NOTIFY_PREFS.quietEnd,
+    showWhenLocked: raw?.showWhenLocked ?? DEFAULT_NATIVE_NOTIFY_PREFS.showWhenLocked,
   };
 }
 
 export type NotificationRoute =
   | { kind: 'quest'; questId: string }
+  | { kind: 'quests'; questIds: string[] }
   | { kind: 'checkin' }
   | { kind: 'activity-menu'; windowId?: string }
-  | { kind: 'workout' };
+  | { kind: 'workout' }
+  /** A message from the sheet was tapped, so it was wanted. */
+  | { kind: 'sheet-message' }
+  /** Just the chat, from anywhere else. */
+  | { kind: 'chat' };
 
 export interface PlannedNotification {
   id: number;
@@ -59,6 +69,8 @@ export interface PlannedNotification {
   body: string;
   atMs: number;
   route: NotificationRoute;
+  /** Never shown on a locked phone, whatever the setting. */
+  sensitive?: boolean;
 }
 
 /** Reconciled IDs (quests + check-in + wind-down). Excludes active rest timers and one-off test notifications. */
@@ -137,7 +149,9 @@ export interface PlanNotificationOptions {
   windDownDismissedToday?: boolean;
 }
 
-const MAX_PLANNED_QUESTS = 20;
+/** Two weeks, so reminders keep coming if the app is not opened for a while. */
+const REMINDER_DAYS = 14;
+const MAX_PLANNED_QUESTS = 60;
 
 /** Pure notification schedule derived from the current sheet, user prefs, and local time. */
 export function planNotifications(
@@ -152,51 +166,46 @@ export function planNotifications(
   const todayIso = nowLocal.slice(0, 10);
 
   if (prefs.questsEnabled) {
-    const { doNow, upcoming } = splitDoNowUpcoming(sheet.quests, nowLocal, 7);
+    const due = sheet.quests
+      .filter((quest) => !quest.parentId && remindsFor(quest) && (quest.dueTime || quest.dueTimeByWeekday))
+      .flatMap((quest) => openDates(quest, todayIso, REMINDER_DAYS).map((dateIso) => ({ quest, dateIso, atMs: localDateTimeMs(dateIso, dueTimeForDate(quest, dateIso) ?? '') ?? 0 })))
+      .filter((item) => item.atMs > nowMs)
+      .sort((a, b) => a.atMs - b.atMs)
+      .slice(0, MAX_PLANNED_QUESTS);
     const seenIds = new Set<number>();
-    let questCount = 0;
-    for (const item of [...doNow, ...upcoming]) {
-      if (questCount >= MAX_PLANNED_QUESTS) break;
-      const { quest, dateIso } = item;
-      const dueTime = dueTimeForDate(quest, dateIso);
-      if (!remindsFor(quest) || !dueTime || !dateIso) continue;
-      if (quest.dateOverrides?.[dateIso] === 'skip') continue;
-      const atMs = localDateTimeMs(dateIso, dueTime);
-      if (atMs === null || atMs <= nowMs) continue;
+    for (const { quest, dateIso, atMs } of due) {
+      const together = due.filter((item) => item.atMs === atMs);
+      if (together[0].quest !== quest) continue;
       let id = questNotificationId(quest.id, dateIso);
       while (seenIds.has(id)) {
         id = QUEST_NOTIFICATION_ID_BASE + ((id - QUEST_NOTIFICATION_ID_BASE + 1) % QUEST_NOTIFICATION_ID_SPAN);
       }
       seenIds.add(id);
-      questCount += 1;
       out.push({
         id,
         channelId: 'cs-quests',
-        title: quest.title,
-        body: quest.nextStep || 'Quest reminder from Character Sheet',
+        ...(together.length > 1
+          ? { title: `${together.length} quests to do now`, body: together.map((item) => item.quest.title).join(', '), route: { kind: 'quests', questIds: together.map((item) => item.quest.id) } }
+          : { title: quest.title, body: quest.nextStep || 'Quest reminder from Character Sheet', route: { kind: 'quest', questId: quest.id } }),
         atMs,
-        route: { kind: 'quest', questId: quest.id },
+        ...(together.some((item) => item.quest.sensitive) ? { sensitive: true } : {}),
       });
     }
   }
 
-  if (prefs.checkInEnabled && sheet.lastCheckInAt) {
-    const lastMs = Date.parse(sheet.lastCheckInAt);
-    const cadenceHours = sheet.headerConfig.checkInCadenceHours ?? 4;
-    if (Number.isFinite(lastMs) && cadenceHours > 0) {
-      const dueMs = lastMs + cadenceHours * 3_600_000;
-      const atMs = shiftOutOfQuietHours(dueMs, prefs.quietStart, prefs.quietEnd);
-      if (atMs > nowMs) {
-        out.push({
-          id: CHECKIN_NOTIFICATION_ID,
-          channelId: 'cs-checkin',
-          title: 'Check-in due',
-          body: 'Take 30 seconds to log your measures and energy.',
-          atMs,
-          route: { kind: 'checkin' },
-        });
-      }
-    }
+  const cadenceMs = (sheet.headerConfig.checkInCadenceHours ?? 4) * 3_600_000;
+  if (prefs.checkInEnabled && cadenceMs > 0) {
+    // Someone who has never checked in is asked too, and one missed reminder does not end them.
+    const lastMs = Date.parse(sheet.lastCheckInAt ?? '') || nowMs;
+    const steps = Math.max(1, Math.floor((nowMs - lastMs) / cadenceMs) + 1);
+    out.push({
+      id: CHECKIN_NOTIFICATION_ID,
+      channelId: 'cs-checkin',
+      title: 'Check-in due',
+      body: 'Take 30 seconds to log your measures and energy.',
+      atMs: shiftOutOfQuietHours(lastMs + steps * cadenceMs, prefs.quietStart, prefs.quietEnd),
+      route: { kind: 'checkin' },
+    });
   }
 
   if (prefs.windDownEnabled && !options.windDownDismissedToday) {
@@ -276,6 +285,12 @@ export function findStaleDeliveredNotifications<T extends DeliveredNotificationC
     if (n.id === WINDDOWN_NOTIFICATION_ID) return windDownStale;
     if (!prefs.questsEnabled) return true;
     const payload = (n.data ?? n.extra) as Record<string, unknown> | undefined;
+    if (payload && payload.kind === 'quests' && Array.isArray(payload.questIds)) {
+      return payload.questIds.every((id) => {
+        const quest = questsById.get(String(id));
+        return !quest || !remindsFor(quest) || isQuestDone(quest, todayIso);
+      });
+    }
     if (payload && payload.kind === 'quest' && typeof payload.questId === 'string') {
       const quest = questsById.get(payload.questId);
       return !quest || !remindsFor(quest) || isQuestDone(quest, todayIso);

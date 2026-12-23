@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, savedSheetJson, test } from './fixtures';
+import { importSheet } from './sections';
 
 /**
  * CS-452: the Titles and Achievements controls read at 16px with 44px targets (CS-450 trial). At 320 and 390
@@ -43,19 +44,16 @@ const earnedSheet = {
 async function openModal(page: Page, url: string) {
   await page.goto(url, { waitUntil: 'load', timeout: ACTION });
   await page.evaluate(() => document.fonts.ready);
-  await page.locator('.cs-featured-title-btn:visible, .csm-title:visible').first().click();
+  await page.locator('.cs-featured-title-btn:visible, .csf-more button:has-text("Achievements"):visible').first().click();
   const modal = page.getByRole('dialog', { name: 'Achievements and Titles' });
   await expect(modal).toBeVisible();
   return modal;
 }
 
-async function importEarned(page: Page) {
+async function importEarned(page: Page, phone: boolean) {
   await page.goto('/', { waitUntil: 'load', timeout: ACTION });
-  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csf-more button:has(img[src*="uiSettings"]):visible').first().click();
   page.on('dialog', (dialog) => dialog.accept());
-  await page.locator('.cs-modal input[type="file"]').setInputFiles({
-    name: 'robin.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(earnedSheet)),
-  });
+  await importSheet(page, earnedSheet, phone);
   await expect.poll(() => savedSheetJson(page), { timeout: 10_000 }).toContain('"name":"Robin"');
 }
 
@@ -160,20 +158,20 @@ test.describe('Achievement control reading (CS-452)', () => {
       // Default sort is importance; Newest orders by date. Touch on the phone project, click on desktop.
       await expect.poll(() => rowTitles(modal), { timeout: ACTION }).toEqual(expectedImportance);
       const newest = modal.getByRole('button', { name: 'Newest', exact: true });
-      const importance = modal.getByRole('button', { name: 'By Importance', exact: true });
+      const importance = modal.getByRole('button', { name: 'Top', exact: true });
       await press(newest, phone);
       await expect(newest).toHaveClass(/cs-btn-gold/);
       await expect.poll(() => rowTitles(modal), { timeout: ACTION }).toEqual(expectedNewest);
       checkReading(await measure(modal), `${where} newest`);
 
-      // Keyboard: Tab forward from Close reaches By Importance and Enter sorts by it.
+      // Keyboard: Tab forward from Close reaches Top and Enter sorts by it.
       await modal.getByRole('button', { name: 'Close', exact: true }).focus();
       let reached = false;
       for (let i = 0; i < 60 && !reached; i += 1) {
         await page.keyboard.press('Tab');
         reached = await importance.evaluate((el) => el === document.activeElement);
       }
-      expect(reached, `${where}: Tab reaches By Importance`).toBe(true);
+      expect(reached, `${where}: Tab reaches Top`).toBe(true);
       await page.keyboard.press('Enter');
       await expect(importance).toHaveClass(/cs-btn-gold/);
       await expect.poll(() => rowTitles(modal), { timeout: ACTION }).toEqual(expectedImportance);
@@ -188,7 +186,7 @@ test.describe('Achievement control reading (CS-452)', () => {
     const phone = testInfo.project.name === 'mobile-chromium';
     const widths = phone ? [320, 390] : [741, 1440];
     const height = phone ? 839 : 900;
-    await importEarned(page);
+    await importEarned(page, phone);
 
     for (const width of widths) {
       await page.setViewportSize({ width, height });
@@ -202,17 +200,11 @@ test.describe('Achievement control reading (CS-452)', () => {
       const picker = modal.getByRole('combobox', { name: 'Select active title' });
       await expect(picker.locator('option', { hasText: 'Watcher' })).toHaveCount(0);
       await expect(picker.locator('option', { hasText: 'Monk' })).toHaveCount(1);
-      await expect(modal.getByRole('button', { name: 'Watcher', exact: true })).toHaveCount(0);
 
-      // Custom title by touch or click, then Monk from the keyboard with Space.
-      const custom = modal.getByRole('button', { name: 'Lantern Keeper', exact: true });
-      await press(custom, phone);
-      await expect(custom).toHaveClass(/cs-btn-gold/);
-      await expect(picker).toHaveValue('Lantern Keeper');
-      const monk = modal.getByRole('button', { name: 'Monk', exact: true });
-      await monk.focus();
-      await page.keyboard.press('Space');
-      await expect(monk).toHaveClass(/cs-btn-gold/);
+      // The one picker wears the custom title, then Monk, and both are saved.
+      await picker.selectOption('Lantern Keeper');
+      await expect.poll(async () => JSON.parse(await savedSheetJson(page)).title, { timeout: 5_000 }).toBe('Lantern Keeper');
+      await picker.selectOption('Monk');
       await expect(picker).toHaveValue('Monk');
 
       // Earned title worn by touch or click, then taken off from the keyboard.

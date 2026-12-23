@@ -8,6 +8,7 @@ import {
   type DailyWordCountEntry,
   type WordHarnessId,
 } from '../../adapters/wordCount';
+import { listChats } from '../../adapters/chatLog';
 import {
   BELT_TIERS,
   IMPORTANCE_TIERS,
@@ -540,6 +541,19 @@ function StatsUsageTab() {
     [sheet.xpLog],
   );
 
+  // Counted from the chats saved on this device. Deleting a chat takes its messages off the count.
+  const [messagesSent, setMessagesSent] = useState(0);
+  useEffect(() => {
+    let active = true;
+    void listChats().then(
+      (chats) => {
+        if (active) setMessagesSent(chats.filter((c) => c.source === 'app').reduce((n, c) => n + c.messages.filter((m) => m.from === 'me').length, 0));
+      },
+      () => undefined,
+    );
+    return () => { active = false; };
+  }, []);
+
   const W = 820;
   const H = 220;
   const padL = 48;
@@ -649,7 +663,7 @@ function StatsUsageTab() {
 
       <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
         <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.88rem', color: 'var(--cs-brass)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-          Check-ins & Activity Summary
+          Totals
         </h3>
         <table className="cs-corr-table">
           <thead>
@@ -671,6 +685,12 @@ function StatsUsageTab() {
               <td>Journal entries</td>
               <td style={{ textAlign: 'right', fontWeight: 700 }}>{sheet.story.journal.length}</td>
             </tr>
+            {messagesSent > 0 ? (
+              <tr>
+                <td>Messages to your sheet</td>
+                <td style={{ textAlign: 'right', fontWeight: 700 }}>{messagesSent.toLocaleString()}</td>
+              </tr>
+            ) : null}
             <tr>
               <td>Total XP earned</td>
               <td style={{ textAlign: 'right', fontWeight: 700, color: '#dcc2ff' }}>

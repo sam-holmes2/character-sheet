@@ -8,16 +8,17 @@ import './sheetChat.css';
 /** The same notes, opened from Settings: loaded once, saved on every change. */
 export function SavedAboutUs() {
   const [companion, setCompanion] = useState<Companion | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { void loadCompanion().then(setCompanion, () => setFailed(true)); }, []);
+  const [failed, setFailed] = useState<'open' | 'save' | null>(null);
+  useEffect(() => { void loadCompanion().then(setCompanion, () => setFailed('open')); }, []);
   const keep = (next: Companion) => {
     setCompanion(next);
-    void saveCompanion(next).then(() => setFailed(false), () => setFailed(true));
+    void saveCompanion(next).then(() => setFailed(null), () => setFailed('save'));
   };
   return (
     <>
       {companion ? <AboutUs companion={companion} onChange={keep} /> : null}
-      {failed ? <p role="alert">This could not be read or saved on this device. Free up some space and try again.</p> : null}
+      {failed === 'open' ? <p role="alert">These notes did not open. They have not changed. Close Settings and try again.</p> : null}
+      {failed === 'save' ? <p role="alert">Your last change is not saved. Free up some space on this device, then change it again.</p> : null}
     </>
   );
 }
@@ -26,7 +27,7 @@ export function SavedAboutUs() {
 export function AboutUs({ companion, onChange }: { companion: Companion; onChange: (next: Companion) => void }) {
   const [style, setStyle] = useState(companion.style);
   return (
-    <section aria-label="About us">
+    <section aria-label="Settings">
       <label className="cs-quickstart-field">
         In your words
         <GrowingTextarea value={style} maxLength={STYLE_MAX} placeholder="Plain, friendly and quiet" onChange={(e) => setStyle(e.target.value)} onBlur={() => { if (style.trim() !== companion.style) onChange(withStyle(companion, style.trim())); }} />
@@ -38,7 +39,7 @@ export function AboutUs({ companion, onChange }: { companion: Companion; onChang
         <button type="button" className="cs-btn" disabled={!style} onClick={() => { setStyle(''); onChange(withStyle(companion, '')); }}>Reset</button>
       </div>
       <h3>What I know about you</h3>
-      {companion.facts.length === 0 ? <p>Nothing yet.</p> : <p>Sent to Google with each message.</p>}
+      {companion.facts.length === 0 ? <p>Nothing yet.</p> : <p>What fits the chat is sent to Google with each message.</p>}
       {companion.facts.map((f) => (
         <div key={f.id} className="cs-sheet-chat-fact">
           <GrowingTextarea value={f.text} aria-label="Something I know" onChange={(e) => onChange({ ...companion, facts: companion.facts.map((x) => (x.id === f.id ? { ...x, text: e.target.value } : x)) })} />

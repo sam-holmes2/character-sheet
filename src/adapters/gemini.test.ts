@@ -50,6 +50,15 @@ describe('Gemini requests', () => {
     expect(g.asked).toHaveLength(2);
   });
 
+  it('never says it is done for today while another model only needs a minute, and tries past used-up ones', async () => {
+    const day = () => new Response('PerDay', { status: 429 });
+    google(['gemini-3.6-flash', 'gemini-3.5-flash-lite'], (m) => (m === 'gemini-3.6-flash' ? day() : new Response('PerMinute', { status: 429 })));
+    await expect(askGemini('key-m', 's', hi)).rejects.toMatchObject({ problem: 'minute' });
+    const g = google(['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite'], (m) => (m === 'gemini-3.1-flash-lite' ? answer() : day()));
+    await askGemini('key-n', 's', hi);
+    expect(g.asked.at(-1)).toBe('gemini-3.1-flash-lite');
+  });
+
   it('leaves a used-up model alone until the next day, and a busy one for a short while', async () => {
     vi.useFakeTimers({ now: new Date('2026-12-22T20:00:00Z') });
     try {
@@ -67,6 +76,34 @@ describe('Gemini requests', () => {
       expect(g.asked).toEqual(['gemini-3.5-flash-lite', 'gemini-3.6-flash']);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('remembers a used-up model over a restart, without the key, until the reset or a new key', async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) });
+    vi.useFakeTimers({ now: new Date('2026-12-22T20:00:00Z') });
+    try {
+      const g = google(['gemini-3.6-flash', 'gemini-3.5-flash-lite'], (m) => (m === 'gemini-3.6-flash' ? new Response('PerDay', { status: 429 }) : answer()));
+      await askGemini('key-r', 's', hi);
+      expect([...saved.values()].join()).not.toContain('key-r');
+      const reopen = async () => {
+        vi.resetModules();
+        g.asked.length = 0;
+        return import('./gemini');
+      };
+      await (await reopen()).askGemini('key-r', 's', hi);
+      expect(g.asked).toEqual(['gemini-3.5-flash-lite']);
+      vi.setSystemTime(new Date('2026-12-23T08:01:00Z'));
+      await (await reopen()).askGemini('key-r', 's', hi);
+      expect(g.asked[0]).toBe('gemini-3.6-flash');
+      const fresh = await reopen();
+      await fresh.checkGeminiKey('key-s');
+      await fresh.askGemini('key-s', 's', hi);
+      expect(g.asked[0]).toBe('gemini-3.6-flash');
+    } finally {
+      vi.useRealTimers();
+      vi.stubGlobal('localStorage', undefined);
     }
   });
 
@@ -115,7 +152,7 @@ describe('Gemini requests', () => {
 
   it('keeps the key and says so when no model fits, with no bare error code', async () => {
     google(['gemini-embedding'], answer);
-    await expect(checkGeminiKey('key-d')).rejects.toThrow(/key is fine and still saved/);
+    await expect(checkGeminiKey('key-d')).rejects.toThrow(/key is fine/);
     for (const status of [400, 401, 403, 404, 418, 429, 500, 503]) expect(describeProblem(status, '').message).not.toMatch(/\b\d{3}\b/);
   });
 

@@ -19,6 +19,7 @@ import {
   id,
   instant,
   list,
+  looseDate,
   missingSheetPart,
   need,
   num,
@@ -35,6 +36,7 @@ import {
 } from '../domain/importV1';
 import {
   sanitizeQuestLinks,
+  type DetailsPatch,
   type EnemyInfoPatch,
   type EnemyScore,
   type NewEnemyInput,
@@ -177,7 +179,14 @@ const OP_SHAPES: { readonly [K in SyncOpType]: Shape<Omit<Op<K>, 'type'>> } = {
     skill: need(obj<NewSkillInput & { unplaced?: true }>({ id: opt(str), classArtKey: opt(str), name: need(str), description: opt(str), unplaced: opt(oneOf([true])) })),
   },
   addEnemy: {
-    enemy: need(obj<NewEnemyInput & { unplaced?: true }>({ id: opt(str), creatureKey: opt(str), name: need(str), description: opt(str), unplaced: opt(oneOf([true])) })),
+    enemy: need(obj<NewEnemyInput & { unplaced?: true }>({ id: opt(str), creatureKey: opt(str), artKey: opt(str), name: need(str), description: opt(str), unplaced: opt(oneOf([true])) })),
+  },
+  upsertMinion: { enemyId: need(id), minion: need(obj(SHAPES.minion)) },
+  removeMinion: { enemyId: need(id), minionId: need(id) },
+  editDetails: {
+    targetKind: need(oneOf(['ally', 'item', 'achievement', 'event', 'period'])),
+    id: need(id),
+    patch: need(obj<DetailsPatch>({ name: opt(str), description: opt(str), date: opt(looseDate) })),
   },
   editRosterText: { targetKind: need(rosterKind), id: need(id), text: need(obj(SHAPES.playerText)) },
   setScores: {

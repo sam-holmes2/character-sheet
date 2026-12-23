@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { closeAll, openCard, openRoster, openSection } from './sections';
 
 /**
  * CS-185: Skill, Enemy, Quest, Ally and Item pop-outs lead with the object's art. On a 390x844 phone the
@@ -17,21 +18,7 @@ async function ready(page: Page, phone: boolean) {
   await page.clock.setFixedTime(new Date().setHours(10, 0, 0, 0));
   if (phone) await page.setViewportSize(PHONE);
   await page.goto('/?demo=steve', { waitUntil: 'load' });
-  await expect(page.getByRole('button', { name: 'Open Character Sheet', exact: true })).toBeVisible();
-}
-
-/** The sheet overview's link to a section (as sheet-navigation.spec.ts), at both widths. */
-async function openSection(page: Page, link: string, destination: string) {
-  await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: new RegExp('^' + link) }).click();
-  const view = page.getByRole('dialog', { name: new RegExp('^' + destination) });
-  await expect(view).toBeVisible();
-  return view;
-}
-
-async function closeAll(page: Page) {
-  for (let i = 0; i < 5 && (await page.getByRole('dialog').count()) > 0; i += 1) await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(phone ? page.locator('.csf-page') : page.getByRole('button', { name: 'Open Character Sheet', exact: true })).toBeVisible();
 }
 
 /** Waits for the image to decode, then returns its natural size and rendered box. */
@@ -96,12 +83,8 @@ test.describe('Pop-out art (CS-185)', () => {
     const phone = testInfo.project.name === 'mobile-chromium';
     await ready(page, phone);
 
-
-    for (const [link, destination, kind] of [['Strongest skills', 'Skills', 'skill'], ['Enemy', 'Enemies', 'enemy']] as const) {
-      const view = await openSection(page, link, destination);
-      await view.locator('.cs-class-grid .cs-class-card').first().click();
-      const drawer = page.getByRole('dialog', { name: `${kind} details` });
-      await expect(drawer).toBeVisible();
+    for (const kind of ['skill', 'enemy'] as const) {
+      const drawer = await openCard(page, await openRoster(page, kind, phone), null, kind, phone);
       await expectLeadArt(drawer.locator('.cs-modal').first(), drawer.locator('.cs-tier-portrait img'), phone, kind);
       // The demo runs in memory. Compare the actual character and score across an editor reopen.
       const portrait = drawer.locator('.cs-tier-portrait');
@@ -111,8 +94,7 @@ test.describe('Pop-out art (CS-185)', () => {
       await expect(portrait).toHaveAttribute('aria-label', before!);
       expect(await drawer.locator('.cs-modal').first().evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       await closeAll(page);
-      const reopened = await openSection(page, link, destination);
-      await reopened.locator('.cs-class-grid .cs-class-card').first().click();
+      await openCard(page, await openRoster(page, kind, phone), null, kind, phone);
       await expect(portrait).toHaveAttribute('aria-label', before!);
       await closeAll(page);
     }
@@ -123,8 +105,14 @@ test.describe('Pop-out art (CS-185)', () => {
     const phone = testInfo.project.name === 'mobile-chromium';
     await ready(page, phone);
 
-    const quests = await openSection(page, 'Main Quest', 'Quests');
-    await quests.locator('.cs-quest-title-btn').first().click();
+    if (phone) {
+      await page.locator('.csm-bar [data-tab="quests"]').click();
+      await page.locator('.csm-later').first().click();
+    } else {
+      await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: /^Main Quest/ }).click();
+      await page.getByRole('dialog', { name: /^Quests/ }).locator('.cs-quest-title-btn').first().click();
+    }
     const quest = page.getByRole('dialog', { name: 'quest details' });
     await expect(quest).toBeVisible();
     await expectLeadArt(quest.locator('.cs-modal').first(), quest.locator('.cs-quest-art'), phone, 'quest');
@@ -132,7 +120,7 @@ test.describe('Pop-out art (CS-185)', () => {
     await expect(quest).toHaveCount(0);
     await closeAll(page);
 
-    const allies = await openSection(page, 'Ally', 'Allies');
+    const allies = await openSection(page, 'Allies', phone);
     await allies.locator('.cs-ally-card').first().getByRole('button', { name: 'Edit', exact: true }).click();
     const ally = page.getByRole('dialog', { name: 'Edit Ally' });
     await expect(ally).toBeVisible();
@@ -141,7 +129,7 @@ test.describe('Pop-out art (CS-185)', () => {
     await expect(ally).toHaveCount(0);
     await closeAll(page);
 
-    const inventory = await openSection(page, 'Inventory', 'Inventory');
+    const inventory = await openSection(page, 'Inventory', phone);
     await inventory.locator('.cs-inv-card').first().getByRole('button', { name: 'Edit', exact: true }).click();
     const item = page.getByRole('dialog', { name: 'Edit Inventory Item' });
     await expect(item).toBeVisible();

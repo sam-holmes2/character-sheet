@@ -12,7 +12,7 @@ import { isOutOfHours, MODE_META } from '../../domain/modeInference';
 import { modeIcon, sceneFor, timeOfDay } from '../modeArt';
 import { REST_LABELS, getRunningRest } from '../../domain/restTimers';
 import { useCurrentMode } from '../useCurrentMode';
-import { enemyLabel, formatCreatureLabel, rankToRoman, resolveEnemyArt } from '../format';
+import { enemyArtKey, enemyLabel, formatCreatureLabel, rankToRoman, resolveEnemyArt } from '../format';
 import { HeaderAvatar } from './HeaderAvatar';
 import { Tooltip } from '../components/Tooltip';
 
@@ -225,10 +225,10 @@ export function HudHeader({
   const enemyRoman = headerEnemy ? rankToRoman(headerEnemy.rank) : '';
   const enemyHeaderArt = headerEnemy
     ? (getCreatureArt(
-        headerEnemy.creatureKey,
+        enemyArtKey(headerEnemy),
         Math.max(0, Math.min(4, Math.round(headerEnemy.rank) - 1)),
         'full',
-      ) ?? resolveEnemyArt(headerEnemy.creatureKey, headerEnemy.rank))
+      ) ?? resolveEnemyArt(enemyArtKey(headerEnemy), headerEnemy.rank))
     : undefined;
 
   return (

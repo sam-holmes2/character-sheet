@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, savedSheetJson, test } from './fixtures';
+import { importSheet, openSection } from './sections';
 
 /**
  * CS-471: the Allies and Inventory pop-outs read at 16px with 44px buttons (CS-470 trial, scoped in
@@ -22,8 +23,8 @@ const TARGET = 44;
 test.use({ actionTimeout: ACTION });
 
 const LISTS = [
-  { title: 'Allies', overview: /^Ally/ },
-  { title: 'Inventory', overview: /^Inventory/ },
+  { title: 'Allies' },
+  { title: 'Inventory' },
 ] as const;
 const LONG = 'GuardianOfTheNorthernPass and the Lantern Bearer';
 const steve = JSON.parse(readFileSync(join(process.cwd(), 'src', 'domain', 'demo', 'steve.json'), 'utf8')).sheet;
@@ -39,20 +40,14 @@ const variants = {
   },
 } as const;
 
-async function importFixture(page: Page, sheet: object, marker: string) {
+async function importFixture(page: Page, sheet: object, marker: string, phone: boolean) {
   await page.goto('/', { waitUntil: 'load', timeout: ACTION });
-  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csf-more button:has(img[src*="uiSettings"]):visible').first().click();
-  await page.locator('.cs-modal input[type="file"]').setInputFiles({
-    name: 'robin.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(sheet)),
-  });
+  await importSheet(page, sheet, phone);
   await expect.poll(() => savedSheetJson(page), { timeout: 10_000 }).toContain(marker);
 }
 
-/** Opens one list from the Character Sheet overview, the route both phone and desktop share. */
-async function openList(page: Page, list: (typeof LISTS)[number]) {
-  const overview = page.getByRole('dialog', { name: 'Character Sheet', exact: true });
-  if (!(await overview.isVisible())) await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
-  await overview.getByRole('button', { name: list.overview }).click();
+async function openList(page: Page, list: (typeof LISTS)[number], phone: boolean) {
+  await openSection(page, list.title, phone);
   const dialog = page.locator(`.cs-backdrop-fullscreen[role="dialog"][aria-label~="${list.title}"]`);
   await expect(dialog.locator('.cs-portrait-frame, .cs-gear-art').first()).toBeVisible();
   return dialog;
@@ -218,14 +213,14 @@ test.describe('Ally and Inventory reading (CS-471)', () => {
     page.on('dialog', (d) => d.accept());
 
     for (const [variant, sheet] of Object.entries(variants)) {
-      await importFixture(page, sheet, variant === 'long' ? `"name":"${LONG} 1"` : '"name":"Robin"');
+      await importFixture(page, sheet, variant === 'long' ? `"name":"${LONG} 1"` : '"name":"Robin"', phone);
       for (const width of widths) {
         await page.setViewportSize({ width, height });
         await page.goto('/', { waitUntil: 'load', timeout: ACTION });
         await page.evaluate(() => document.fonts.ready);
         for (const list of LISTS) {
           const where = `${list.title} ${variant} ${width}px`;
-          const dialog = await openList(page, list);
+          const dialog = await openList(page, list, phone);
           await expect(dialog.locator('.cs-ally-card strong, .cs-inventory-name').first()).toContainText(variant === 'long' ? LONG : /\S/);
 
           const m = await measure(dialog);
@@ -254,7 +249,7 @@ test.describe('Ally and Inventory reading (CS-471)', () => {
             if (list.title === 'Allies') {
               await openAndClose(page, dialog, dialog.getByRole('button', { name: 'Edit', exact: true }).first(), 'Edit Ally', phone, where);
             } else {
-              await openAndClose(page, dialog, dialog.locator('.cs-inventory-item').first(), 'Edit Inventory Item', phone, where);
+              await openAndClose(page, dialog, dialog.locator(phone ? '.cs-inv-card .cs-btn' : '.cs-inventory-item').first(), 'Edit Inventory Item', phone, where);
             }
             expect(await savedSheetJson(page), `${where}: closing details saves nothing`).toBe(saved);
           }

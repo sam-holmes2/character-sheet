@@ -7,6 +7,7 @@ import {
   expectSecurityHeaders,
   type BlockedRequest,
 } from './harness';
+import { noteLines } from './covered';
 
 export { expect, expectHealthyLayout, expectA11yClean, expectSecurityHeaders, type BlockedRequest };
 
@@ -32,7 +33,7 @@ export const test = harnessTest.extend<CsOptions & CsFixtures>({
     await use([]);
   },
   _csEnv: [
-    async ({ page, context, fakeDrive, phoneContext, phoneSignIns, welcomeSeen, _verifyGates }, use) => {
+    async ({ page, context, fakeDrive, phoneContext, phoneSignIns, welcomeSeen, _verifyGates }, use, info) => {
       void _verifyGates;
       if (welcomeSeen) {
         await context.addInitScript(() => localStorage.setItem('cs-welcome-seen-v1', '1'));
@@ -63,7 +64,9 @@ export const test = harnessTest.extend<CsOptions & CsFixtures>({
       morning.setHours(10, 0, 0, 0);
       await page.clock.install({ time: morning });
 
+      const noted = await noteLines(page, info);
       await use();
+      await noted();
     },
     { auto: true },
   ],

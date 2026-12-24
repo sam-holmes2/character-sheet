@@ -14,10 +14,12 @@ import { DEFAULT_ACTIVITY_MENUS } from '../src/domain/activityMenu';
 import { CORE_ARMOURY } from '../src/domain/armoury';
 import { CORE_BESTIARY, CORE_CLASSES } from '../src/domain/catalogue';
 import { createDemoSheet } from '../src/domain/demoSheet';
+import { COOLDOWN, EQUIPMENT, EXERCISES, WARMUP } from '../src/domain/exerciseLibrary';
 import { LIFE_LANES } from '../src/domain/lifeTimeline';
 import { CORE_MODES, CORE_MOVE_SUBS, MODE_META } from '../src/domain/modeInference';
-import { STYLE_PRESETS } from '../src/domain/personality';
+import { MODE_INFO, SHEETY } from '../src/domain/modes';
 import { createStarterSheet } from '../src/domain/seedSheet';
+import { SHARED_EXAMPLES } from '../src/domain/sharedExamples';
 import type { SheetV2 } from '../src/domain/types';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -26,12 +28,14 @@ const LIST = 'docs/shared-content.md';
 /** Section heading, then the content it covers. The key is the export's name where it has one. */
 const SHARED: Record<string, { from: string[]; content: () => unknown }> = {
   Activities: { from: ['DEFAULT_ACTIVITY_MENUS'], content: () => DEFAULT_ACTIVITY_MENUS },
+  'Examples to tap and add': { from: ['SHARED_EXAMPLES'], content: () => SHARED_EXAMPLES },
   Skills: { from: ['CORE_CLASSES'], content: () => CORE_CLASSES },
   Enemies: { from: ['CORE_BESTIARY'], content: () => CORE_BESTIARY },
   'Weapons and armour': { from: ['CORE_ARMOURY'], content: () => CORE_ARMOURY },
   'Ally pictures': { from: [], content: () => [ALLY_PICKER_KEYS, Object.values(ALLY_STOCK_ART).map((a) => [a.label, a.hint])] },
   'Modes and timeline lanes': { from: ['CORE_MODES', 'CORE_MOVE_SUBS'], content: () => [CORE_MODES.map((m) => [m, MODE_META[m]!.hint]), CORE_MOVE_SUBS, LIFE_LANES] },
-  'Ways the sheet can talk': { from: [], content: () => STYLE_PRESETS },
+  Exercises: { from: ['EQUIPMENT', 'EXERCISES', 'WARMUP', 'COOLDOWN'], content: () => [EQUIPMENT.map((e) => [e.label, e.workout]), [...EXERCISES, ...WARMUP, ...COOLDOWN].map((e) => [e.name, e.dose, e.cue])] },
+  'Ways the sheet can talk': { from: [], content: () => [SHEETY, ...Object.values(MODE_INFO)] },
   'Example words in empty boxes': { from: [], content: placeholders },
   'Steve, the example player': { from: [], content: () => ownWords(createDemoSheet('2026-09-19')) },
   'Juniper, the test player': { from: [], content: () => ownWords(createStarterSheet('2026-09-19')) },

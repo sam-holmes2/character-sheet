@@ -1,0 +1,109 @@
+/* An item's page: a bar that stays put, then its name and description as text you can tap to edit. */
+.cs-modal:has(> .cs-item-head), .cs-modal:has(> form > .cs-item-head) { --head-pad: clamp(16px, 2vw, 30px); --head-top: var(--head-pad); --head-foot: var(--head-pad); scroll-padding-top: 5rem; }
+.is-phone .cs-modal:has(> .cs-item-head), .is-phone .cs-modal:has(> form > .cs-item-head) { --head-pad: 16px; --head-top: calc(0.8rem + env(safe-area-inset-top)); --head-foot: calc(1rem + env(safe-area-inset-bottom)); }
+.cs-item-head {
+  position: sticky;
+  /* Sticking starts inside the page's padding, so reach back over it. */
+  top: calc(-1 * var(--head-top));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  /* Spreads over the page's own padding, so nothing shows above or beside it while scrolling. */
+  margin: calc(-1 * var(--head-top)) calc(-1 * var(--head-pad)) 0;
+  padding: var(--head-top) var(--head-pad) 0.5rem;
+}
+/* Save stays in reach the same way, at the bottom of the page. */
+.cs-item-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--head-foot));
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+  margin: 0 calc(-1 * var(--head-pad)) calc(-1 * var(--head-foot));
+  padding: .6rem var(--head-pad) var(--head-foot);
+}
+.cs-item-foot .cs-btn { min-width: 44px; }
+.cs-item-foot .cs-btn-gold { min-width: min(12rem, 45%); }
+@media (max-width: 400px) { .cs-item-foot .cs-btn-gold { min-width: 5rem; } }
+/* Whatever is tabbed to stops above the Save bar. */
+.cs-modal:has(.cs-item-foot) { scroll-padding-bottom: 5.5rem; }
+/* Both bars paint the page's own leather and frame again, cut to the bar, so the frame stays whole
+   while words scroll under them. */
+/* clip, not hidden: hidden lets a full page squash the bar and cut its buttons. */
+.cs-item-head, .cs-item-foot { overflow: clip; isolation: isolate; }
+:is(.cs-item-head, .cs-item-foot)::before {
+  content: '';
+  position: absolute;
+  inset: -1px -1px auto;
+  z-index: -1;
+  height: 88dvh;
+  border: 1px solid transparent;
+  border-image: var(--camp-frame);
+}
+.cs-item-foot::before { inset: auto -1px -1px; }
+html[data-folio-look] .is-phone :is(.cs-item-head, .cs-item-foot) { background: var(--page); }
+html[data-folio-look] .is-phone :is(.cs-item-head, .cs-item-foot)::before { content: none; }
+.cs-item-head > strong { min-width: 0; overflow-wrap: anywhere; color: var(--cs-brass); font-family: var(--cs-font-display); font-size: 1rem; }
+.cs-item-head > .cs-tier-actions { flex: none; flex-wrap: nowrap; }
+.cs-item-head .cs-btn { min-height: 44px; min-width: 44px; font-size: 1rem; }
+
+.cs-item-words { display: grid; gap: 0.25rem; }
+.cs-backdrop .cs-item-words :is(textarea, input) {
+  display: block;
+  width: 100%;
+  padding: 0.35rem 0;
+  border: 0;
+  /* A dotted line says the words can be changed, without making the page look like a form. */
+  border-bottom: 1px dotted var(--cs-border-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--cs-ink);
+  font-family: inherit;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.cs-backdrop .cs-item-words .cs-item-name { font-family: var(--cs-font-display); font-size: 1.5rem; line-height: 1.25; font-weight: 700; }
+.cs-backdrop .cs-item-words .cs-item-description { min-height: 44px; font-size: 1.125rem; line-height: 1.45; }
+.cs-backdrop .cs-item-words :is(textarea, input):hover { border-bottom-color: var(--cs-brass); }
+.cs-backdrop .cs-item-words :is(textarea, input):focus { outline: 2px solid var(--cs-brass); outline-offset: 2px; }
+.cs-item-more { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.cs-item-more .cs-btn { min-height: 44px; }
+
+/* Allies, gear and quests, in the same order as skills and enemies: words, picture, then the rest. The
+   web puts the picture beside all of it. Only the picture moves, so the tab order still matches. */
+.cs-item-columns { display: grid; gap: 1rem; }
+.cs-item-who, .cs-item-rest { display: grid; align-content: start; gap: 1rem; min-width: 0; }
+.cs-item-columns .cs-item-picture { display: block; justify-self: center; width: 100%; max-height: 44dvh; aspect-ratio: 1; object-fit: contain; }
+.cs-item-rest > label > span { font-size: 1rem !important; }
+.cs-item-rest :is(input:not([type='checkbox'], [type='range']), select, textarea) { min-height: 44px; font-size: 1rem; }
+@media (min-width: 721px) {
+  .cs-item-columns { grid-template-columns: minmax(280px, 42%) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 1rem 2rem; }
+  .cs-item-columns > .cs-item-who { display: contents; }
+  .cs-item-columns > .cs-item-who > *, .cs-item-rest { grid-column: 2; }
+  .cs-item-columns > .cs-item-who > :is(.cs-item-picture, .cs-gear-preview) { grid-area: 1 / 1 / span 3; align-self: start; }
+}
+
+.cs-modal.cs-modal-wide:has(.cs-item-columns) { width: min(900px, 100%); }
+.cs-item-score { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 .75rem; }
+.cs-item-score label { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
+.cs-item-score strong { color: var(--cs-brass); font-size: 1.125rem; }
+.cs-item-score input[type='range'] { grid-column: 1 / -1; width: 100%; min-height: 44px; margin: 0; accent-color: var(--cs-brass); }
+/* Everything on an item's page is at reading size, with buttons big enough to tap. */
+:is(.cs-modal:has(> .cs-item-head), .cs-modal:has(> form > .cs-item-head)) :is(.cs-btn, label, .cs-muted, input:not(.cs-item-name), select) { font-size: 1rem !important; }
+:is(.cs-modal:has(> .cs-item-head), .cs-modal:has(> form > .cs-item-head)) :is(.cs-btn, .cs-input) { min-height: 44px; }
+
+.cs-item-dialog { z-index: 70; }
+.cs-item-page { width: min(620px, 100%); }
+.cs-item-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 0.6rem; }
+.cs-item-fields label { display: grid; align-content: start; gap: 0.2rem; min-width: 0; font-size: 1rem; }
+.cs-item-fields :is(input:not([type='checkbox']), select) { width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; }
+.cs-item-fields .cs-item-tick { grid-template-columns: auto 1fr; align-items: center; align-self: end; min-height: 44px; }
+.cs-achievement-open { flex: 1; min-width: min(12rem, 100%); min-height: 44px; padding: 0; border: 0; background: none; text-align: left; font: inherit; overflow-wrap: anywhere; cursor: pointer; }
+.cs-achievement-open:hover { text-decoration: underline; }
+.cs-earned-title-row { display: flex; gap: 6px; align-items: stretch; }
+.cs-earned-title-row > .cs-earned-title { flex: 1; min-width: 0; }

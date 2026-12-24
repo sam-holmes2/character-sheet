@@ -2,7 +2,9 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { DEFAULT_CAPABILITIES } from './src/domain/capabilities';
+import { releaseHold } from './src/dev/releaseHold';
 import { devRequestAllowed } from './src/dev/requestGuard';
+import { textFloor } from './src/dev/textFloor';
 
 interface DevReq {
   method?: string;
@@ -21,6 +23,9 @@ function devGuardPlugin(): Plugin {
   return {
     name: 'cs-dev-request-guard',
     configureServer(server) {
+      // 5173 is the daily app, on a real sheet that syncs. Test servers use other ports.
+      const unsafe = !process.env.VITEST && server.config.server.port === 5173 ? releaseHold(server.config.root) : null;
+      if (unsafe) throw new Error(unsafe);
       // Registered first: blocks foreign Host/Origin and non-JSON writes on every `/__*` route.
       server.middlewares.use((rawReq, rawRes, next) => {
         const req = rawReq as unknown as DevReq;
@@ -74,6 +79,11 @@ function defaultCapabilitiesPlugin(): Plugin {
  * the add-on's `coreContract`. An older add-on would otherwise start and quietly drop what moved.
  */
 const NEEDS_ADDON = 2;
+
+async function linkedModules(): Promise<string> {
+  const fs = (await import(/* @vite-ignore */ 'node:' + 'fs')) as { realpathSync(p: string): string };
+  return fs.realpathSync(decodeURIComponent(new URL('./node_modules', import.meta.url).pathname));
+}
 
 async function loadOptionalPlugin(): Promise<Plugin> {
   const fs = (await import(/* @vite-ignore */ 'node:' + 'fs')) as {
@@ -168,21 +178,27 @@ function productionBoundary(): Plugin {
 }
 
 export default defineConfig(async ({ command, isPreview, mode }) => ({
+  // Checkouts that link to one node_modules would otherwise share, and corrupt, the cache Vite keeps inside it.
+  cacheDir: '.vite/cache',
   // Only the loopback development server has a private overlay.
   envDir: command === 'build' ? false as const : undefined,
   envPrefix: 'VITE_DEFAULT_SHEET',
   plugins: command === 'serve' && !isPreview && mode !== 'demo-build'
     ? [react(), devGuardPlugin(), await loadOptionalPlugin()]
     : [react(), productionBoundary()],
+  css: { postcss: { plugins: [textFloor()] } },
+  // Worktrees link the private overlay; keep its files at the linked path so Vitest can load them.
+  resolve: process.env.VITEST ? { preserveSymlinks: true } : undefined,
   // Playwright specs run through `npm run verify`, never through Vitest.
-  test: { alias: { '@cs-core/': decodeURIComponent(new URL('./src/', import.meta.url).pathname) }, exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**', 'personal/public-export/**'] },
+  test: { globalSetup: ['scripts/unit-tests-in-turn.ts'], alias: { '@cs-core/': decodeURIComponent(new URL('./src/', import.meta.url).pathname) }, exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**', 'personal/public-export/**'] },
   server: {
     host: '127.0.0.1',
     // Keep open pages stable during local edits; refresh manually to pick up changes.
     hmr: false,
     // Keep Vite's default secret exclusions and deny the private trees even on loopback.
     // Vitest reads the overlay's test files through Vite without serving them to browsers.
-    fs: process.env.VITEST ? undefined : { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/local-data/**', '**/AISB/**', '**/personal/samos-plugin/**', '**/personal/public-export/**', '**/personal/*.ts'] },
+    // A checkout that links to another's node_modules may serve the fonts inside it.
+    fs: process.env.VITEST ? undefined : { allow: ['.', await linkedModules()], deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/local-data/**', '**/AISB/**', '**/personal/samos-plugin/**', '**/personal/public-export/**', '**/personal/*.ts'] },
   },
   preview: {
     host: '127.0.0.1',

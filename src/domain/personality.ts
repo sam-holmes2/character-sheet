@@ -2,7 +2,11 @@
  * CS-164: the sheet's personality is one short list of plain lines that chat and Settings both change. How deep it
  * goes and how hard it nudges are read from those lines, so no hidden setting can disagree with them. When two
  * lines clash, the newest (the last) wins. Every change keeps the version before it.
+ * CS-537: beside it is a note on how to coach them: how blunt to be, what angle helps and what has worked.
  */
+import type { HasMode, Mode } from './modes';
+import { isSensitive } from './recall';
+
 export type Depth = 'light' | 'some' | 'deep';
 export type Push = 'gentle' | 'steady' | 'firm';
 
@@ -13,21 +17,23 @@ export interface HasPersonality {
   depth?: Depth;
   /** Earlier versions, newest last. */
   styleWas?: { at: string; style: string }[];
+  coach?: CoachNote;
+}
+
+export interface CoachNote {
+  /** One line each, like the personality. */
+  text: string;
+  /** Marked sensitive: it stays on the device and shapes nothing. */
+  sensitive?: boolean;
+  /** Earlier versions, newest last. */
+  was?: { at: string; style: string }[];
 }
 
 export const STYLE_MAX = 1_200;
 const LINE_MAX = 200;
 const VERSIONS_KEPT = 20;
 
-export const STYLE_PRESETS = [
-  { label: 'Chatty friend', style: 'A chatty friend: light and playful, curious about my life, and asks how things went.' },
-  { label: 'Plain and quiet', style: 'Plain, friendly and brief. Little personality. Only ask when it helps.' },
-  { label: 'Coach', style: 'A coach: help me pick a next step, check in on it and nudge me, with no guilt.' },
-  { label: 'Kind friend', style: 'A kind friend: listen first, be warm, and do not rush to fix things.' },
-  { label: 'Clear thinker', style: 'A clear thinker: help me untangle things and see them another way.' },
-  { label: 'Playful', style: 'Playful: keep it light and lean into the game.' },
-  { label: 'Just the sheet', style: 'Just the sheet: brief and practical, with no small talk or questions about my life.' },
-] as const;
+/** Once buttons in Settings, now chosen with a mode. Still read, since people have these lines saved. */
 export const PUSH_LINES: Record<Push, string> = {
   gentle: 'Go gently. Suggest things, but don’t chase me.',
   steady: 'Check in on what I said I would do.',
@@ -66,6 +72,9 @@ export function depthOf({ depth, style }: Pick<HasPersonality, 'depth' | 'style'
   return style.trim() ? newest(style, depthIn) ?? 'some' : 'light';
 }
 
+/** Only when they asked for one, so that otherwise the mode decides what to ask. */
+export const depthAsked = ({ depth, style }: Pick<HasPersonality, 'depth' | 'style'>): Depth | undefined => depth ?? newest(style, depthIn);
+
 /** How hard it nudges. Gentle until they ask for more. */
 export const pushOf = ({ style }: Pick<HasPersonality, 'style'>): Push => newest(style, pushIn) ?? 'gentle';
 
@@ -83,23 +92,19 @@ function put(style: string, line: string, replaces: (l: string) => boolean): str
   return next.length > STYLE_MAX ? style : next;
 }
 
-const isPreset = (l: string) => STYLE_PRESETS.some((p) => norm(p.style) === norm(l));
-
-/** A preset takes the place of the last preset, and leaves the player's own lines alone. Tapped again, it goes. */
-export function togglePreset(style: string, preset: string): string {
-  if (linesOf(style).some((l) => norm(l) === norm(preset))) return linesOf(style).filter((l) => norm(l) !== norm(preset)).join('\n');
-  // First, so that what they wrote themselves still wins over it.
-  const next = [preset, ...linesOf(style).filter((l) => !isPreset(l))].join('\n');
-  return next.length > STYLE_MAX ? style : next;
-}
-
-export const withPush = (style: string, push: Push): string => put(style, PUSH_LINES[push], (l) => !!exactly(PUSH_LINES, l));
-
 /** Whether a message may be asking the sheet itself to change, so the model can be reminded to save it, not only agree. */
 export const asksToChange = (said: string) =>
   /\b((can|could|will|would) you (please )?(not|stop|be|talk|speak|sound|act|call|ask|push|nudge|check)|(stop|quit) (\w+ing|being)|(be|talk|speak|act|sound) (a bit |a little |much |way )?(more|less|like|\w+er)\b|call me|(push|nudge|chase|remind|tease) me|don['’]?t (be|ask|call|push|nag|talk|say|use)|(ask|talk) (me )?(more|less|fewer)|your (tone|personality)|from now on)\b/i.test(said);
 
 const DEPTH_ASKED = /\b(light\w*|deep\w*|shallow\w*|fun|personal|heavy|intense|serious\w*|nosy|probing|prying|much|easier)\b/i;
+
+const flatten = (said: string) => said.replace(/\s+/g, ' ').trim();
+/** Words they did not say are never saved as theirs. If the quote is off but they plainly asked, the message is the line. */
+function lineFrom(flat: string, quoted: string): string {
+  const at = quoted.trim() ? norm(flat).indexOf(norm(quoted)) : -1;
+  const line = at >= 0 ? flat.slice(at, at + norm(quoted).length) : quoted.trim() && asksToChange(flat) ? flat : '';
+  return line.length <= LINE_MAX ? line : '';
+}
 
 /**
  * One change asked for in chat, kept in the player's own words as the last line, where it wins. The model only points
@@ -107,11 +112,9 @@ const DEPTH_ASKED = /\b(light\w*|deep\w*|shallow\w*|fun|personal|heavy|intense|s
  */
 export function changeFromChat(c: HasPersonality, said: string, quoted: string, depth: Depth | undefined): string {
   let style = c.depth && depthOf({ style: c.style }) !== c.depth ? put(c.style, DEPTH_LINES[c.depth], () => false) : c.style;
-  const flat = said.replace(/\s+/g, ' ').trim();
-  const at = quoted.trim() ? norm(flat).indexOf(norm(quoted)) : -1;
-  // Words it did not say are never saved as theirs. If the quote is off but they plainly asked, the message is the line.
-  const line = at >= 0 ? flat.slice(at, at + norm(quoted).length) : quoted.trim() && asksToChange(flat) ? flat : '';
-  if (line && line.length <= LINE_MAX) {
+  const flat = flatten(said);
+  const line = lineFrom(flat, quoted);
+  if (line) {
     const pushes = pushIn(line);
     const deepens = depthIn(line);
     // A control's line of the same kind goes, so Gentle, Steady and Firm never sit there contradicting it.
@@ -120,4 +123,57 @@ export function changeFromChat(c: HasPersonality, said: string, quoted: string, 
   const askedDepth = depth && DEPTH_ASKED.test(flat) && !(depth === 'light' && /\b(more serious|deeper)\b/i.test(flat));
   if (askedDepth && depthOf({ style }) !== depth) style = put(style, DEPTH_LINES[depth], (l) => !!exactly(DEPTH_LINES, l));
   return style;
+}
+
+const BLUNT = /\b(blunt\w*|direct(ly|ness)?|straight(er|forward)?(?! away)|frank\w*|honest\w*|harsh\w*|tough\w*|soft(er|en|ly)?|gentl(e|er|y)|kinder|kindly|(be|more|less|so) kind|sugar-?\s?coat\w*)\b/i;
+const WORKS = /\b((works?|worked|helps?|helped|motivates?|motivated) (\w+ ){0,3}me\b|gets? me (going|moving|started)|puts? me off|I (do|work|respond) (well|better|best)|(that|this|what) (\w+ )?(works|worked|helps|helped)\b)/i;
+/** The whole message asks it to be blunter or softer. Quick models agree to that and save nothing. */
+const ONLY_BLUNT = /^(please |(can|could|will|would) you (please )?|just )?(be|talk|speak) (a (little )?bit |a little |much |way |even )?(blunter|straighter|franker|harsher|tougher|softer|gentler|kinder|(more|less) (blunt|direct|straight|frank|honest|harsh|tough|soft|gentle|kind)(ly)?)( (with|to) me)?,?( please)?[.!?]*$/i;
+
+/** Whether they are saying what helps them act, or puts them off, so the model can be reminded to save it. */
+export const saysWhatWorks = (said: string) => WORKS.test(said);
+
+/** What they asked to change: the words the model pointed at, or a plain "be blunter" it missed. */
+export const askedFor = (said: string, quoted: string) => quoted.trim() || (ONLY_BLUNT.test(flatten(said)) ? flatten(said) : '');
+
+/** Every change to the note goes through here, so the version before is always kept. */
+export function withCoachNote<T extends HasPersonality>(c: T, text: string, at: string): T {
+  const now = { style: c.coach?.text ?? '', styleWas: c.coach?.was };
+  const next = withStyle<HasPersonality>(now, text, at);
+  return next === now ? c : { ...c, coach: { ...c.coach, text: next.style, ...(next.styleWas ? { was: next.styleWas } : {}) } };
+}
+
+export const withCoachPrivate = <T extends HasPersonality>(c: T, sensitive: boolean): T => ({ ...c, coach: { text: '', ...c.coach, sensitive } });
+
+/** The note as an AI may see it: nothing once it is marked sensitive. */
+export const coachToSend = ({ coach }: Pick<HasPersonality, 'coach'>): string => (coach?.sensitive ? '' : coach?.text.trim() ?? '');
+
+/**
+ * Where a change asked for in chat belongs, in their own words. How blunt to be and what works go in the coaching note.
+ * With that marked sensitive they go in the personality instead, or they would change nothing.
+ */
+export function coachFromChat(c: HasPersonality, said: string, quoted: string): { text: string; line: string; forStyle: string } {
+  const text = c.coach?.text ?? '';
+  const line = lineFrom(flatten(said), quoted);
+  const works = WORKS.test(line);
+  if (!line || c.coach?.sensitive || !(works || BLUNT.test(line))) return { text, line: '', forStyle: quoted };
+  // Something private is for them to write down, not for chat to add.
+  if (isSensitive(line)) return { text, line: '', forStyle: works ? '' : quoted };
+  const next = put(text, line, () => false);
+  // "Be gentler" is about nudging too, which is read from the personality.
+  return next === text ? { text, line: '', forStyle: quoted } : { text: next, line, forStyle: !works && pushIn(line) ? quoted : '' };
+}
+
+/** How things were before a reply changed them. Only what it changed is here. */
+export interface BeforeChat extends Pick<HasPersonality, 'depth'> {
+  style?: string;
+  coach?: string;
+  /** The mode before, or null when none had been picked. */
+  mode?: Mode | null;
+}
+export function undoFromChat<T extends HasPersonality & HasMode>(now: T, before: BeforeChat, at: string): T {
+  const c = before.mode === undefined ? now : { ...now, mode: before.mode ?? undefined };
+  // Puts the depth back too, for a note from before it had a line of its own.
+  const styled = before.style === undefined ? c : { ...withStyle(c, before.style, at), depth: before.depth };
+  return before.coach === undefined ? styled : withCoachNote(styled, before.coach, at);
 }

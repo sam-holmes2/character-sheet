@@ -1,3 +1,4 @@
+import { setQuestOutcome } from './actions';
 import { describe, expect, it } from 'vitest';
 import { ALLY_ART } from '../assets/allyArt';
 import { createDemoSheet, refreshSteveExample, shiftDates } from './demoSheet';
@@ -7,6 +8,11 @@ import { exerciseHistories, trainingTotals } from './trainingStats';
 import { isStrengthQuest } from './workout';
 
 describe('Steve demo sheet', () => {
+  it('shows the same bars now as in the latest check-in', () => {
+    const sheet = createDemoSheet('2026-12-20');
+    expect(sheet.checkIn).toEqual(sheet.checkInHistory.at(-1)!.measures);
+  });
+
   it('is the fictional Steve, with his last Check-in on the day it is opened', () => {
     const sheet = createDemoSheet('2026-12-16');
     expect(sheet.name).toBe('Steve');
@@ -111,5 +117,12 @@ describe('Steve demo check-ins look like a person', () => {
         expect(Math.abs(r), `${a} vs ${b}`).toBeLessThan(0.95);
       }
     }
+  });
+
+  it('lets every due Quest in the example earn XP when it is first ticked', () => {
+    const today = '2026-12-23';
+    const sheet = createDemoSheet(today);
+    const none = sheet.quests.filter((q) => q.xpReward > 0 && !q.completedDates.includes(today) && setQuestOutcome(sheet, q.id, today, 'on_time').xpGained === 0);
+    expect(none.map((q) => q.title)).toEqual([]);
   });
 });

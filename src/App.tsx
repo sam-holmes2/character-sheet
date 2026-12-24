@@ -1,39 +1,49 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { App as NativeApp } from '@capacitor/app';
-import { useSensitiveRedaction } from './ui/sensitiveMode';
+import { isSensitiveHidden, useSensitiveRedaction } from './ui/sensitiveMode';
 import { usePendingOps } from './ui/usePendingOps';
 import { LocalDeterministicTriageAdapter } from './adapters/ai';
 import { clearDeliveredNotificationsForQuest, listenNotificationTaps } from './adapters/nativeNotify';
 import { markTapped, SHEET_MESSAGE_EVENT } from './adapters/outreach';
-import { openCheckInTab, reconcileAppNotifications, syncAllQuestReminders } from './adapters/notify';
-import { getActiveActivityWindows, getWindowOccurrenceKey } from './domain/activityMenu';
+import { openCheckInTab, openWorkoutList, reconcileAppNotifications, syncAllQuestReminders } from './adapters/notify';
+import { announcedWindowTitle, getActiveActivityWindows, getWindowOccurrenceKey } from './domain/activityMenu';
 import type { NotificationRoute } from './domain/notificationPlan';
+import { mentionsSensitive } from './domain/egress';
 import { isQuestDone } from './domain/questSchedule';
-import { OPEN_WORKOUT_EVENT } from './domain/workout';
 import { isNativeApp } from './platform';
 import type { InboxEntry, SheetOperation } from './domain/types';
+import { isExampleSheet } from './domain/exampleSheet';
 import { SheetProvider, useSheetStore } from './state/useSheetStore';
 import { JournalChat } from './ui/chat/JournalChat';
 import type { JournalCard } from './domain/journalModes';
 import { DetailDrawer, type DetailSelection } from './ui/drawers/DetailDrawers';
 import { AchievementsModal } from './ui/modals/AchievementsModal';
 import { ActivityMenuModal } from './ui/modals/ActivityMenuModal';
-import { DataModal, type TriageCadence } from './ui/modals/DataModal';
+import { DataModal, readTriageCadence, saveTriageCadence, type TriageCadence } from './ui/modals/DataModal';
 import { DomainViewModal, type DomainViewKind } from './ui/modals/DomainViewModal';
 import { CheckInDrawer } from './ui/workbench/CheckInDrawer';
 import { DailyWorkbench } from './ui/workbench/DailyWorkbench';
+import { FeedbackWatch } from './ui/components/FeedbackAsk';
+import { FeedbackForm } from './ui/components/FeedbackForm';
 import { FloatingDock } from './ui/workbench/FloatingDock';
-import { DueActions } from './ui/DueActions';
 import { HudHeader } from './ui/workbench/HudHeader';
 import { useIsPhone } from './ui/mobile/useIsPhone';
 import { WelcomeTour } from './ui/welcome/WelcomeTour';
 
+const CompassHost = lazy(() => import('./ui/compass/CompassHost').then((m) => ({ default: m.CompassHost })));
 const MobileShell = lazy(() => import('./ui/mobile/MobileShell').then((m) => ({ default: m.MobileShell })));
 
-function CharacterSheetShell() {
+interface ShellMemory {
+  autoPoppedWindowsRef: RefObject<Set<string>>;
+  /** The last change that Undo can take back which the phone has already told the player about. */
+  toldChangesRef: RefObject<number>;
+}
+
+function CharacterSheetShell({ autoPoppedWindowsRef, toldChangesRef }: ShellMemory) {
   const phone = useIsPhone();
-  const { sheet, loading, todayIso, applyOperations, undo, syncNow, getLatestSheet, notify } = useSheetStore();
-  const autoPoppedWindowsRef = useRef<Set<string>>(new Set());
+  const { sheet, loading, todayIso, applyOperations, undo, syncNow, getLatestSheet, notify, undoableChanges } = useSheetStore();
+  // The web page has its own Undo button, so a phone screen shown later has none of these left to tell.
+  useEffect(() => { if (!phone) toldChangesRef.current = undoableChanges; }, [phone, undoableChanges, toldChangesRef]);
   const lastTapMs = useRef(0);
   const [detail, setDetail] = useState<DetailSelection>(null);
   const [domainView, setDomainView] = useState<DomainViewKind>(null);
@@ -44,11 +54,11 @@ function CharacterSheetShell() {
   const [chatSeedText, setChatSeedText] = useState<string | null>(null);
   const [chatCard, setChatCard] = useState<JournalCard | null>(null);
   const [dataModalOpen, setDataModalOpen] = useState(false);
-  const [triageCadence, setTriageCadence] = useState<TriageCadence>('manual');
+  const [triageCadence, setTriageCadence] = useState<TriageCadence>(readTriageCadence);
   const [activityMenuOpen, setActivityMenuOpen] = useState(false);
   const [activityWindowId, setActivityWindowId] = useState<string | null>(null);
   const [activeActivityTitle, setActiveActivityTitle] = useState<string | null>(
-    () => getActiveActivityWindows(sheet.activityMenus, new Date())[0]?.title ?? null,
+    () => announcedWindowTitle(sheet.activityMenus),
   );
 
   const openChat = useCallback((
@@ -110,8 +120,10 @@ function CharacterSheetShell() {
   }, [undo]);
 
   useEffect(() => {
-    syncAllQuestReminders(sheet.quests);
-  }, [sheet.quests]);
+    // One that names something sensitive is kept as quiet as if it were marked itself.
+    const names = mentionsSensitive(sheet);
+    syncAllQuestReminders(sheet.quests.map((q) => (names(`${q.title}\n${q.nextStep ?? ''}`) ? { ...q, sensitive: true } : q)), isSensitiveHidden);
+  }, [sheet, todayIso]);
 
   useEffect(() => {
     if (loading || !isNativeApp()) return;
@@ -162,7 +174,7 @@ function CharacterSheetShell() {
       setActivityWindowId(route.windowId ?? null);
       setActivityMenuOpen(true);
     } else if (route.kind === 'workout') {
-      window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT));
+      openWorkoutList();
     } else if (route.kind === 'sheet-message') {
       void markTapped().finally(() => {
         openChat();
@@ -193,7 +205,7 @@ function CharacterSheetShell() {
     const checkActivityWindows = () => {
       const now = new Date();
       const activeWins = getActiveActivityWindows(sheet.activityMenus, now);
-      setActiveActivityTitle(activeWins[0]?.title ?? null);
+      setActiveActivityTitle(announcedWindowTitle(sheet.activityMenus, now));
 
       const autoWin = activeWins.find((win) => {
         if (!win.autoPopup) return false;
@@ -246,9 +258,12 @@ function CharacterSheetShell() {
 
   return (
     <main className={phone ? 'cs-app is-phone' : 'cs-app'}>
+      <FeedbackWatch />
+      <FeedbackForm />
       {phone ? (
         <Suspense fallback={null}>
           <MobileShell
+            toldChangesRef={toldChangesRef}
             onDiscussCard={(card) => openChat(null, null, card)}
             onSelect={setDetail}
             onOpenDomain={setDomainView}
@@ -257,6 +272,7 @@ function CharacterSheetShell() {
             onOpenSettings={() => setDataModalOpen(true)}
             onOpenChat={(text) => openChat(null, text ?? null)}
           />
+          <CompassHost onOpenChat={(text) => openChat(null, text ?? null)} />
         </Suspense>
       ) : (
         <>
@@ -269,9 +285,6 @@ function CharacterSheetShell() {
             onOpenAllies={() => setDomainView('allies')}
           />
 
-          <DueActions onQuest={(id) => setDetail({ kind: 'quest', id })}>
-            <button type="button" onClick={() => setCheckInOpen(true)}>Check-in due</button>
-          </DueActions>
           <DailyWorkbench
             onOpenMainQuest={() => setDetail({ kind: 'main' })}
             onSelectSkill={(id) => setDetail({ kind: 'skill', id })}
@@ -288,7 +301,6 @@ function CharacterSheetShell() {
 
           <FloatingDock
             onOpenChat={() => openChat(null, null, null)}
-            onOpenCheckIn={() => setCheckInOpen(true)}
             onOpenSettings={() => setDataModalOpen(true)}
           />
         </>
@@ -306,6 +318,7 @@ function CharacterSheetShell() {
       <DetailDrawer
         selection={detail}
         onClose={() => setDetail(null)}
+        onOpen={setDetail}
       />
 
       <AchievementsModal
@@ -330,7 +343,10 @@ function CharacterSheetShell() {
       <DataModal
         open={dataModalOpen}
         triageCadence={triageCadence}
-        onChangeTriageCadence={setTriageCadence}
+        onChangeTriageCadence={(cadence) => {
+          setTriageCadence(cadence);
+          saveTriageCadence(cadence);
+        }}
         onClose={() => setDataModalOpen(false)}
       />
 
@@ -350,11 +366,21 @@ function BackgroundEffects() {
   return null;
 }
 
+/** Remounts on a swap to or from Steve, so nothing a panel already fetched or typed carries over. */
+function ShellForSheet() {
+  const { sheet } = useSheetStore();
+  // Kept across the swap, so a window that already popped up does not pop up twice.
+  const autoPoppedWindowsRef = useRef<Set<string>>(new Set());
+  // So is this, or the message after a swap would come without its Undo.
+  const toldChangesRef = useRef(0);
+  return <CharacterSheetShell key={isExampleSheet(sheet) ? 'example' : 'own'} autoPoppedWindowsRef={autoPoppedWindowsRef} toldChangesRef={toldChangesRef} />;
+}
+
 export default function App() {
   return (
     <SheetProvider>
       <BackgroundEffects />
-      <CharacterSheetShell />
+      <ShellForSheet />
     </SheetProvider>
   );
 }

@@ -1,6 +1,39 @@
-/* CS-88: compact Compass card. Hide sits beside Close at the top right; Discuss and Next sit small beside Submit. */
+/* CS-88: compact Compass card. One line on top: what it is about, Back and Next, Filter and Close. Discuss sits small beside Submit. */
 .cs-card-header-end { display: flex; align-items: center; gap: 12px; flex-shrink: 0; margin-left: auto; }
-.cs-card-header-end .cs-card-hide { align-self: center; min-height: 36px; }
+.cs-card-reader .cs-card-slot.is-fullscreen .cs-card-header { flex-wrap: wrap; gap: 8px 16px; }
+.cs-card-header .cs-compass-labels { flex: 1 1 0; margin: 0; }
+.cs-card-header .cs-compass-labels strong { font-weight: 600; }
+.cs-compass-element {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px;
+  border: 1px solid var(--element, var(--cs-border)); border-radius: 999px; color: var(--cs-ink);
+}
+.cs-compass-element::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--element, var(--cs-border)); }
+.cs-card-reader .cs-card-more { margin-bottom: 10px; }
+.cs-card-slot .cs-card-follows { margin: 0 0 6px; color: var(--cs-ink-muted); font-style: italic; overflow-wrap: anywhere; }
+.cs-card-navigation { display: flex; align-items: center; gap: 10px; }
+.cs-card-navigation span { min-width: 5.5ch; text-align: center; font-variant-numeric: tabular-nums; color: var(--cs-ink-muted); }
+.cs-card-navigation button {
+  min-width: 84px; min-height: 44px; padding: 4px 14px; border: 1px solid var(--cs-brass); border-radius: 8px;
+  background: transparent; color: var(--cs-ink); font: 600 1rem var(--cs-font-body); cursor: pointer;
+}
+.cs-card-navigation button:hover:enabled { background: #483522; }
+.cs-card-navigation button:disabled { opacity: .45; cursor: default; }
+.cs-card-reader .cs-card-header-end { flex: 1 1 0; justify-content: flex-end; gap: 8px; }
+.cs-card-reader .cs-card-header-end button { min-height: 44px; font-size: 1rem; }
+.cs-card-filter-toggle {
+  max-width: 22rem; padding: 4px 14px; border: 1px solid var(--cs-border-strong); border-radius: 8px; background: transparent;
+  color: var(--cs-ink); font: 1rem var(--cs-font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+.cs-card-filter-toggle:is(:hover, [aria-expanded='true']) { border-color: var(--cs-brass); background: #2d2421; }
+.cs-card-filter-panel { display: grid; justify-items: start; gap: 8px; padding: 12px 0; border-bottom: 1px solid #ad845669; }
+.cs-card-reader .cs-card-filter-panel .cs-card-filters, .cs-card-reader .cs-card-filter-panel .cs-compass-refine { margin: 0; }
+.cs-card-reader .cs-card-slot.is-fullscreen .cs-card-filter-panel :is(button, select) { min-height: 44px; }
+@media (max-width: 600px) {
+  .cs-card-reader .cs-card-header-end { flex: 0 0 auto; }
+  .cs-compass-subject { display: none; }
+  .cs-card-filter-toggle { max-width: 9rem; }
+  .cs-card-navigation { order: 3; flex: 1 1 100%; justify-content: space-between; }
+}
 
 .cs-card-slot .cs-card-own { flex-wrap: wrap; row-gap: 6px; }
 .cs-card-slot .cs-card-own .cs-card-text { flex: 1 1 240px; }
@@ -45,3 +78,17 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* The answers are read, not just pressed, so on a desktop they use the shared reading sizes. */
+@media (min-width: 900px) {
+  .cs-card-reader .cs-card-slot.is-fullscreen .cs-card-slot-answers .cs-card-option-label { font-size: var(--cs-read-body); line-height: 1.3; }
+  .cs-card-reader .cs-card-slot.is-fullscreen .cs-card-slot-answers .cs-card-option-effect { font-size: 1.0625rem; line-height: 1.42; }
+  .cs-card-reader .cs-card-slot.is-fullscreen .cs-card-option { gap: 5px; padding: 14px 16px; }
+}
+/* One gold button. Later and Discuss are quiet ways out, and the pick is a small tag. */
+.cs-card-reader .cs-card-slot.is-fullscreen .cs-card-own .cs-card-own-actions > .cs-card-discuss {
+  border-color: transparent; background: transparent; color: var(--cs-ink-muted); font: 500 1rem var(--cs-font-body); letter-spacing: 0; text-transform: none; text-decoration: underline; text-underline-offset: 3px;
+}
+.cs-card-reader .cs-card-slot.is-fullscreen .cs-card-own .cs-card-own-actions > .cs-card-quiet { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.cs-card-reader .cs-card-slot.is-fullscreen .cs-card-option .cs-card-pick { font: 600 1rem/1.3 var(--cs-font-body); letter-spacing: 0; text-transform: none; }
+.cs-card-reader .cs-card-slot.is-fullscreen .cs-card-slot-main h2.cs-card-slot-title { min-height: 0; padding-left: 0; background: none; }

@@ -221,7 +221,7 @@ test.describe('Story timeline reading', () => {
       await page.mouse.move(startX + dx, y, { steps: 8 });
       await page.mouse.up();
       await leave();
-      await expect(timeline.locator('.cs-life-editor')).toHaveCount(0);
+      await expect(page.getByRole('dialog', { name: /^(event|period) details$/ })).toHaveCount(0);
       await expect(timeline.locator('.cs-life-span')).not.toHaveText(initial.span, { timeout: ACTION });
       const panned = await snapshot(timeline);
       checkReading(panned, `${width}px pan`);

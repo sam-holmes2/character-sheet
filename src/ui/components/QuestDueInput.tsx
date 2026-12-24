@@ -1,6 +1,9 @@
 import type { Quest } from '../../domain/types';
 import { questDueField, questDueValue, setQuestDueOps } from '../../domain/questDue';
+import { dueTimeForDate } from '../../domain/questSchedule';
 import { useSheetStore } from '../../state/useSheetStore';
+import { PAINTED_ART } from '../../assets/artManifest';
+import './inkIcon.css';
 import './questDue.css';
 
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -23,18 +26,23 @@ interface QuestDueInputProps {
   occurrenceIso?: string;
   /** `chip` for list rows, `field` for the quest drawer. */
   variant?: 'chip' | 'field';
+  /** Called once a new date is chosen. */
+  onMoved?: () => void;
 }
 
 /** Change a quest's due date in place, from any list or pop-out. */
-export function QuestDueInput({ quest, occurrenceIso, variant = 'chip' }: QuestDueInputProps) {
+export function QuestDueInput({ quest, occurrenceIso, variant = 'chip', onMoved }: QuestDueInputProps) {
   const { todayIso, applyOperations } = useSheetStore();
   const field = questDueField(quest);
   if (field === 'none' || (field === 'occurrence' && !occurrenceIso)) return null;
   const value = questDueValue(quest, occurrenceIso);
+  const time = dueTimeForDate(quest, value);
   const overdue = Boolean(value) && value < todayIso;
   const onChange = (toIso: string) => {
     const ops = setQuestDueOps(quest, toIso, occurrenceIso);
-    if (ops.length) applyOperations(ops);
+    if (!ops.length) return;
+    onMoved?.();
+    applyOperations(ops);
   };
   return (
     <label
@@ -43,7 +51,7 @@ export function QuestDueInput({ quest, occurrenceIso, variant = 'chip' }: QuestD
       onClick={(e) => e.stopPropagation()}
     >
       {variant === 'field' ? <span className="cs-muted">Due date</span> : null}
-      <span className="cs-due-text" aria-hidden="true">📅 {shortDueLabel(value, todayIso)}</span>
+      <span className="cs-due-text" aria-hidden="true"><img className="cs-ink-icon" src={PAINTED_ART.uiCalendar} alt="" /> {shortDueLabel(value, todayIso)}{variant === 'field' && value && time ? ` at ${time}` : ''}</span>
       <input
         type="date"
         aria-label={`Due date for ${quest.title}`}

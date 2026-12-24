@@ -2,10 +2,12 @@ import { ChatIcon } from '../components/ChatIcon';
 import { useEffect, useRef } from 'react';
 import { PAINTED_ART } from '../../assets/artManifest';
 import type { DriveSyncSettings } from '../../adapters/drive';
+import { driveWords } from '../../adapters/driveWords';
 import { IndexedDbStorageAdapter } from '../../adapters/storage';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
 import { OPEN_WORKOUT_EVENT } from '../../domain/workout';
 import { Tooltip } from '../components/Tooltip';
+import { useCapabilities } from '../capabilities';
 import { modeIcon } from '../modeArt';
 import { SensitiveButton } from './SensitiveButton';
 import { NoticeRail } from './NoticeRail';
@@ -14,18 +16,15 @@ import './driveSyncPill.css';
 
 interface FloatingDockProps {
   onOpenChat: () => void;
-  onOpenCheckIn: () => void;
   onOpenSettings: () => void;
 }
 
 export function FloatingDock({
   onOpenChat,
-  onOpenCheckIn,
   onOpenSettings,
 }: FloatingDockProps) {
+  const caps = useCapabilities();
   const {
-    sheet,
-    todayIso,
     canUndo,
     undo,
     storageDurability,
@@ -35,6 +34,7 @@ export function FloatingDock({
     pendingEdits,
     connectDrive,
     syncNow,
+    notify,
   } = useSheetStore();
   const storageRef = useRef(new IndexedDbStorageAdapter());
   const clientIdRef = useRef('');
@@ -65,8 +65,17 @@ export function FloatingDock({
           ? driveError || 'Saved on this device. Click to sync with Google Drive.'
           : driveError || 'Google needs you to sign in again. Click to carry on syncing.';
 
+  const busyRef = useRef(false);
   const handleDrivePillClick = async () => {
-    if (effectiveDriveStatus === 'syncing') return;
+    if (effectiveDriveStatus === 'syncing' || busyRef.current) return;
+    busyRef.current = true; // a second tap would open a second Google window
+    try {
+      await syncOrSignIn();
+    } finally {
+      busyRef.current = false;
+    }
+  };
+  const syncOrSignIn = async () => {
     if (effectiveDriveStatus !== 'signed-out') {
       await syncNow();
       return;
@@ -77,17 +86,13 @@ export function FloatingDock({
       id = settings?.googleClientId?.trim() ?? '';
       clientIdRef.current = id;
     }
-    await connectDrive(id).catch(() => undefined);
+    await connectDrive(id).catch((err: unknown) => notify(driveWords(err, storageDurability === 'device')));
   };
-
-  const checkedInToday = sheet.xpLog.some(
-    (entry) => entry.sourceType === 'checkin' && entry.date === todayIso,
-  );
 
   return (
     <div className="cs-dock-stack">
       <nav className="cs-floating-dock" aria-label="Primary actions">
-        <Tooltip content="Chat & private Journal: Align, Coach, Support, Ground, Log only, and sheet updates">
+        <Tooltip content={caps.journalChat ? 'Talk things through, or ask for changes to your sheet' : 'Ask for changes to your sheet. With an AI key, talk things through too.'}>
           <button
             type="button"
             className="cs-dock-btn"
@@ -95,27 +100,6 @@ export function FloatingDock({
           >
             <ChatIcon />
             <span>Chat</span>
-          </button>
-        </Tooltip>
-
-        <Tooltip
-          content={
-            checkedInToday
-              ? 'Check-in saved today — click to review or adjust your four readings'
-              : 'Open Check-in (+5 XP once today)'
-          }
-        >
-          <button
-            type="button"
-            className="cs-dock-btn"
-            onClick={onOpenCheckIn}
-          >
-            <img
-              src={PAINTED_ART.uiTimer}
-              alt=""
-            />
-            <span>Check-in</span>
-            {!checkedInToday && <span className="cs-dock-dot" aria-label="Not checked in today" />}
           </button>
         </Tooltip>
 
@@ -130,7 +114,7 @@ export function FloatingDock({
           </button>
         </Tooltip>
 
-        <Tooltip content="Header options, SFX toggle, Import/Export local JSON & Reset">
+        <Tooltip content="Background, sounds, messages, AI key, backups and starting again">
           <button
             type="button"
             className="cs-dock-btn"
@@ -172,7 +156,7 @@ export function FloatingDock({
           className={`cs-drive-pill cs-floating-drive is-${effectiveDriveStatus}`}
           data-drive-status={effectiveDriveStatus}
           title={drivePillTooltip}
-          disabled={effectiveDriveStatus === 'syncing'}
+          aria-disabled={effectiveDriveStatus === 'syncing' || undefined}
           onClick={() => void handleDrivePillClick()}
         >
           <span className="cs-drive-pill-dot" aria-hidden="true" />

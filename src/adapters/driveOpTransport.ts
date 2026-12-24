@@ -48,6 +48,30 @@ export class DriveHttpError extends Error {
 
 const quote = (s: string): string => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
+/**
+ * How long one request may take. A stalled one must end, or syncing never starts again. But a whole sheet on a weak
+ * signal is slow, not stalled: it gets two minutes, and an upload longer still, at 10 kB a second.
+ */
+export function timeLimit(url: string, body?: BodyInit | null): number {
+  const size = typeof body === 'string' ? body.length : 0;
+  return url.includes('/upload/') || url.includes('alt=media') ? 120_000 + Math.ceil(size / 10) : 30_000;
+}
+
+const SIGN_IN_MS = 30_000;
+
+/** Android's sign-in waits on Google Play services, which may never answer. */
+async function inTime<T>(work: T | Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Google sign-in timed out')), SIGN_IN_MS);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export class GoogleDriveOpTransport implements DriveOpTransport {
   private readonly root: string;
   private readonly getToken: DriveOpTransportOptions['getToken'];
@@ -58,19 +82,23 @@ export class GoogleDriveOpTransport implements DriveOpTransport {
     this.root = options.root ?? 'Character Sheet';
     this.getToken = options.getToken;
     this.rejectToken = options.rejectToken;
-    this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, { ...init, signal: init?.signal }));
   }
 
   private async request(url: string, init: RequestInit = {}): Promise<Response> {
-    const send = async () =>
-      this.fetchImpl(url, {
+    const limit = timeLimit(url, init.body);
+    const send = async () => {
+      const token = await inTime(this.getToken()); // first, so it does not use up the request's own time
+      return this.fetchImpl(url, {
         ...init,
+        signal: AbortSignal.timeout(limit),
         cache: 'no-store',
-        headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${await this.getToken()}` },
+        headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` },
       });
+    };
     let res = await send();
     if (res.status === 401 && this.rejectToken) {
-      await this.rejectToken();
+      await inTime(this.rejectToken());
       res = await send();
     }
     if (!res.ok) throw new DriveHttpError(res.status, await res.text().catch(() => ''));

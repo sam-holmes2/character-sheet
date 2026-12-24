@@ -8,7 +8,7 @@ test.describe('Phone Undo', () => {
     await page.goto('/');
     await page.locator('.csm-bar [data-tab=quests]').click();
     const before = JSON.parse(await savedSheetJson(page)).quests;
-    await page.locator('.csm-more-btn').first().click();
+    await page.locator('.csm-quest-open').first().click();
     await page.getByRole('dialog', { name: 'quest details' }).getByRole('button', { name: /^Complete / }).click();
     const toast = page.locator('.csm-toast');
     await expect(toast).toBeVisible();
@@ -56,17 +56,18 @@ test.describe('Phone Undo', () => {
       const before = JSON.parse(await savedSheetJson(page));
       const moss = { ...before, name: 'Moss', allies: [] };
       const file = extra ? { kind: 'character-sheet-backup', version: 1, sheet: moss, records: { companion: { style: 'Kind friend', facts: [], interview: 'done' } } } : moss;
-      await page.locator('.csf-more button', { hasText: 'Settings' }).click();
+      await page.locator('.csm-settings').click();
       const settings = page.getByRole('dialog', { name: 'Settings and Sheet Data' });
       await settings.getByRole('button', { name: /^Restore/ }).click();
       page.on('dialog', (d) => d.accept());
       await settings.locator('input[type="file"]').setInputFiles({ name: 'moss.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
       const toast = page.locator('.csm-toast');
-      await expect(toast).toContainText('Moss');
+      // A full backup restarts the app first.
+      await expect(toast).toContainText('Moss', { timeout: 20_000 });
       if (extra) {
         // The app restarts to bring the chats back, so the way back is the copy it kept.
         await expect(toast).toContainText('Settings, Restore');
-        await page.locator('.csf-more button', { hasText: 'Settings' }).click();
+        await page.locator('.csm-settings').click();
         await settings.getByRole('button', { name: /^Restore/ }).click();
         await settings.getByRole('button', { name: /^Go back to/ }).first().click();
       } else {

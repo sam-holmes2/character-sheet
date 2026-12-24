@@ -16,7 +16,7 @@ const beltTier = (mastery: number) => [0, 20, 45, 70, 90].filter((min) => master
 const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
 
 async function openRoster(page: Page, section: 'Skills' | 'Enemies') {
-  await showHeader(page, test.info().project.name.startsWith('mobile'));
+  await showHeader(page, Boolean(test.info().project.use.isMobile));
   await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
   const overview = page.getByRole('dialog', { name: 'Character Sheet', exact: true });
   await overview.getByRole('button', { name: section === 'Skills' ? /^Strongest skills/ : /^Enemy/ }).click();
@@ -129,10 +129,15 @@ test.describe('Rank milestones and roster sort (CS-54)', () => {
     const skillDefault = await order(view);
     const mastery = view.getByRole('button', { name: 'Mastery: low to high' });
     const importance = view.getByRole('button', { name: 'Importance: low to high' });
+    // Skills are listed by role, and each sort works inside a role.
+    const roles = [...new Set(skillDefault.map((n) => skillBy.get(n)!.role))];
+    const byRole = (key: (s: (typeof steve.skills)[number]) => number) =>
+      roles.flatMap((role) => expected(skillDefault.filter((n) => skillBy.get(n)!.role === role), skillBy, key));
+    expect(skillDefault, 'one group for each role').toEqual(byRole(() => 0));
     await mastery.click();
-    await expect.poll(() => order(view)).toEqual(expected(skillDefault, skillBy, (s) => s.mastery));
+    await expect.poll(() => order(view)).toEqual(byRole((s) => s.mastery));
     await importance.click();
-    await expect.poll(() => order(view)).toEqual(expected(skillDefault, skillBy, (s) => s.importance));
+    await expect.poll(() => order(view)).toEqual(byRole((s) => s.importance));
     await view.getByRole('button', { name: 'Tank', exact: true }).click();
     const tanks = skillDefault.filter((n) => skillBy.get(n)!.role === 'Tank');
     await expect.poll(() => order(view)).toEqual(expected(tanks, skillBy, (s) => s.importance));
@@ -159,16 +164,28 @@ test('existing Skill supports fine-tuning and Undo, Enemy uses ranks only', asyn
   await first.click();
   const drawer = page.getByRole('dialog', { name: 'skill details' });
   const fine = drawer.getByRole('button', { name: /Fine-tune mastery/ });
-  await fine.press('Enter');
-  await expect(page.locator('.cs-tier-popout-panel')).toBeFocused();
-  const slider = page.getByRole('slider', { name: 'Skill mastery' });
-  await slider.press(before === 100 ? 'Home' : 'End');
-  await expect.poll(mastery).toBe(before === 100 ? 0 : 100);
-  await slider.blur();
+  const phone = info.project.name === 'mobile-chromium';
+  if (phone) {
+    // Exact percent stays on the computer; a phone sets mastery by tier, on the slider.
+    await expect(fine).toHaveCount(0);
+    const [tier, value] = before === 90 ? ['3', 45] as const : ['5', 90] as const;
+    await drawer.getByRole('slider', { name: 'Skill tier' }).fill(tier);
+    await expect.poll(mastery).toBe(value);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  } else {
+    await fine.press('Enter');
+    await expect(page.locator('.cs-tier-popout-panel')).toBeFocused();
+    const slider = page.getByRole('slider', { name: 'Skill mastery' });
+    await slider.press(before === 100 ? 'Home' : 'End');
+    await expect.poll(mastery).toBe(before === 100 ? 0 : 100);
+    await slider.blur();
+  }
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(mastery).toBe(before);
-  await page.keyboard.press('Escape');
-  await expect(fine).toBeFocused();
+  if (!phone) {
+    await page.keyboard.press('Escape');
+    await expect(fine).toBeFocused();
+  }
   await expect(drawer).toBeVisible();
   await closeAll(page);
   const enemies = await openRoster(page, 'Enemies');

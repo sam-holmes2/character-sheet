@@ -1,3 +1,4 @@
+import { dayOf, localDay } from '../domain/localDay';
 import { PlainError } from '../domain/plainError';
 import type { SheetV2 } from '../domain/types';
 import { importV1ToV2, missingSheetPart, normalizeV2 } from '../domain/importV1';
@@ -8,6 +9,8 @@ export interface SafetyCopy {
   /** The app build that made the copy. The first copy a new build makes is the sheet the old one left. */
   build: string;
   sheet: unknown;
+  /** The shared sheet a restore here wrote over, with this device's own private parts put back in. */
+  from?: 'devices';
 }
 
 const RECENT_COPIES = 5;
@@ -20,14 +23,15 @@ export function withSafetyCopy(
   build: string,
   now: Date = new Date(),
   force = false,
+  from?: SafetyCopy['from'],
 ): SafetyCopy[] {
   const savedAt = now.toISOString();
   const newest = copies[0];
   if (newest && newest.build === build) {
-    if (!force && newest.savedAt.slice(0, 10) === savedAt.slice(0, 10)) return [...copies];
+    if (!force && dayOf(newest.savedAt) === dayOf(savedAt)) return [...copies];
     if (JSON.stringify(newest.sheet) === JSON.stringify(sheet)) return [...copies];
   }
-  const all = [{ savedAt, build, sheet }, ...copies];
+  const all: SafetyCopy[] = [{ savedAt, build, sheet, ...(from ? { from } : {}) }, ...copies];
   const updates = all.filter((copy, i) => all[i + 1]?.build !== copy.build).slice(0, UPDATE_COPIES);
   return all.filter((copy, i) => i < RECENT_COPIES || updates.includes(copy));
 }
@@ -96,7 +100,7 @@ export function buildBackup(
   const name = (sheet as { name?: unknown } | null)?.name;
   const slug = String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sheet';
   return {
-    filename: `character-sheet-backup-${slug}-${now.toISOString().slice(0, 10)}.json`,
+    filename: `character-sheet-backup-${slug}-${localDay(now)}.json`,
     json: JSON.stringify({ kind: BACKUP_KIND, version: 1, savedAt: now.toISOString(), sheet, records: rest, prefs }, null, 2),
   };
 }

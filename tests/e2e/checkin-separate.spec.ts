@@ -6,7 +6,7 @@ test('Check-in stays separate from Compass and saves once per day', async ({ pag
     if (request.url().includes('/__cards') && request.method() !== 'GET') writes.push(request.method());
   });
   const open = async () => {
-    await page.locator(isMobile ? '.csf-checkin' : '.cs-dock-btn:has-text("Check-in")').click();
+    await page.locator(isMobile ? '.csf-checkin' : '.cs-hud-header button[aria-label^="Check-in"]').click();
   };
   await page.goto('/');
   await open();

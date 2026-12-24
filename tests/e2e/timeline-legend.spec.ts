@@ -28,7 +28,7 @@ const LEGEND = ['Home & People', 'Work & Learning', 'Interests & Play', 'Reflect
 
 async function addEvent(page: Page, timeline: Locator, ev: (typeof FIXTURE)[number]) {
   await timeline.getByRole('button', { name: '+ Event', exact: true }).click();
-  const editor = timeline.locator('.cs-life-editor');
+  const editor = page.getByRole('dialog', { name: 'event details' });
   await editor.getByLabel('Event', { exact: true }).fill(ev.title);
   await editor.getByLabel('Date', { exact: true }).fill(daysAgo(ev.ago));
   await editor.getByRole('combobox', { name: 'Lane', exact: true }).selectOption(ev.lane, { timeout: 5000 });
@@ -42,7 +42,7 @@ const fillOf = (l: Locator) => l.evaluate((el) => getComputedStyle(el).fill);
 test('timeline-legend: event dots match the categories of the same visible events and the legend', async ({ page }) => {
   test.slow();
   await page.goto('/');
-  await showHeader(page, test.info().project.name.startsWith('mobile'));
+  await showHeader(page, Boolean(test.info().project.use.isMobile));
   await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
   await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: /^Story/ }).click();
   const story = page.getByRole('dialog', { name: /^Story/ });

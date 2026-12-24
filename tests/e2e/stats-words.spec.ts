@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { showHeader } from './sections';
+import { asOwnSheet } from './ownSheet';
 
 // Fictional readings only: no account, profile or usage file is read.
 const soon = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -13,12 +14,13 @@ const OUT_OF_HOURS = /out[\s-]+of[\s-]+hours|after[\s-]+hours|overtime/i;
 
 /** Stub the capability probe and plan-limit endpoint, then open Stats from the sheet overview. */
 async function openStats(page: Page, entries: unknown[]) {
+  await asOwnSheet(page);
   await page.route('**/__capabilities', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ aiUsage: true }) }));
   await page.route('**/__local-ai-usage.json', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ entries }) }));
   const ready = page.waitForResponse('**/__local-ai-usage.json');
   await page.goto('/');
   await (await ready).finished();
-  await showHeader(page, test.info().project.name.startsWith('mobile'));
+  await showHeader(page, Boolean(test.info().project.use.isMobile));
   await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
   await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: /^Vitals/ }).click();
   const stats = page.getByRole('dialog', { name: /^Stats/ });

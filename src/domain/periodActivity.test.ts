@@ -13,7 +13,7 @@ function sheet(): SheetV2 {
       { date: '2026-12-17', measures: { clarity: 60, connection: 80 } },
       { date: '2026-12-01', measures: { clarity: 0 } },
     ],
-    workoutLog: [{ id: 'w1', day: 'push', date: '2026-12-16', startedAt: '2026-12-16T09:00:00Z', entries: [] } as unknown as NonNullable<SheetV2['workoutLog']>[number]],
+    workoutLog: [{ id: 'w1', day: 'push', date: '2026-12-16', startedAt: '2026-12-16T09:00:00Z', finishedAt: '2026-12-16T09:40:00Z', entries: [{ key: 'main:demo', name: 'Example lift', section: 'main', done: true }] } as unknown as NonNullable<SheetV2['workoutLog']>[number]],
     restLog: [{ kind: 'rest', startedAt: '2026-12-15T13:00:00Z', minutes: 20 }],
     story: {
       ...s.story,

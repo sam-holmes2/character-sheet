@@ -49,6 +49,7 @@ describe('CS-130 public export gate', () => {
     const fx = createFixtureRepo();
     try {
       const res = exportPublic({
+        skipHealthAdvice: true,
         rootDir: fx.root,
         outDir: fx.outDir,
         localDataDir: fx.localDataDir,
@@ -80,6 +81,7 @@ describe('CS-130 public export gate', () => {
       writeFileSync(join(fx.root, 'src', 'leak.ts'), "export const pet = 'Nimblefox';\n");
       expect(() =>
         exportPublic({
+        skipHealthAdvice: true,
           rootDir: fx.root,
           outDir: fx.outDir,
           localDataDir: fx.localDataDir,
@@ -103,6 +105,7 @@ describe('CS-130 public export gate', () => {
       writeFileSync(join(fx1.root, 'src', 'leak.ts'), `export const email = 'a@${'acme-' + 'internal.example'}';\n`);
       expect(() =>
         exportPublic({
+        skipHealthAdvice: true,
           rootDir: fx1.root,
           outDir: fx1.outDir,
           localDataDir: fx1.localDataDir,
@@ -116,6 +119,7 @@ describe('CS-130 public export gate', () => {
       writeFileSync(join(fx2.root, 'src', 'leak.ts'), `export const url = 'https://demo.sub.${'chat' + 'gpt.site'}/';\n`);
       expect(() =>
         exportPublic({
+        skipHealthAdvice: true,
           rootDir: fx2.root,
           outDir: fx2.outDir,
           localDataDir: fx2.localDataDir,
@@ -137,6 +141,7 @@ describe('CS-130 public export gate', () => {
       writeFileSync(join(fx.root, 'src', 'leak.ts'), "export const x = 'Private Canary Phrase Here';\n");
       expect(() =>
         exportPublic({
+        skipHealthAdvice: true,
           rootDir: fx.root,
           outDir: fx.outDir,
           localDataDir: fx.localDataDir,

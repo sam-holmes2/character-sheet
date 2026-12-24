@@ -25,17 +25,18 @@ const DESKTOP: Panel[] = [
     name: `Section ${id}`,
     launcher: tab(id),
   })),
-  { name: 'Check-in', launcher: dock('Check-in') },
+  { name: 'Check-in', launcher: (page) => page.locator('.cs-hud-header').getByRole('button', { name: /^Check-in/ }) },
   { name: 'Workout', launcher: dock('Move') },
   { name: 'Settings', launcher: dock('Settings') },
 ];
 
 const PHONE: Panel[] = [
   { name: 'Character Sheet', launcher: sheetButton },
-  ...['Weapons', 'Armor', 'Allies', 'Achievements', 'Story', 'Stats', 'Counters', 'Workout', 'Settings'].map((label) => ({
+  ...['Weapons', 'Armor', 'Allies', 'Achievements', 'Story', 'Stats', 'Counters', 'Workout'].map((label) => ({
     name: `Section ${label}`,
     launcher: phoneSection(label),
   })),
+  { name: 'Settings', launcher: (page) => page.locator('.csm-settings') },
 ];
 
 const MODAL = '[role="dialog"][aria-modal="true"], dialog[open]';

@@ -10,7 +10,10 @@
 }
 .cs-detail-popout-panel:focus { outline: none; }
 .cs-detail-popout-panel :is(input, select) { min-width: 0; max-width: 100%; }
+.cs-detail-popout-panel .cs-btn { min-height: 44px; }
+.cs-quest-step .cs-mini-btn { min-width: 44px; min-height: 44px; font-size: 1rem; }
 .cs-detail-popout-notes { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 540px) {
   .cs-detail-popout-panel .cs-schedule-fields { grid-template-columns: 1fr !important; }
 }
+.cs-sensitive-note { flex: 1 1 100%; }

@@ -228,3 +228,121 @@ test.describe('Achievement control reading (CS-452)', () => {
     }
   });
 });
+
+/**
+ * CS-481: section headings and dates read at 16px and descriptions at 18px with 1.35+ leading (CS-480 trial,
+ * scoped inline in AchievementsModal). At 320 and 390 (phone) and 741 and 1440 (desktop) on Steve's demo, again
+ * with the first row's title and description lengthened by long unbroken words, and with text enlarged to 32px:
+ * no row text leaves its row, overlaps other row text, or makes the modal or a row scroll sideways; every Feature
+ * button stays reachable; the sorts work from the keyboard. Nothing is saved.
+ */
+async function measureRows(modal: Locator) {
+  return modal.locator('.cs-modal').evaluate(async (root) => {
+    await document.fonts.ready;
+    const px = (n: Element) => parseFloat(getComputedStyle(n).fontSize);
+    const min = (sel: string) => Math.min(...[...root.querySelectorAll(sel)].map(px));
+    const rows = [...root.querySelectorAll<HTMLElement>('.cs-achievement-row')];
+    const issues: string[] = [];
+    const overlap = (a: DOMRect, b: DOMRect) =>
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1;
+    for (const [i, row] of rows.entries()) {
+      const box = row.getBoundingClientRect();
+      if (row.scrollWidth > row.clientWidth + 1) issues.push(`row ${i} scrolls sideways`);
+      const lines: DOMRect[] = [];
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const t = walker.currentNode;
+        if (!t.textContent?.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        for (const r of range.getClientRects()) {
+          if (r.width <= 1) continue;
+          if (r.left < box.left - 2 || r.right > box.right + 2 || r.top < box.top - 2 || r.bottom > box.bottom + 2) issues.push(`row ${i} text outside "${t.textContent.trim().slice(0, 20)}"`);
+          if (lines.some((o) => overlap(o, r))) issues.push(`row ${i} text overlap "${t.textContent.trim().slice(0, 20)}"`);
+          lines.push(r);
+        }
+      }
+    }
+    const edge = root.getBoundingClientRect().right;
+    for (const n of root.querySelectorAll<HTMLElement>('*')) {
+      if (n.getBoundingClientRect().right > edge + 1 && n.parentElement && n.parentElement.getBoundingClientRect().right <= edge + 1) {
+        issues.push(`wider than modal ${n.localName}.${n.className || '-'} "${(n.textContent ?? '').trim().slice(0, 20)}"`);
+      }
+    }
+    const desc = [...root.querySelectorAll<HTMLElement>('.cs-achievement-row > div.cs-muted')];
+    return {
+      rows: rows.length,
+      heading: min('section > div > strong, section > strong, section > div > div > strong'),
+      date: min('.cs-achievement-row span.cs-muted'),
+      title: min('.cs-achievement-row > div > span:first-child'),
+      body: min('.cs-achievement-row > div.cs-muted'),
+      leading: Math.min(...desc.map((d) => parseFloat(getComputedStyle(d).lineHeight) / px(d))),
+      overflow: root.scrollWidth - root.clientWidth,
+      issues: [...new Set(issues)],
+    };
+  });
+}
+
+test.describe('Achievement reading (CS-481)', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(!['desktop-chromium', 'mobile-chromium'].includes(testInfo.project.name), 'one desktop and one phone project');
+  });
+
+  test('Achievement reading: headings and dates 16px, descriptions 18px, long words wrap, sorts and Feature reachable', async ({ page }, testInfo) => {
+    test.setTimeout(150_000);
+    const phone = testInfo.project.name === 'mobile-chromium';
+    const widths = phone ? [320, 390] : [741, 1440];
+    const height = phone ? 839 : 900;
+    let saved: string | undefined;
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height });
+      const modal = await openModal(page, '/?demo=steve');
+      saved ??= await savedSheetJson(page);
+      for (const phase of ['default', 'long', 'enlarged'] as const) {
+        const where = `Steve ${width}px ${phase}`;
+        if (phase === 'long') {
+          await modal.locator('.cs-achievement-row').first().evaluate((row) => {
+            row.querySelector('span')!.append(' Explorer'.repeat(3) + 'x'.repeat(60));
+            row.querySelector('div.cs-muted')!.append(' Story' + 'y'.repeat(80));
+          });
+        }
+        if (phase === 'enlarged') await page.evaluate(() => { document.documentElement.style.fontSize = '32px'; });
+        const m = await measureRows(modal);
+        expect(m.rows, `${where}: rows`).toBeGreaterThan(3);
+        expect.soft(m.heading, `${where}: section heading px`).toBeGreaterThanOrEqual(16);
+        expect.soft(m.date, `${where}: date px`).toBeGreaterThanOrEqual(16);
+        expect.soft(m.title, `${where}: title px`).toBeGreaterThanOrEqual(16);
+        expect.soft(m.body, `${where}: description px`).toBeGreaterThanOrEqual(18);
+        expect.soft(m.leading, `${where}: description leading`).toBeGreaterThanOrEqual(1.35);
+        // Known gap: at 32px the header's Close pushes 18px past a 320px modal. The header belongs to the
+        // separate trophy change, so the enlarged phase checks the rows only.
+        if (phase !== 'enlarged') expect.soft(m.overflow, `${where}: modal sideways scroll`).toBeLessThanOrEqual(1);
+        expect.soft(phase === 'enlarged' ? m.issues.filter((i) => i.startsWith('row')) : m.issues, `${where}: row clipping and collisions`).toEqual([]);
+        if (phase !== 'enlarged') checkReading(await measure(modal), where);
+        await modal.locator('.cs-achievement-row').first().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: testInfo.outputPath(`achievement-reading-${width}-${phase}.png`) });
+      }
+      await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+      // The long phase edited the DOM; reopen for a clean list.
+      await page.keyboard.press('Escape');
+      await expect(modal).toHaveCount(0);
+      await page.locator('.cs-featured-title-btn:visible, .csf-more button:has-text("Achievements"):visible').first().click();
+      await expect(modal).toBeVisible();
+
+      // Sorts by keyboard still reorder the rows.
+      const newest = modal.getByRole('button', { name: 'Newest', exact: true });
+      await newest.focus();
+      await page.keyboard.press('Enter');
+      await expect(newest).toHaveClass(/cs-btn-gold/);
+      await expect.poll(() => rowTitles(modal), { timeout: ACTION }).toEqual(expectedNewest);
+      const importance = modal.getByRole('button', { name: 'Top', exact: true });
+      await importance.focus();
+      await page.keyboard.press('Enter');
+      await expect(importance).toHaveClass(/cs-btn-gold/);
+      await page.keyboard.press('Escape');
+      await expect(modal).toHaveCount(0);
+    }
+    expect(await savedSheetJson(page), 'reading and sorting save nothing').toBe(saved);
+  });
+});

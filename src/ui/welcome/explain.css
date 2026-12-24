@@ -1,0 +1,15 @@
+/* Words that explain themselves. */
+.cs-explain-word { position: relative; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline dotted; text-underline-offset: 0.2em; cursor: pointer; }
+/* A taller tap area without moving the words around it. */
+.cs-explain-word::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
+.cs-explain-word:focus-visible { outline: 2px solid var(--cs-brass); outline-offset: 3px; }
+
+.cs-explain-note { position: fixed; z-index: 2100; display: flex; align-items: center; gap: 0.7rem; padding: 0.7rem 0.8rem; color: var(--cs-ink); background: var(--cs-surface-2); border: 1px solid var(--cs-border-strong); border-radius: 6px; box-shadow: 0 10px 28px var(--cs-shadow); font: 1rem/1.35 var(--cs-font-body); }
+.cs-explain-note img { width: 52px; height: 52px; object-fit: contain; flex: none; }
+.cs-explain-note p, .cs-explain-sheet p { margin: 0; }
+.cs-explain-note strong, .cs-explain-sheet strong { display: block; font-family: var(--cs-font-display); color: var(--cs-quest-gold); }
+
+.cs-explain-sheet { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 0.9rem; width: 100%; max-width: 600px; margin: 0 auto; padding: 1.1rem 1rem calc(1rem + env(safe-area-inset-bottom)); color: var(--cs-ink); background: var(--cs-surface-2); border-top: 2px solid var(--cs-border-strong); border-radius: 14px 14px 0 0; font: 1.15rem/1.4 var(--cs-font-body); }
+.cs-explain-sheet img { width: 84px; height: 84px; object-fit: contain; }
+.cs-explain-sheet strong { font-size: 1.25rem; }
+.cs-explain-sheet .cs-btn { grid-column: 1 / -1; min-height: 48px; }

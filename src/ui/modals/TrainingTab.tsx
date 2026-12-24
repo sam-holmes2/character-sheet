@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { exerciseHistories, sessionsPerWeek, trainingTotals, type ExerciseHistory } from '../../domain/trainingStats';
-import { OPEN_WORKOUT_EVENT } from '../../domain/workout';
+import { OPEN_WORKOUT_EVENT, workoutDayName } from '../../domain/workout';
 import { useSheetStore } from '../../state/useSheetStore';
 
 const GOLD = '#d4a948';
 const BLUE = '#7cb6d9';
+const GREEN = '#7fb98a';
 const WEEKS = 12;
 
 type Metric = 'reps' | 'load';
@@ -51,7 +52,8 @@ export function TrainingTab() {
   }
 
   const monthDelta = totals.thisMonth - totals.lastMonth;
-  const maxWeek = Math.max(1, ...weeks.map((w) => w.pull + w.push));
+  const dayName = { pull: workoutDayName(sheet.workoutPlan, 'pull'), push: workoutDayName(sheet.workoutPlan, 'push') };
+  const maxWeek = Math.max(1, ...weeks.map((w) => w.pull + w.push + w.other));
 
   // Line chart for the chosen exercise.
   const W = 640;
@@ -104,13 +106,17 @@ export function TrainingTab() {
             const unitH = 84 / maxWeek;
             const pullH = w.pull * unitH;
             const pushH = w.push * unitH;
+            const otherH = w.other * unitH;
             return (
               <g key={w.weekStart}>
                 <rect x={x} y={96 - pullH} width={bw * 0.64} height={pullH} fill={GOLD} rx="2">
-                  <title>{`Week of ${w.weekStart}: ${w.pull} pull`}</title>
+                  <title>{`Week of ${w.weekStart}: ${w.pull} ${dayName.pull}`}</title>
                 </rect>
                 <rect x={x} y={96 - pullH - pushH} width={bw * 0.64} height={pushH} fill={BLUE} rx="2">
-                  <title>{`Week of ${w.weekStart}: ${w.push} push`}</title>
+                  <title>{`Week of ${w.weekStart}: ${w.push} ${dayName.push}`}</title>
+                </rect>
+                <rect x={x} y={96 - pullH - pushH - otherH} width={bw * 0.64} height={otherH} fill={GREEN} rx="2">
+                  <title>{`Week of ${w.weekStart}: ${w.other} of your own`}</title>
                 </rect>
                 {(i % 3 === 0 || i === WEEKS - 1) && (
                   <text x={x + bw * 0.32} y={114} textAnchor="middle" fontSize="10" fill="#9e8a67">
@@ -122,8 +128,9 @@ export function TrainingTab() {
           })}
         </svg>
         <div className="cs-training-legend">
-          <span style={{ color: GOLD }}>● Pull</span>
-          <span style={{ color: BLUE }}>● Push</span>
+          {weeks.some((w) => w.pull) && <span style={{ color: GOLD }}>● {dayName.pull}</span>}
+          {weeks.some((w) => w.push) && <span style={{ color: BLUE }}>● {dayName.push}</span>}
+          {weeks.some((w) => w.other) && <span style={{ color: GREEN }}>● Your own workouts</span>}
         </div>
       </div>
 

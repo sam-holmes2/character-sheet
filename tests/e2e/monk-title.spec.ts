@@ -26,7 +26,7 @@ const archived = {
 async function importArchived(page: Page) {
   await page.goto('/', { waitUntil: 'load' });
   page.on('dialog', (dialog) => dialog.accept());
-  await importSheet(page, archived, test.info().project.name.startsWith('mobile'));
+  await importSheet(page, archived, Boolean(test.info().project.use.isMobile));
   await expect.poll(() => savedSheetJson(page), { timeout: 10_000 }).toContain('"name":"Robin"');
   await closeAll(page);
 }
@@ -37,7 +37,7 @@ async function closeAll(page: Page) {
 }
 
 async function openSection(page: Page, link: string, destination: string) {
-  await showHeader(page, test.info().project.name.startsWith('mobile'));
+  await showHeader(page, Boolean(test.info().project.use.isMobile));
   await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
   await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: new RegExp('^' + link) }).click();
   const view = page.getByRole('dialog', { name: new RegExp('^' + destination) });
@@ -99,7 +99,7 @@ test.describe('Monk title retirement (CS-149)', () => {
     await expect(picker).toHaveValue('Lantern Keeper');
 
     // Earned title stays wearable.
-    const earned = modal.getByRole('button', { name: /Steady Hand/ });
+    const earned = modal.getByRole('button', { name: /^Steady Hand/ });
     await earned.click();
     await expect(earned).toHaveAttribute('aria-pressed', 'true');
 

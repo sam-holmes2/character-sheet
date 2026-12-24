@@ -204,6 +204,46 @@ describe('removeQuest', () => {
     const twice = applySheetOperations(once, [{ type: 'removeQuest', questId: 'a' }], '2026-12-16').sheet;
     expect(twice.quests.map((q) => q.id)).toEqual(['k']);
   });
+
+  it('CS-66: puts the quest and its sub-quests in the bin, and restore brings them back once', async () => {
+    const { applySheetOperations } = await import('./actions');
+    const { inverseOf } = await import('./revert');
+    const parent = quest({ id: 'a', title: 'Vague quest' });
+    const child = quest({ id: 'c', title: 'Step', parentId: 'a' });
+    const keep = quest({ id: 'k', title: 'Keep' });
+    const sheet = { quests: [parent, child, keep], xpLog: [] } as unknown as SheetV2;
+    const removed = applySheetOperations(sheet, [{ type: 'removeQuest', questId: 'a' }], '2026-12-16');
+    expect(removed.sheet.questBin).toEqual([{ id: 'a', removedAt: '2026-12-16', quest: parent, children: [child] }]);
+    expect(removed.notice).toBe('Moved "Vague quest" to the bin');
+    // Undo of the removal is one revert of the quests and the bin.
+    expect(inverseOf(sheet, removed.sheet)?.map((p) => p.key).sort()).toEqual(['questBin', 'quests']);
+
+    const restored = applySheetOperations(removed.sheet, [{ type: 'restoreQuest', questId: 'a' }], '2026-12-17').sheet;
+    expect(restored.quests.map((q) => q.id).sort()).toEqual(['a', 'c', 'k']);
+    expect(restored.quests.find((q) => q.id === 'a')).toEqual(parent);
+    expect(restored.questBin).toEqual([]);
+    // A repeat restore, or one for an id never binned, changes nothing.
+    const again = applySheetOperations(restored, [{ type: 'restoreQuest', questId: 'a' }], '2026-12-17').sheet;
+    expect(again).toBe(restored);
+  });
+
+  it('CS-66: restore never duplicates a quest id that is live again', async () => {
+    const { applySheetOperations } = await import('./actions');
+    const parent = quest({ id: 'a', title: 'Vague quest' });
+    const sheet = { quests: [parent], xpLog: [] } as unknown as SheetV2;
+    const removed = applySheetOperations(sheet, [{ type: 'removeQuest', questId: 'a' }], '2026-12-16').sheet;
+    const relive = { ...removed, quests: [quest({ id: 'a', title: 'Re-added' })] } as SheetV2;
+    const restored = applySheetOperations(relive, [{ type: 'restoreQuest', questId: 'a' }], '2026-12-17').sheet;
+    expect(restored.quests.map((q) => q.title)).toEqual(['Re-added']);
+    expect(restored).toBe(relive);
+    expect(restored.questBin?.map((b) => b.quest.title)).toEqual(['Vague quest']);
+  });
+
+  it('CS-66: an imported or synced sheet keeps its bin', async () => {
+    const { parseSheetField } = await import('./importV1');
+    const bin = [{ id: 'a', removedAt: '2026-12-16', quest: quest({ id: 'a', title: 'Vague quest' }), children: [] }];
+    expect(parseSheetField('questBin', bin)).toEqual(bin);
+  });
 });
 
 describe('completing a quest from a pop-out', () => {

@@ -1,5 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
-import { addToRoster, openCard, openRoster } from './sections';
+import { addToRoster, openCard, openRoster, startBlank } from './sections';
 
 /**
  * CS-234: Sheet notes (Skill and Enemy) and the Quest edit groups open as pop-outs from the detail
@@ -15,7 +15,7 @@ type SavedQuest = { title: string; priority: number; dueTime?: string; nextStep?
 
 async function startOwnSheet(page: Page) {
   await page.goto('/', { waitUntil: 'load' });
-  await page.getByRole('button', { name: 'Start my own sheet' }).click();
+  await startBlank(page);
   await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
 }
 
@@ -132,8 +132,26 @@ test.describe('Drawer pop-outs (CS-234)', () => {
     await expect(drawer).toBeVisible();
 
     // Marking the Quest Sensitive keeps typed text and carries the privacy mark into its pop-out.
+    // The chat already knows something about it, so it says that can still be sent, and forgets it on a tap.
+    const notes = (change?: object) => page.evaluate((c) => new Promise<string>((ok) => {
+      const open = indexedDB.open('character_sheet_v2');
+      open.onsuccess = () => {
+        const store = open.result.transaction('kv', 'readwrite').objectStore('kv');
+        if (c) store.put(c, 'companion');
+        const get = store.get('companion');
+        get.onsuccess = () => { open.result.close(); ok(JSON.stringify(get.result?.facts ?? [])); };
+      };
+    }), change);
+    await notes({ interview: 'done', facts: [{ id: 'f1', text: 'Waters the ferns for a neighbour', at: '2026-12-20T10:00:00.000Z', chatId: 'c', said: 'watering ferns' }, { id: 'f2', text: 'Likes tea', at: '2026-12-20T10:00:00.000Z', chatId: 'c', said: 'tea' }], style: '' });
+    await expect(drawer.getByText('may still be sent to Google')).toHaveCount(0);
     await drawer.getByTestId('sensitive-toggle').click();
     await expect(drawer.getByTestId('sensitive-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(drawer.getByText('may still be sent to Google')).toBeVisible();
+    await expect(drawer.getByText('Likes tea')).toHaveCount(0);
+    await drawer.getByRole('button', { name: 'Forget this' }).click();
+    await expect(drawer.getByText('Waters the ferns for a neighbour')).toHaveCount(0);
+    expect(await notes()).not.toContain('ferns');
+    expect(await notes()).toContain('Likes tea');
     await expect(drawer.getByLabel('Next Step')).toHaveValue('Fill the watering can');
 
     // Purpose & completion criteria: keyboard round trip, then an outside click closes only the pop-out.

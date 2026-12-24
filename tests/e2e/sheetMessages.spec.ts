@@ -54,13 +54,13 @@ test.describe('messages from the sheet', () => {
     const sheetMessages = () => page.evaluate(() => (window as unknown as { phone: FakePhone }).phone.sent.filter((n) => n.extra.kind === 'sheet-message'));
 
     await page.goto('/', { waitUntil: 'load' });
-    await page.getByRole('button', { name: 'Start my own sheet' }).click();
-    await page.getByRole('button', { name: 'Let my sheet interview me' }).click();
+    await page.getByRole('button', { name: 'Quick picks' }).click();
+    await page.getByRole('button', { name: 'Begin Quickstart' }).click();
     const chat = page.getByRole('dialog', { name: 'Chat' });
     await chat.getByLabel('Paste your key').fill('made-up-key');
     await chat.getByRole('button', { name: 'Check my key and start' }).click();
     await expect(chat.getByRole('region', { name: 'Messages from me' })).toHaveCount(0);
-    await chat.getByRole('button', { name: 'Coach', exact: true }).click();
+    await chat.getByRole('button', { name: 'Get me moving', exact: true }).click();
 
     const ask = chat.getByRole('region', { name: 'Messages from me' });
     await expect(ask).toContainText('two or three times a day between 10:00 and 20:00');
@@ -101,6 +101,13 @@ test.describe('messages from the sheet', () => {
     const list = chat.getByRole('region', { name: 'Messages and reminders' });
     await expect(list).toContainText('Stretch');
     await expect(list.getByLabel(/^Message for/)).toHaveValue(/big plan/);
+    // One tap deletes it, and Undo puts it back on the phone as it was.
+    const [due] = await sheetMessages();
+    await list.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect.poll(async () => (await sheetMessages()).length).toBe(0);
+    await list.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+    await expect(list.getByLabel(/^Message for/)).toHaveValue(/big plan/);
+    await expect.poll(async () => (await sheetMessages()).map((n) => [n.body, n.schedule.at])).toEqual([[due.body, due.schedule.at]]);
     await expectHealthyLayout(page);
     await list.getByRole('button', { name: 'Pause' }).first().click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { phone: FakePhone }).phone.sent.filter((n) => n.extra.kind === 'quest').length)).toBe(0);

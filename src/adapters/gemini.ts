@@ -29,10 +29,16 @@ export class GeminiError extends Error {
 
 /** Google resets free daily limits at midnight Pacific time. */
 export function nextDailyReset(now: Date = new Date()): Date {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(now);
-  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  const minutesLeft = 24 * 60 - (part('hour') * 60 + part('minute'));
-  return new Date(Math.floor(now.getTime() / 60_000) * 60_000 + minutesLeft * 60_000);
+  const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+  const minutesIn = (at: number) => {
+    const parts = clock.formatToParts(at);
+    const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    return part('hour') * 60 + part('minute');
+  };
+  const guess = Math.floor(now.getTime() / 60_000) * 60_000 + (24 * 60 - minutesIn(now.getTime())) * 60_000;
+  // On a day the clocks change, that lands an hour before midnight or an hour after.
+  const off = minutesIn(guess);
+  return new Date(guess + (off > 12 * 60 ? 24 * 60 - off : -off) * 60_000);
 }
 
 export function describeProblem(status: number, body: string, now: Date = new Date()): GeminiError {
@@ -139,8 +145,17 @@ const resting = new Map<string, { until: number; problem: GeminiProblem }>();
 /** Models that turned the thinking setting down, asked without it from then on. */
 const plainOnly = new Set<string>();
 const BUSY_REST_MS = 2 * 60_000;
+const LONGEST_BUSY_MS = 32 * 60_000;
+/** Google can be busy for hours. Each time in a row, a model is left alone twice as long, so people are not kept waiting on it. */
+const busyFor = new Map<string, number>();
+function busyRest(key: string, model: string): number {
+  const id = `${key} ${model}`;
+  const ms = Math.min((busyFor.get(id) ?? BUSY_REST_MS / 2) * 2, LONGEST_BUSY_MS);
+  busyFor.set(id, ms);
+  return ms;
+}
 /** Past this, a model counts as busy and the next one is asked. */
-const PATIENCE_MS = 8_000;
+const PATIENCE_MS = 6_000;
 /** A message tries a few models at most, and the last one gets longer, so the whole wait stays near half a minute. */
 const TRIES = 3;
 const LAST_PATIENCE_MS = 20_000;
@@ -169,10 +184,10 @@ function rest(key: string, model: string, until: number, problem: GeminiProblem)
   if (problem === 'day') saveUsedUp({ ...Object.fromEntries(Object.entries(usedUp()).filter(([, t]) => t > Date.now())), [model]: until });
 }
 
-function restUntil(problem: GeminiProblem, body: string, now: number): number {
+function restUntil(problem: GeminiProblem, body: string, now: number, busyMs: () => number): number {
   if (problem === 'day') return nextDailyReset(new Date(now)).getTime();
   const wait = Number(/"retryDelay":\s*"(\d+)/.exec(body)?.[1] ?? 0) * 1000;
-  return now + (wait || (problem === 'busy' ? BUSY_REST_MS : 60_000));
+  return now + (wait || (problem === 'busy' ? busyMs() : 60_000));
 }
 
 /** What the player is told is what clears first: never "that is all for today" while another model only needs a minute. */
@@ -190,12 +205,15 @@ function inOrder(key: string, models: readonly string[], now: number): string[] 
   return tries.length ? tries : [...models];
 }
 
-/** `quick` tries the Lite models first: they answer soonest, and light talk does not need more. */
-export async function askGemini(key: string, system: string, messages: readonly GeminiMessage[], schema?: unknown, quick = false): Promise<unknown> {
+/**
+ * `quick` tries the Lite models first: they answer soonest, and light talk does not need more. 'lite' asks nothing
+ * else, for a side question that must not use up the few replies a day the better models give.
+ */
+export async function askGemini(key: string, system: string, messages: readonly GeminiMessage[], schema?: unknown, quick: boolean | 'lite' = false): Promise<unknown> {
   let failure: GeminiError | undefined;
   const all = await modelsFor(key);
   const lite = (m: string) => m.endsWith('-lite');
-  const models = inOrder(key, quick ? [...all.filter(lite), ...all.filter((m) => !lite(m))] : all, Date.now());
+  const models = inOrder(key, quick === 'lite' ? all.filter(lite) : quick ? [...all.filter(lite), ...all.filter((m) => !lite(m))] : all, Date.now());
   let tried = 0;
   for (const model of models) {
     if (tried >= TRIES) break;
@@ -216,7 +234,7 @@ export async function askGemini(key: string, system: string, messages: readonly 
       }
     } catch (err) {
       if (!(err instanceof GeminiError) || err.problem !== 'slow') throw err;
-      rest(key, model, Date.now() + BUSY_REST_MS, 'busy');
+      rest(key, model, Date.now() + busyRest(key, model), 'busy');
       if (!failure || soonness(err) < soonness(failure)) failure = err;
       continue;
     }
@@ -224,13 +242,14 @@ export async function askGemini(key: string, system: string, messages: readonly 
       const next = describeProblem(res.status, res.body);
       if (res.status === 404) known.set(key, (known.get(key) ?? []).filter((m) => m !== model));
       else if (res.status !== 429 && res.status < 500) throw next;
-      else rest(key, model, restUntil(next.problem, res.body, Date.now()), next.problem);
+      else rest(key, model, restUntil(next.problem, res.body, Date.now(), () => busyRest(key, model)), next.problem);
       // Google says a model is used up at once, so that costs no wait and does not count as a try.
       if (next.problem === 'day') tried -= 1;
       if (!failure || soonness(next) < soonness(failure)) failure = next;
       continue;
     }
     resting.delete(`${key} ${model}`);
+    busyFor.delete(`${key} ${model}`);
     const payload = JSON.parse(res.body) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
     const text = (payload.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
     if (!text) throw new GeminiError('blocked', 'Google did not give me an answer to that. You could put it another way.');
@@ -240,5 +259,5 @@ export async function askGemini(key: string, system: string, messages: readonly 
       throw new GeminiError('garbled', 'Google’s answer came back broken. Try again.');
     }
   }
-  throw failure!;
+  throw failure ?? new GeminiError('model', 'Google has no quick model for this key.');
 }

@@ -4,7 +4,7 @@ import { requestNativeNotifyPermission } from '../../adapters/nativeNotify';
 import { loadOutreach, updateOutreach } from '../../adapters/outreach';
 import { CHECKIN_NOTIFICATION_ID, DEFAULT_NATIVE_NOTIFY_PREFS, planNotifications, WINDDOWN_NOTIFICATION_ID, type NativeNotifyPrefs, type PlannedNotification } from '../../domain/notificationPlan';
 import { HOW_OFTEN, NEW_OUTREACH, withPrefs, type Outreach, type OutreachPrefs } from '../../domain/outreach';
-import { remindsFor } from '../../domain/questSchedule';
+import { remindsFor, timesByDay } from '../../domain/questSchedule';
 import { useSheetStore } from '../../state/useSheetStore';
 import { useSensitiveHidden } from '../sensitiveMode';
 import { GrowingTextarea } from './GrowingTextarea';
@@ -21,6 +21,8 @@ export function ScheduledMessages() {
   const [prefs, setPrefs] = useState<NativeNotifyPrefs>(DEFAULT_NATIVE_NOTIFY_PREFS);
   const [outreach, setOutreach] = useState<Outreach>(NEW_OUTREACH);
   const [ready, setReady] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  const [deleted, setDeleted] = useState<Outreach['planned'][number] | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -41,7 +43,7 @@ export function ScheduledMessages() {
     setPrefs(next);
     return saveNativeNotifyPrefs(next, sheet);
   };
-  const change = (fn: (now: Outreach) => Outreach) => void updateOutreach(sheet, fn).then(setOutreach);
+  const change = (fn: (now: Outreach) => Outreach) => void updateOutreach(sheet, fn).then((next) => { setOutreach(next); setUnsaved(false); }, () => setUnsaved(true));
   const setChat = (patch: Partial<OutreachPrefs>) => {
     if (patch.on) void requestNativeNotifyPermission();
     change((now) => withPrefs(now, { ...now.prefs, ...patch }, Date.now()));
@@ -50,7 +52,7 @@ export function ScheduledMessages() {
 
   const now = Date.now();
   const planned = planNotifications(sheet, { ...prefs, questsEnabled: true, checkInEnabled: true, windDownEnabled: true }, new Date(now));
-  const timed = sheet.quests.filter((q) => !q.parentId && q.dueTime && !(hideSensitive && q.sensitive)
+  const timed = sheet.quests.filter((q) => !q.parentId && (q.dueTime || Object.keys(q.dueTimeByWeekday ?? {}).length) && !(hideSensitive && q.sensitive)
     && (!remindsFor(q) || planned.some((p) => isFor(p, q.id))));
   const chat = outreach.prefs;
   const coming = chat.on ? outreach.planned.filter((m) => m.atMs > now) : [];
@@ -91,6 +93,10 @@ export function ScheduledMessages() {
       {tick('Show the words on a locked phone', prefs.showWhenLocked, (showWhenLocked) => setPref({ showWhenLocked }))}
 
       <h3>Coming up</h3>
+      {unsaved ? <p role="alert">Your last change is not saved. Free up some space on this device, then change it again.</p> : null}
+      {deleted ? (
+        <p role="status">Deleted. <button type="button" className="cs-btn" onClick={() => { change((o) => ({ ...o, planned: [...o.planned.filter((x) => x.id !== deleted.id), deleted].sort((a, b) => a.atMs - b.atMs) })); setDeleted(null); }}>Undo</button></p>
+      ) : null}
       {coming.map((m) => (
         <div key={m.id} className="cs-scheduled-row">
           <strong>{when(m.atMs)}</strong>
@@ -99,7 +105,7 @@ export function ScheduledMessages() {
             onBlur={() => {
               if (m.edited && m.text.trim()) change((o) => ({ ...o, planned: o.planned.map((x) => (x.id === m.id ? { ...x, text: m.text.trim(), edited: true } : x)) }));
             }} />
-          <button type="button" className="cs-btn" onClick={() => change((o) => ({ ...o, planned: o.planned.filter((x) => x.id !== m.id) }))}>Delete</button>
+          <button type="button" className="cs-btn" onClick={() => { setDeleted(m); change((o) => ({ ...o, planned: o.planned.filter((x) => x.id !== m.id) })); }}>Delete</button>
         </div>
       ))}
       {timed.map((q) => {
@@ -109,7 +115,7 @@ export function ScheduledMessages() {
           <div key={q.id} className="cs-scheduled-row">
             <strong>{q.title}</strong>
             <span>{on && next ? `Next: ${when(next.atMs)}` : 'Paused'}</span>
-            <input type="time" aria-label={`Time for ${q.title}`} value={q.dueTime} onChange={(e) => { if (e.target.value) editQuest(q.id, { dueTime: e.target.value, dueTimeByWeekday: undefined }); }} />
+            {Object.keys(q.dueTimeByWeekday ?? {}).length ? <span>{timesByDay(q)}</span> : <input type="time" aria-label={`Time for ${q.title}`} value={q.dueTime} onChange={(e) => { if (e.target.value) editQuest(q.id, { dueTime: e.target.value, dueTimeByWeekday: undefined }); }} />}
             <button type="button" className="cs-btn" onClick={() => applyOperations([{ type: 'toggleQuestReminder', questId: q.id, enabled: !remindsFor(q) }], todayIso)}>{remindsFor(q) ? 'Pause' : 'Resume'}</button>
             <button type="button" className="cs-btn" onClick={() => editQuest(q.id, { dueTime: undefined, dueTimeByWeekday: undefined })}>Delete reminder</button>
           </div>

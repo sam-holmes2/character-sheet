@@ -14,11 +14,12 @@ export interface StorageAdapter {
   incrementPendingEdits(): Promise<number>;
   clearPendingEdits(): Promise<void>;
   loadSettings<T = Record<string, unknown>>(): Promise<T | null>;
-  saveSettings<T = Record<string, unknown>>(settings: T): Promise<void>;
+  /** Resolves to where they landed, as `saveSheet` does. */
+  saveSettings<T = Record<string, unknown>>(settings: T): Promise<StorageDurability>;
   /** True when the last sheet read failed: a sheet may exist, so "none found" must not be believed. */
   readonly sheetUnreadable?: boolean;
   /** Keeps the sheet as found, before anything changes it. */
-  keepSafetyCopy?(sheet: unknown, force?: boolean): Promise<void>;
+  keepSafetyCopy?(sheet: unknown, force?: boolean, from?: SafetyCopy['from']): Promise<void>;
   loadSafetyCopies?(): Promise<SafetyCopy[]>;
   /** Files a sheet this build cannot open under its own name, where nothing prunes it. */
   setSheetAside?(sheet: unknown): Promise<boolean>;
@@ -67,8 +68,9 @@ export class MemoryStorageAdapter implements StorageAdapter {
     return this.settings ? (structuredClone(this.settings) as T) : null;
   }
 
-  async saveSettings<T = Record<string, unknown>>(settings: T): Promise<void> {
+  async saveSettings<T = Record<string, unknown>>(settings: T): Promise<StorageDurability> {
     this.settings = structuredClone(settings) as Record<string, unknown>;
+    return 'memory-only';
   }
 }
 
@@ -250,13 +252,13 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
     return stored ?? this.fallback.loadSettings<T>();
   }
 
-  async saveSettings<T = Record<string, unknown>>(settings: T): Promise<void> {
+  async saveSettings<T = Record<string, unknown>>(settings: T): Promise<StorageDurability> {
     const ok = await this.putKey(KEY_SETTINGS, settings);
-    if (!ok) await this.fallback.saveSettings(settings);
+    return ok ? 'device' : this.fallback.saveSettings(settings);
   }
 
-  async keepSafetyCopy(sheet: unknown, force = false): Promise<void> {
-    await this.update(KEY_SAFETY, (old) => withSafetyCopy(Array.isArray(old) ? old : [], sheet, BUILD, new Date(), force));
+  async keepSafetyCopy(sheet: unknown, force = false, from?: SafetyCopy['from']): Promise<void> {
+    await this.update(KEY_SAFETY, (old) => withSafetyCopy(Array.isArray(old) ? old : [], sheet, BUILD, new Date(), force, from));
   }
 
   async loadSafetyCopies(): Promise<SafetyCopy[]> {

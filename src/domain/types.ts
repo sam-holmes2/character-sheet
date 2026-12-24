@@ -188,6 +188,7 @@ export interface Minion {
 /** Words only, for rows that hold more than words. A field left out keeps what is there now. */
 export interface DetailsPatch { name?: string; description?: string; date?: string }
 export type DetailsKind = 'ally' | 'item' | 'achievement' | 'event' | 'period';
+export type RemovableKind = 'skill' | 'enemy' | 'achievement' | 'title';
 
 export interface Enemy {
   id: string;
@@ -254,6 +255,8 @@ export interface Quest {
   recurrence?: Recurrence;
   /** CS-28: the one open occurrence of a recurring quest (Todoist model). */
   nextDue?: string;
+  /** The day a repeat was still due when it was last ticked late, so unticking puts it back there. */
+  lateTick?: { on: string; due: string };
   /** CS-28: due date of a one-off quest (`YYYY-MM-DD`). */
   dueDate?: string;
   /** CS-28: long free-text notes (Todoist description). */
@@ -290,6 +293,8 @@ export function sanitizeQuestLinks(raw: unknown): QuestLink[] | undefined {
     if (!label || label.length > 60 || r.url.length > 500) continue;
     let url: URL;
     try { url = new URL(r.url.trim()); } catch { continue; }
+    // Chrome takes "https://not a link" and escapes the spaces, so the address is checked too.
+    if (/%|\s/.test(url.hostname) || (!url.hostname.includes('.') && url.hostname !== 'localhost')) continue;
     const loopback = url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost');
     if ((url.protocol !== 'https:' && !loopback) || url.username || url.password) continue;
     out.push({ url: url.href, label });
@@ -479,6 +484,16 @@ export interface MainQuestSummary {
   deadline?: string;
 }
 
+/** CS-66: a removed Quest and the sub-quests that went with it, kept so it can be restored. */
+export interface BinnedQuest {
+  /** The Quest's own id. */
+  id: string;
+  /** The day it was removed. */
+  removedAt: string;
+  quest: Quest;
+  children: Quest[];
+}
+
 export interface SheetV2 {
   version: 2;
   name: string;
@@ -498,8 +513,12 @@ export interface SheetV2 {
   checkIn: Record<MeasureId, number>;
   checkInHistory: CheckInReading[];
   skills: SkillMastery[];
+  /** Skills a roster change set aside, kept so nothing a player built is lost. */
+  retiredSkills?: SkillMastery[];
   enemies: Enemy[];
   quests: Quest[];
+  /** CS-66: removed Quests, newest last, until restored. */
+  questBin?: BinnedQuest[];
   calendarEvents: CalendarEvent[];
   inbox: InboxEntry[];
   rawLog: InboxEntry[];
@@ -523,6 +542,7 @@ export interface SheetV2 {
 
 export interface NewQuestInput {
   id?: string;
+  sensitive?: boolean;
   kind: QuestKind;
   title: string;
   priority?: 1 | 2 | 3 | 4 | 5;
@@ -553,11 +573,16 @@ export interface NewQuestInput {
 }
 
 export type SheetOperation =
-  | { type: 'checkIn'; patch: Partial<Record<MeasureId, number>>; note?: string; dateIso?: string }
+  /** `only`: save just what is in `patch`. Without it (older records) the day also gets every other bar, as it did then. */
+  | { type: 'checkIn'; patch: Partial<Record<MeasureId, number>>; note?: string; dateIso?: string; only?: boolean }
   | { type: 'toggleQuestDone'; questId: string; dateIso?: string }
   | { type: 'setQuestDone'; questId: string; dateIso?: string; done: boolean }
   | { type: 'appendInboxEntry'; text: string; parentId?: string }
-  | { type: 'revert'; patches: import('./revert').RevertPatch[] }
+  /**
+   * `change` is the real change, when this one only spells it out for v2.0.4: this version makes the change instead, so it
+   * merges with what others did. `copyOnly` adds nothing here: it lets a part v2.0.4 left out be worked out again.
+   */
+  | { type: 'revert'; patches: import('./revert').RevertPatch[]; change?: SheetOperation; copyOnly?: true }
   | { type: 'submitInboxOutline'; nodes: OutlineNode[]; atIso?: string }
   | { type: 'setQuestOutcome'; questId: string; dateIso?: string; outcome: QuestOutcome | 'clear' }
   /** Idempotent historical habit backfill: merges dates without awarding XP or advancing `nextDue`. */
@@ -567,6 +592,8 @@ export type SheetOperation =
   | { type: 'removeImportBatch'; batch: string }
   | { type: 'mergeQuests'; targetId: string; sourceIds: string[] }
   | { type: 'removeQuest'; questId: string }
+  /** CS-66: put a removed Quest (and its sub-quests) back from the bin. */
+  | { type: 'restoreQuest'; questId: string }
   | { type: 'updateQuest'; questId: string; patch: Partial<Omit<Quest, 'id'>> }
   | { type: 'shiftQuestOccurrence'; questId: string; fromDateIso: string; toDateIso: string | 'skip' }
   | { type: 'toggleQuestReminder'; questId: string; enabled: boolean }
@@ -578,8 +605,8 @@ export type SheetOperation =
   /** Idempotent by minion id: adds one, or rewords it. */
   | { type: 'upsertMinion'; enemyId: string; minion: Minion }
   | { type: 'removeMinion'; enemyId: string; minionId: string }
-  /** Takes a whole skill, boss or achievement off, with everything saved on it. */
-  | { type: 'removeRow'; targetKind: 'skill' | 'enemy' | 'achievement'; id: string }
+  /** Takes a whole skill, boss, achievement or title off, with everything saved on it. */
+  | { type: 'removeRow'; targetKind: RemovableKind; id: string }
   | { type: 'editDetails'; targetKind: DetailsKind; id: string; patch: DetailsPatch }
   | { type: 'editRosterText'; targetKind: 'skill' | 'enemy'; id: string; text: PlayerText }
   /** User-approved score recalibration (CS-86): absolute values, so replaying is a no-op. */
@@ -591,8 +618,9 @@ export type SheetOperation =
   | { type: 'setTitle'; title: string }
   | { type: 'upsertTitle'; title: EarnedTitle }
   | { type: 'wearTitle'; titleId: string | null }
-  | { type: 'togglePin'; targetKind: 'quest' | 'skill' | 'enemy'; id: string }
-  | { type: 'toggleSensitive'; targetKind: 'quest' | 'skill' | 'enemy'; id: string }
+  /** `on` sets it outright, and is filled in when logged: an answer read late, or two devices doing the same thing, cannot turn it the wrong way. */
+  | { type: 'togglePin'; targetKind: 'quest' | 'skill' | 'enemy'; id: string; on?: boolean }
+  | { type: 'toggleSensitive'; targetKind: 'quest' | 'skill' | 'enemy'; id: string; on?: boolean }
   | { type: 'markInboxStatus'; entryId: string; status: InboxEntry['status']; resolutionNote?: string }
   | { type: 'removeInboxEntry'; entryId: string }
   | { type: 'setFeaturedAchievement'; achievementId: string }
@@ -600,7 +628,7 @@ export type SheetOperation =
   | { type: 'upsertAchievement'; achievement: Omit<Achievement, 'featured'> }
   | { type: 'upsertAlly'; ally: Omit<AllyEntry, 'id'> & { id?: string } }
   | { type: 'removeAlly'; allyId: string }
-  | { type: 'togglePinAlly'; allyId: string }
+  | { type: 'togglePinAlly'; allyId: string; on?: boolean }
   /** Idempotent: pin the ally named `name` (created from `fallback` if missing) and unpin every other. */
   | { type: 'pinHeaderAlly'; name: string; fallback?: { id: string; kind: Exclude<AllyKind, 'scene'>; artKey: string; description: string } }
   | { type: 'equipHeaderScene'; allyId: string | null }

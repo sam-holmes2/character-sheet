@@ -8,13 +8,18 @@ import { CHECKIN_MEASURES, type InventoryItem, type InventoryKind, type SheetV2 
 import { OPEN_WORKOUT_EVENT } from '../../domain/workout';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import { useSheetStore } from '../../state/useSheetStore';
-import { enemyArtKey, ELEMENT_ART, SECTION_EMBLEMS, enemyLabel, resolveEnemyArt, skillLabel } from '../format';
+import { enemyArtKey, ELEMENT_ART, SECTION_EMBLEMS, enemyCardLine, enemyLabel, resolveEnemyArt, skillLabel } from '../format';
 import type { DomainViewKind } from '../modals/DomainViewModal';
 import { formatCheckInCountdown } from '../workbench/HudHeader';
-import { useNow } from './useQuestLists';
+import { awaySince, oldQuests } from '../../domain/welcomeBack';
+import { useNow, type QuestLists } from './useQuestLists';
+import { useWelcomeBack, WelcomeBack } from './WelcomeBack';
 import { ConnectCard } from './SheetTab';
+import { BackupReminder } from '../components/BackupReminder';
+import { FeedbackAsk } from '../components/FeedbackAsk';
 import { Quickstart } from '../welcome/Quickstart';
 import './folio.css';
+import { answerOf } from '../../domain/checkIn';
 
 /** Leather or parchment folio, chosen in Settings and kept on this device. */
 export type FolioLook = 'leather' | 'parchment';
@@ -49,11 +54,20 @@ export function useFolioLook(): FolioLook {
   );
 }
 
+/** The player's own words, unless the tile already says them. Capitals throughout would not fit a third of a small phone. */
+function ownWords(words: string, shown: string): string | undefined {
+  const own = words.trim();
+  if (!own || own.toLowerCase() === shown.toLowerCase()) return undefined;
+  return own.length > 4 && own === own.toUpperCase() ? own[0] + own.slice(1).toLowerCase() : own;
+}
+
 interface Tile {
   key: string;
   label: string;
   art?: string;
   name: string;
+  /** What the player called it, under the class or creature. */
+  own?: string;
   empty: boolean;
   open: () => void;
 }
@@ -70,14 +84,14 @@ export interface FolioHomeProps {
   onOpenMainQuest: () => void;
   onOpenAchievements: () => void;
   onOpenSettings: () => void;
-  dueNow: number;
+  lists: QuestLists;
   onOpenChat: () => void;
 }
 
 /** The phone home: a character sheet page whose big pictures show what is pinned in each section. */
-export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchievements, onOpenSettings, dueNow, onOpenChat }: FolioHomeProps) {
+export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchievements, onOpenSettings, lists, onOpenChat }: FolioHomeProps) {
   const { sheet } = useCatalogueView();
-  const { todayIso, resetToStarter } = useSheetStore();
+  const { todayIso, resetToStarter, applyOperations, notify } = useSheetStore();
   const look = useFolioLook();
   const now = useNow();
   const xp = getXpSegments(sheet.xpLog, sheet.xpTotal, sheet.xpToNext, todayIso);
@@ -102,8 +116,10 @@ export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchieveme
 
   const tiles: Tile[] = [
     { key: 'skills', label: 'Skills', empty: !skill, name: skill ? skillLabel(skill) : 'Add your first skill',
+      own: skill && ownWords(skill.name, skillLabel(skill)),
       art: skillArt ?? getClassArt('bard', 0, 'full', 1, 'animal') ?? SECTION_EMBLEMS.skills, open: () => onGo('skills') },
     { key: 'enemies', label: 'Enemies', empty: !enemy, name: enemy ? enemyLabel(enemy) : 'Name your first enemy',
+      own: enemy && ownWords(enemyCardLine(enemy), enemyLabel(enemy)),
       art: enemy ? (getCreatureArt(enemyArtKey(enemy), enemy.rank - 1, 'full') ?? resolveEnemyArt(enemyArtKey(enemy), enemy.rank))
         : (getCreatureArt('beholder', 0, 'full') ?? SECTION_EMBLEMS.enemies), open: () => onGo('enemies') },
     { key: 'allies', label: 'Allies', empty: !ally, name: ally?.name ?? 'Add an ally',
@@ -121,16 +137,26 @@ export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchieveme
     { label: 'Stats', icon: SECTION_EMBLEMS.stats, open: () => onOpenDomain('stats') },
     { label: 'Counters', icon: PAINTED_ART.counters, open: () => onOpenDomain('counters') },
     { label: 'Workout', icon: PAINTED_ART.monk, open: () => window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT)) },
-    { label: 'Settings', icon: PAINTED_ART.uiSettings, open: onOpenSettings },
   ];
 
   const checkedIn = !!sheet.lastCheckInAt;
   const blank = isUntouchedBlankSheet(sheet);
+  const [back, closeBack] = useWelcomeBack(awaySince(sheet, todayIso));
+  const nextQuest = lists.now[0]?.quest;
+  const old = back ? oldQuests(sheet.quests, todayIso) : [];
+  const setAside = () => {
+    applyOperations(old.map((q) => ({ type: 'removeQuest', questId: q.id })));
+    notify('Old Quests set aside.');
+    closeBack();
+  };
 
   return (
     <div className={`csf-page is-${look}`} data-folio-look={look}>
       <Quickstart onOpenChat={onOpenChat} />
       <ConnectCard />
+      {back ? (
+        <WelcomeBack name={sheet.name} onSetAside={old.length ? setAside : undefined} onClose={closeBack} />
+      ) : <BackupReminder><FeedbackAsk /></BackupReminder>}
       <section className="csf-sheet" aria-label="Character sheet">
         <div className="csf-hero">
           <button type="button" className="csf-portrait" onClick={() => onGo('skills')}
@@ -143,7 +169,7 @@ export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchieveme
             )}
           </button>
           <div className="csf-id">
-            <h1>{sheet.name}</h1>
+            <h1 className={sheet.name.split(/\s+/).some((w) => w.length > 8) ? 'is-long' : undefined}>{sheet.name}</h1>
             {title?.trim() ? (
               <button type="button" className="csf-title" onClick={onOpenAchievements}>{title}</button>
             ) : null}
@@ -153,6 +179,9 @@ export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchieveme
               <span style={{ width: `${(xp.xpIntoLevel / Math.max(1, xp.levelSpan)) * 100}%` }} />
             </div>
           </div>
+          <button type="button" className="csm-settings" aria-label="Settings" onClick={onOpenSettings}>
+            <img src={PAINTED_ART.uiSettings} alt="" />
+          </button>
         </div>
 
         <button type="button" className="csf-elements" onClick={() => onGo('checkin')} aria-label="Open Check-in">
@@ -160,7 +189,7 @@ export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchieveme
             <span key={m.id} className="csf-element">
               <span className="csf-element-top">
                 <img src={ELEMENT_ART[m.element]} alt="" />
-                <strong>{checkedIn ? sheet.checkIn[m.id] : '–'}</strong>
+                <strong>{answerOf(sheet, m.id) ?? '–'}</strong>
               </span>
               <small>{m.label}</small>
             </span>
@@ -173,12 +202,19 @@ export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchieveme
           <span className="csf-bar"><span style={{ width: `${sheet.mainQuest.progress}%` }} /></span>
         </button>
 
+        {nextQuest ? (
+          <button type="button" className="csf-next" onClick={() => onGo('quests')}>
+            <span>Next:</span> <strong>{lists.title(nextQuest)}</strong> <span aria-hidden="true">›</span>
+          </button>
+        ) : null}
+
         <div className="csf-tiles">
           {tiles.map((t) => (
             <button key={t.key} type="button" data-tile={t.key} className={`csf-tile ${t.empty ? 'is-empty' : ''}`} onClick={t.open}>
               <span className="csf-label">{t.label}</span>
               {t.art ? <img src={t.art} alt="" /> : <span className="csf-noart" />}
               <span className="csf-name">{t.name}</span>
+              {t.own ? <span className={`csf-own ${t.own.length > 48 ? 'is-long' : ''}`}>{t.own}</span> : null}
             </button>
           ))}
         </div>
@@ -193,21 +229,15 @@ export function FolioHome({ onGo, onOpenDomain, onOpenMainQuest, onOpenAchieveme
         </nav>
       </section>
 
-      {dueNow > 0 ? (
-        <button type="button" className="csf-due" onClick={() => onGo('quests')}>
-          {dueNow === 1 ? '1 quest due now' : `${dueNow} quests due now`} ›
-        </button>
-      ) : null}
-
       <button type="button" className={`csf-checkin ${checkIn.isDue ? 'is-due' : ''}`} onClick={() => onGo('checkin')}>
         <img src={PAINTED_ART.uiTimer} alt="" />
         <strong>Check-in</strong>
-        <span>{checkedIn ? (checkIn.isDue ? 'due now' : checkIn.label.replace(/^Check-in /, '')) : ''}</span>
+        <span>{checkedIn ? (checkIn.isDue ? '' : checkIn.label.replace(/^Check-in /, '')) : ''}</span>
       </button>
 
       {blank ? (
         <p className="csf-example">
-          Want to see a filled-in sheet first? <button type="button" onClick={resetToStarter}>Try the example</button>
+          Want to see a filled-in sheet first? <button type="button" onClick={resetToStarter}>See Steve’s example</button>
         </p>
       ) : null}
     </div>

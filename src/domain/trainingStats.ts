@@ -4,7 +4,7 @@
  * and parses numbers out of it here. Only positive signals: personal bests and sessions
  * done. No streaks, no missed-day counts (CS "Out of Scope / Never").
  */
-import type { WorkoutSession, WorkoutSection } from './workout';
+import { isWorkoutDone, sectionOf, type WorkoutSection, type WorkoutSession } from './workout';
 
 /** Every number in a free-text field: `8, 8, 6` -> [8, 8, 6]; `17kg x2` -> [17] (the x2 is a pair, not a load). */
 export function numbersIn(text: string | undefined): number[] {
@@ -58,7 +58,7 @@ export function exerciseHistories(log: readonly WorkoutSession[] | undefined): E
       if (!e.done && !reps) continue;
       let h = byKey.get(e.key);
       if (!h) {
-        h = { key: e.key, name: e.name, section: e.section, points: [], bestLoad: null, bestReps: null, lastDate: s.date };
+        h = { key: e.key, name: e.name, section: sectionOf(e), points: [], bestLoad: null, bestReps: null, lastDate: s.date };
         byKey.set(e.key, h);
       }
       h.name = e.name;
@@ -121,6 +121,8 @@ export interface WeekCount {
   weekStart: string;
   pull: number;
   push: number;
+  /** Saved workouts, which are neither a pull nor a push day. */
+  other: number;
 }
 
 /** Finished sessions per ISO week, oldest first, for the last `weeks` weeks including this one. */
@@ -130,14 +132,14 @@ export function sessionsPerWeek(log: readonly WorkoutSession[] | undefined, toda
   for (let i = weeks - 1; i >= 0; i -= 1) {
     const d = new Date(thisMonday);
     d.setDate(d.getDate() - i * 7);
-    out.push({ weekStart: toIso(d), pull: 0, push: 0 });
+    out.push({ weekStart: toIso(d), pull: 0, push: 0, other: 0 });
   }
   const idx = new Map(out.map((w, i) => [w.weekStart, i]));
   for (const s of log ?? []) {
-    if (!s.finishedAt) continue;
+    if (!isWorkoutDone(s)) continue;
     const i = idx.get(mondayOf(s.date));
     if (i === undefined) continue;
-    out[i]![s.day] += 1;
+    out[i]![s.workoutId ? 'other' : s.day] += 1;
   }
   return out;
 }
@@ -150,7 +152,7 @@ export interface TrainingTotals {
 }
 
 export function trainingTotals(log: readonly WorkoutSession[] | undefined, todayIso: string): TrainingTotals {
-  const finished = (log ?? []).filter((s) => s.finishedAt);
+  const finished = (log ?? []).filter(isWorkoutDone);
   const month = todayIso.slice(0, 7);
   const t = parseIso(todayIso);
   const prev = toIso(new Date(t.getFullYear(), t.getMonth() - 1, 1)).slice(0, 7);
@@ -176,7 +178,7 @@ export interface LiftTrend {
 }
 
 export interface MovementSnippet {
-  /** This week's finished Pull and Push sessions. */
+  /** This week's finished sessions. */
   thisWeek: WeekCount;
   /** Last `weeks` weeks, oldest first, for the mini bars. */
   weeks: WeekCount[];

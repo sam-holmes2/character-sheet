@@ -1,3 +1,4 @@
+import { tickDay } from '../../domain/questSchedule';
 import { driveWords } from '../../adapters/driveWords';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import { useState } from 'react';
@@ -10,16 +11,16 @@ import { NoSharedSheetError, useSheetStore } from '../../state/useSheetStore';
 import type { DetailSelection } from '../drawers/DetailDrawers';
 import { enemyArtKey, ELEMENT_COLORS, enemyLabel, resolveEnemyArt, resolveSkillArt, skillLabel } from '../format';
 import { MasteryBar, ThreatBar } from '../MasteryBar';
-import { DueActions } from '../DueActions';
 import { formatCheckInCountdown } from '../workbench/HudHeader';
 import { MainQuestBar } from '../workbench/MainQuestBar';
 import { Quickstart } from '../welcome/Quickstart';
 import { QuestRow } from './QuestRow';
 import { useNow, type QuestLists } from './useQuestLists';
+import { answerOf } from '../../domain/checkIn';
 
 interface SheetTabProps {
   lists: QuestLists;
-  onTick: (quest: Quest) => void;
+  onTick: (quest: Quest, day?: string) => void;
   onSelect: (selection: DetailSelection) => void;
   onGo: (tab: 'quests' | 'skills' | 'enemies' | 'checkin') => void;
   onOpenChat: () => void;
@@ -64,9 +65,12 @@ export function ConnectCard() {
 
 /** Home: everything that matters on one screen, no scrolling on a typical phone. */
 export function SheetTab({ lists, onTick, onSelect, onGo, onOpenChat }: SheetTabProps) {
+  const { todayIso } = useSheetStore();
   const { sheet } = useCatalogueView();
   const now = useNow();
   const checkIn = formatCheckInCountdown(sheet.lastCheckInAt, sheet.headerConfig.checkInCadenceHours ?? 4, now.getTime());
+  // Readings, not a reminder: the header owns the due cue (CS-506).
+  const readingsLabel = checkIn.isDue ? 'Check-in' : checkIn.label;
   const skills = sortSkillsByFocusPriority(sheet.skills).slice(0, 4);
   const enemies = sortEnemiesByThreatPriority(sheet.enemies).slice(0, 2);
 
@@ -76,21 +80,19 @@ export function SheetTab({ lists, onTick, onSelect, onGo, onOpenChat }: SheetTab
 
       <Quickstart onOpenChat={onOpenChat} />
 
-      <DueActions phone onQuest={(id) => onSelect({ kind: 'quest', id })}>
-        <button type="button" className={`csm-checkin ${checkIn.isDue ? 'is-due' : ''}`} onClick={() => onGo('checkin')} aria-label={`${checkIn.label}. ${CHECKIN_MEASURES.map(m => `${m.label} ${sheet.checkIn[m.id]}`).join(', ')}`}>
+        <button type="button" className="csm-checkin" onClick={() => onGo('checkin')} aria-label={`${readingsLabel}. ${CHECKIN_MEASURES.map(m => `${m.label} ${answerOf(sheet, m.id) ?? 'not answered yet'}`).join(', ')}`}>
           <span className="csm-checkin-bars" aria-hidden="true">
             {CHECKIN_MEASURES.map((m) => (
-              <span key={m.id} className="csm-checkin-bar" title={`${m.label} ${sheet.checkIn[m.id]}`}>
-                <span style={{ height: `${sheet.checkIn[m.id]}%`, background: ELEMENT_COLORS[m.element] }} />
+              <span key={m.id} className="csm-checkin-bar" title={`${m.label} ${answerOf(sheet, m.id) ?? 'not answered yet'}`}>
+                <span style={{ height: `${answerOf(sheet, m.id) ?? 0}%`, background: ELEMENT_COLORS[m.element] }} />
               </span>
             ))}
           </span>
           <span className="csm-checkin-label">
             <img src={PAINTED_ART.uiTimer} alt="" />
-            {checkIn.label}
+            {readingsLabel}
           </span>
         </button>
-      </DueActions>
 
       <section aria-label="Now">
         <button type="button" className="csm-head is-gold" onClick={() => onGo('quests')}>
@@ -98,14 +100,14 @@ export function SheetTab({ lists, onTick, onSelect, onGo, onOpenChat }: SheetTab
         </button>
         <MainQuestBar onOpen={() => onSelect({ kind: 'main' })} />
         {lists.now.length === 0 ? <p className="csm-empty">Nothing due right now.</p> : null}
-        {lists.now.slice(0, 3).map(({ quest }) => (
+        {lists.now.slice(0, 3).map(({ quest, dateIso }) => (
           <QuestRow
             key={quest.id}
             quest={quest}
             title={lists.title(quest)}
             canStart={lists.canStart(quest)}
-            due={lists.countdown(quest)}
-            onTick={onTick}
+            due={lists.countdown(quest, dateIso)}
+            onTick={(q) => onTick(q, tickDay(dateIso, todayIso))}
             onOpen={(id) => onSelect({ kind: 'quest', id })}
           />
         ))}

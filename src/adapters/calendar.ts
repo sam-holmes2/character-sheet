@@ -1,3 +1,4 @@
+import { dayOf } from '../domain/localDay';
 import { matchQuestEventForDate } from '../domain/belts';
 import type { CalendarEvent, Quest } from '../domain/types';
 
@@ -12,7 +13,7 @@ export class StaticCalendarAdapter implements CalendarAdapter {
     const fromDate = fromIso.slice(0, 10);
     const toDate = toIso.slice(0, 10);
     return this.events.filter((ev) => {
-      const evDate = ev.startIso.slice(0, 10);
+      const evDate = dayOf(ev.startIso);
       return evDate >= fromDate && evDate <= toDate;
     });
   }

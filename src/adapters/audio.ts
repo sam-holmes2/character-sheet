@@ -25,9 +25,27 @@ export function isAudioMuted(): boolean {
 }
 
 /**
+ * CS-6: Chrome can take hundreds of milliseconds to open an AudioContext, and these sounds play from input
+ * handlers (a Check-in slider release, a quest tick). Synthesis waits until the frame answering the input has
+ * painted, so the sound never delays the response. One frame later is still inside the gesture's activation.
+ */
+function afterPaint(play: () => void): void {
+  if (audioMuted || typeof window === 'undefined') return;
+  if (typeof window.requestAnimationFrame !== 'function') {
+    play();
+    return;
+  }
+  window.requestAnimationFrame(() => setTimeout(play, 0));
+}
+
+/**
  * Plays a gentle rising bubbling arpeggio on XP gain.
  */
 export function playXpBubble(): void {
+  afterPaint(synthXpBubble);
+}
+
+function synthXpBubble(): void {
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -58,6 +76,10 @@ export function playXpBubble(): void {
  * Plays a resonant harmonic chime on level-up.
  */
 export function playLevelDing(): void {
+  afterPaint(synthLevelDing);
+}
+
+function synthLevelDing(): void {
   const ctx = getAudioContext();
   if (!ctx) return;
 

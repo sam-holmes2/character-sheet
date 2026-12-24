@@ -86,12 +86,12 @@ test.describe('Visitor reading floor (CS-171)', () => {
     const bodyPx = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
     expect(bodyPx, 'body font size').toBeGreaterThanOrEqual(BODY_FLOOR);
     log.push(`${phone ? 'mobile' : 'desktop'} body: ${bodyPx}px`);
-    // No global zoom: the root stays at the browser default and nothing scales the page.
+    // No global zoom: the web's own text size is a percentage of the browser's, the phone keeps the browser's, and nothing scales the page.
     const zoom = await page.evaluate(() => ({
       root: parseFloat(getComputedStyle(document.documentElement).fontSize),
       zoom: getComputedStyle(document.body).getPropertyValue('zoom') || '1',
     }));
-    expect(zoom.root, 'root font size is the browser default').toBe(16);
+    expect(zoom.root, 'root font size').toBe(phone ? 16 : 18);
     expect(['1', 'normal', '']).toContain(zoom.zoom);
 
     const home = await measure(page, page.locator('body'), 'home', phone, log);

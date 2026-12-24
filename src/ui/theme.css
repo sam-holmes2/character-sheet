@@ -1,4 +1,6 @@
 :root {
+  /* Reading sizes for the web. Every panel and pop-out uses these; change them here only. */
+  --cs-read-body: 1.125rem; --cs-read-small: 1rem; --cs-read-question: 1.55rem; --cs-read-line: 1.55; --cs-read-width: 66ch;
   color-scheme: dark;
   --cs-bg: #1b140f;
   --cs-bg-deep: #130d09;
@@ -37,6 +39,18 @@
   box-sizing: border-box;
 }
 
+/*
+ * How big text is on the web, in this one place. Body text is 18px and
+ * nothing is under 15px; src/dev/textFloor.ts gives every stylesheet the smallest size. Percent, so a browser set to
+ * larger text still makes it larger. The phone app keeps its own sizes.
+ */
+@media (min-width: 601px) {
+  html:not(:has(.cs-app.is-phone)) {
+    font-size: 112.5%;
+    --cs-text-min: 15px;
+  }
+}
+
 html,
 body {
   margin: 0;
@@ -45,7 +59,7 @@ body {
   background-color: var(--cs-bg);
   color: var(--cs-ink);
   font-family: var(--cs-font-body);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.46;
   -webkit-font-smoothing: antialiased;
   font-synthesis: none;
@@ -211,6 +225,8 @@ button {
   border-color: var(--cs-brass);
   background: rgba(212, 169, 72, 0.18);
   color: var(--cs-ink);
+  /* Chosen, not a main action: a quiet surface with a clear line under the words. */
+  box-shadow: inset 0 -3px 0 var(--cs-brass);
 }
 
 .cs-input,
@@ -2998,13 +3014,6 @@ dialog.cs-gear-picker .cs-avatar-option img { width: min(100%, 148px); height: a
 .cs-life-felt-dot.is-vitals { fill: #7cb6d9; }
 .cs-life-reflection { fill: #9ecae8; fill-opacity: 0.8; }
 .cs-life-hint { margin: 6px 2px 0; color: var(--cs-ink-dim); font-size: 0.85rem; }
-.cs-life-editor { margin-top: 10px; padding: 12px; border: 1px solid var(--cs-border-strong); border-radius: 10px; background: var(--cs-surface); }
-.cs-life-editor-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 10px; align-items: end; }
-.cs-life-editor label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--cs-ink-dim); }
-.cs-life-editor input, .cs-life-editor select, .cs-life-editor textarea { padding: 6px 8px; border: 1px solid var(--cs-border); border-radius: 6px; background: var(--cs-bg-deep); color: var(--cs-ink); font: inherit; }
-.cs-life-editor textarea { width: 100%; margin-top: 8px; box-sizing: border-box; }
-.cs-life-editor-key { flex-direction: row !important; align-items: center; gap: 6px !important; padding-bottom: 8px; }
-.cs-life-editor-actions { display: flex; gap: 8px; margin-top: 8px; }
 .cs-card-slot.is-flag { border-left-color: var(--cs-danger-ember); }
 .cs-card-slot.is-review { border-left-color: var(--cs-complete-emerald); }
 .cs-card-slot.is-confirm, .cs-card-slot.is-triage { border-left-color: #7cb6d9; }
@@ -3017,6 +3026,7 @@ dialog.cs-gear-picker .cs-avatar-option img { width: min(100%, 148px); height: a
 .cs-sensitive-toggle.is-on { border-color: var(--cs-quest-gold); color: var(--cs-quest-gold); background: rgba(240, 200, 64, 0.1); }
 .cs-sensitive-on .cs-redacted { filter: blur(6px); user-select: none; }
 .cs-sensitive-on .cs-redacted:hover { filter: blur(6px); }
+.cs-sensitive-on option.cs-redacted { display: none; }
 
 /* Visual direction prototype: living scene header (?skin=scene) */
 .cs-hud-header.cs-skin-scene { position: relative; overflow: hidden; min-height: 230px; padding-top: 22px; border: 1px solid rgba(240, 200, 64, 0.55); box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 10px 40px rgba(0,0,0,.6), inset 0 0 60px rgba(0,0,0,.5); background-size: cover !important; background-position: center 40% !important; }
@@ -3085,8 +3095,9 @@ dialog.cs-gear-picker .cs-avatar-option img { width: min(100%, 148px); height: a
 .cs-later-title { white-space: normal; overflow-wrap: anywhere; word-break: normal; line-height: 1.25; }
 .cs-later-item { display: flex; align-items: center; gap: 6px; }
 .cs-later-item .cs-later-row { flex: 1; min-width: 0; }
-.cs-later-tick { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid rgba(110, 200, 130, .55); border-radius: 50%; background: rgba(110, 200, 130, .08); color: rgba(150, 230, 170, .55); font-size: 0.96rem; font-weight: 700; cursor: pointer; transition: all .12s; }
-.cs-later-tick:hover, .cs-later-tick:focus-visible { color: #0f1a10; background: #6ec882; border-color: #6ec882; transform: scale(1.06); }
+.cs-later-tick { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid rgba(214, 196, 160, .45); border-radius: 50%; background: none; color: #8ee8ac; font-size: 0.96rem; font-weight: 700; cursor: pointer; transition: all .12s; }
+.cs-later-tick:hover, .cs-later-tick:focus-visible { border-color: #8ee8ac; }
+.cs-later-tick:hover::after { content: '✓'; opacity: .35; }
 .cs-card-own { display: flex; gap: 6px; flex: 1 1 100%; min-width: 0; align-items: flex-end; }
 .cs-card-own .cs-card-text { flex: 1; min-width: 0; }
 textarea.cs-card-text { display: block; box-sizing: border-box; resize: none; overflow: hidden; line-height: 1.45; }
@@ -3597,6 +3608,8 @@ html { scroll-padding-bottom: 110px; }
 .cs-class-card-text small { font-size: .74rem; line-height: 1.25; color: var(--cs-ink-dim, #c9b994); overflow-wrap: anywhere; } /* full text, never clipped */
 .cs-class-grid.is-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cs-class-grid.is-panel .cs-class-card-badge { font-size: .7rem; }
+/* The badge always takes its own line, so cards in a row keep one height whatever the tier. */
+.cs-class-grid.is-panel .cs-rank-track { flex: 1 0 calc(100% - 1.4rem); }
 @media (max-width: 600px) { .cs-class-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .cs-class-grid.is-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .cs-class-grid.is-panel .cs-class-card-badge { font-size: .6rem; } .cs-class-grid.is-panel .cs-class-card-text { padding: 4px 6px 5px; } .cs-class-grid.is-panel .cs-class-card-text strong { font-size: .82rem; } .cs-class-grid.is-panel .cs-class-card-text small { display: none; } }
 
 .cs-quest-toggles { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
@@ -3617,7 +3630,8 @@ html { scroll-padding-bottom: 110px; }
 }
 
 /* 4-slider minimal Check-in */
-.cs-modal-checkin { max-width: 540px; gap: 0.65rem; }
+.cs-modal-checkin { max-width: 540px; gap: 0.5rem; }
+.cs-backdrop .cs-modal-checkin { max-height: 96dvh; }
 .cs-checkin-stack { display: flex; flex-direction: column; gap: 0.48rem; }
 .cs-juicy-slider.is-minimal {
   padding: 0.45rem 0.8rem 0.42rem;
@@ -3628,6 +3642,8 @@ html { scroll-padding-bottom: 110px; }
 .cs-juicy-slider.is-minimal .cs-juicy-track-wrap {
   height: 30px;
 }
+.cs-juicy-slider.is-unset .cs-juicy-thumb { opacity: .45; filter: grayscale(1); }
+.cs-juicy-slider.is-unset .cs-juicy-val { opacity: .7; font-weight: 400; }
 .cs-reading-label { color: var(--cs-ink); font-weight: 600; }
 .cs-juicy-head-center {
   padding-inline: 1.8rem;
@@ -3657,6 +3673,7 @@ html { scroll-padding-bottom: 110px; }
   color: var(--cs-ink-dim);
   line-height: 1.25;
 }
+.cs-juicy-prompt.is-kept { font-size: 1rem; line-height: 1.2; }
 .cs-juicy-anchors-top,
 .cs-juicy-anchors-bottom {
   padding: 0 16px;
@@ -3902,6 +3919,9 @@ html { scroll-padding-bottom: 110px; }
   text-overflow: ellipsis;
 }
 
+/* The plain name under the class: quieter than the class, one line, whole in the tooltip. A narrow window has no room for it. */
+@media (max-width: 900px) { .cs-hud-header .cs-avatar-skill { display: none; } }
+.cs-avatar-skill { max-width: 100%; font-size: 1rem; line-height: 1.1; color: var(--cs-ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cs-header-slot.is-skill .cs-header-slot-name {
   color: #b88ef0;
 }
@@ -4273,11 +4293,6 @@ html { scroll-padding-bottom: 110px; }
   background: radial-gradient(ellipse at bottom, #573c24, #120c08);
 }
 .cs-detail-art + div { min-width: 0; overflow-wrap: anywhere; }
-/* CS-185: Quest pop-outs lead with their art, full width on phones. */
-.cs-quest-editor > .cs-quest-art { align-self: center; height: auto; object-fit: contain; }
-@media (max-width: 720px) {
-  .cs-quest-editor > .cs-quest-art { width: min(100%, 44dvh); }
-}
 
 
 /* Give the paintings the space between labels. Keep the whole rail visible at laptop widths. */
@@ -4367,13 +4382,6 @@ html { scroll-padding-bottom: 110px; }
 .cs-edit-group { border-top: 1px solid var(--cs-border); }
 .cs-edit-group summary { cursor: pointer; padding-block: .75rem; color: var(--cs-brass); }
 .cs-edit-group > * + * { margin-bottom: .6rem; }
-.cs-object-editor > div:last-child,
-.cs-quest-editor > button[type=submit] {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-}
-.cs-object-editor > div:last-child { background: var(--cs-surface); padding-block: .4rem; }
 /* The box being typed in scrolls clear of the Save button pinned below it. */
 :is(.cs-object-editor, .cs-quest-editor) :is(input, textarea, select) { scroll-margin-bottom: 5rem; }
 .cs-object-editor label > .cs-muted { font-size: .92rem !important; }
@@ -4398,12 +4406,16 @@ html { scroll-padding-bottom: 110px; }
 @media (max-width: 600px) { :root .cs-app .cs-quest-ribbon { font-size: .75rem; } }
 .cs-chart-svg text { font-size: 14px; }
 .cs-stats-grid-3 .cs-chart-svg text { font-size: 15px; }
-/* Inline sizes set in components (charts, counters) lift to the 12px floor too. */
-:is([style*="font-size: 0.6"], [style*="font-size: 0.7rem"], [style*="font-size: 0.72rem"], [style*="font-size: 0.74rem"]) { font-size: .75rem !important; }
 
 /* CS-172: scrolling the quest add box into view stops above the notice rail and Undo. */
 .cs-quest-add-form { scroll-margin-bottom: 8rem; }
 @media (max-width: 1040px) { .cs-quest-add-form { scroll-margin-bottom: 11rem; } }
+
+/* Skills pop-out grouped by role, like the Counters Map. */
+.cs-role-group { margin: 0 0 1rem; }
+.cs-role-group-head { display: flex; align-items: center; gap: .4rem; margin: .4rem 0 .5rem; font-family: var(--cs-font-display); font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--cs-brass); }
+.cs-role-group-head img { width: 32px; height: 32px; object-fit: contain; }
+.cs-role-group-gloss { margin: -.25rem 0 .5rem; font-size: 1rem; }
 
 /* Only a slow start is worth words, so they wait half a second. */
 .cs-opening {
@@ -4422,3 +4434,7 @@ html { scroll-padding-bottom: 110px; }
 @keyframes cs-opening {
   from { opacity: 0; }
 }
+
+/* What a new Quest's words were read as, before it is added. */
+.cs-quest-said { grid-column: 1 / -1; margin: 0.35rem 0 0.7rem; font-size: 1rem; color: var(--cs-ink); }
+.cs-quest-said button { min-height: 44px; padding: 0 0.3rem; background: none; border: 0; color: var(--cs-quest-gold); font: inherit; text-decoration: underline; cursor: pointer; }

@@ -1,16 +1,33 @@
 import { PlainError, plainWords } from '../../domain/plainError';
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { isUntouchedBlankSheet } from '../../domain/blankSheet';
 import { QUICKSTART_PROMPT, readQuickstartReply } from '../../domain/quickstart';
+import { questSaid } from '../components/QuestSaid';
+import { EMPTY_DRAFT, readDraft, starterSheet, type StarterDraft } from '../../domain/starter';
 import { savePastedChat } from '../../adapters/chatLog';
+import { changeFeedbackMark } from '../../adapters/feedbackMark';
 import { useSheetStore } from '../../state/useSheetStore';
+import { driveSyncOffered } from '../../platform';
 import { wantAiChat } from '../chat/SheetChat';
-import { getAllyArt } from '../../assets/allyArt';
-import { resolveEnemyArt, resolveSkillArt } from '../format';
+import { useIsPhone } from '../mobile/useIsPhone';
+import { FirstStepsPhone, FirstStepsWeb } from './FirstSteps';
+import { showPhoneTab } from './phoneTab';
 import './quickstart.css';
 
 /** Kept across restarts: the phone may close this app while the player is in their AI app. */
 const OPEN_KEY = 'cs-quickstart-open-v1';
+/** What has been typed or picked so far, so closing the app half way loses nothing. */
+const DRAFT_KEY = 'cs-first-steps-v1';
+/** The set-up card hides the bars that hold Settings, so it has its own way in. WelcomeTour, always on the page, opens it. */
+export const OPEN_SETTINGS_EVENT = 'cs:open-settings';
+/** Fired by the welcome's main button: the guided chat, over a new blank sheet. */
+const BEGIN_QUICKSTART_EVENT = 'cs:begin-quickstart';
+/** Remembered until the first steps take it: the phone's screen can still be loading when the welcome is tapped. */
+let beginWanted = false;
+export function beginQuickstartChat(): void {
+  beginWanted = true;
+  window.dispatchEvent(new Event(BEGIN_QUICKSTART_EVENT));
+}
 /** Fired by "Open the quickstart" in Settings; the phone shell also moves to the Sheet tab. */
 export const OPEN_QUICKSTART_EVENT = 'cs:open-quickstart';
 
@@ -31,36 +48,72 @@ function writeOpen(next: boolean): void {
   }
 }
 
+/** Kept while the sheet is still blank, so the first steps stay away once turned down. */
+const SKIPPED_KEY = 'cs-first-steps-skipped-v1';
+
+function readSkipped(): boolean {
+  try {
+    return localStorage.getItem(SKIPPED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSkipped(next: boolean): void {
+  try {
+    if (next) localStorage.setItem(SKIPPED_KEY, '1');
+    else localStorage.removeItem(SKIPPED_KEY);
+  } catch {
+    /* storage unavailable: the first steps come back next time */
+  }
+}
+
+function loadDraft(): StarterDraft {
+  try {
+    return readDraft(localStorage.getItem(DRAFT_KEY));
+  } catch {
+    return EMPTY_DRAFT;
+  }
+}
+
+function keepDraft(draft: StarterDraft | null): void {
+  try {
+    if (draft) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* storage unavailable: the draft lasts until the app closes */
+  }
+}
+
 /** Reopens the quickstart from anywhere; it reads the saved flag if the Sheet tab is not showing yet. */
 export function openQuickstart(): void {
+  writeSkipped(false);
   writeOpen(true);
   window.dispatchEvent(new Event(OPEN_QUICKSTART_EVENT));
 }
 
-/** What the sheet is for, in the player's own art: resolved through the shared art lists, never fixed files. */
-const CAST = [
-  { label: 'Skills', text: 'strengths you grow', art: () => resolveSkillArt('bard', 1), colour: '#b98cff' },
-  { label: 'Enemies', text: 'habits that trip you up', art: () => resolveEnemyArt('dragon', 2), colour: '#f0806a' },
-  { label: 'Allies', text: 'who helps you', art: () => getAllyArt('DogGolden') ?? '', colour: '#7ee39f' },
-];
-
-function Banner({ title }: { title: string }) {
+function Banner({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="cs-quickstart-banner">
       <h2>{title}</h2>
+      {children}
     </div>
   );
 }
 
-/** CS-164: a new blank sheet asks for a name, then offers an interview that fills it in. */
+/** CS-164: a new blank sheet is set up by picking a first Quest, skill and enemy, or by Quickstart (a guided chat), a file or nothing at all. */
 export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
-  const { loading, sheet, importJson, notify, resetToStarter } = useSheetStore();
+  const { loading, sheet, importJson, notify, resetToStarter, storageDurability, todayIso } = useSheetStore();
+  const phone = useIsPhone();
+  const blank = isUntouchedBlankSheet(sheet);
+  const panel = useRef<HTMLElement>(null);
+  const [draft, setDraft] = useState(loadDraft);
   const [open, setOpen] = useState(readOpen);
-  const [name, setName] = useState('');
   const [reply, setReply] = useState('');
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [otherApp, setOtherApp] = useState(false);
+  const [skipped, setSkipped] = useState(readSkipped);
 
   const keepOpen = (next: boolean) => {
     setOpen(next);
@@ -71,11 +124,21 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
     const onOpen = () => {
       setReply('');
       setError(null);
-      keepOpen(true);
+      setSkipped(false);
+      // A blank sheet starts from the first steps, which lead to everything the panel has.
+      keepOpen(!blank);
+      requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'center' }));
     };
     window.addEventListener(OPEN_QUICKSTART_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_QUICKSTART_EVENT, onOpen);
-  }, []);
+  }, [blank]);
+
+  // Once something is on the sheet, a later fresh start gets the first steps again.
+  useEffect(() => {
+    if (loading || blank) return;
+    setSkipped(false);
+    writeSkipped(false);
+  }, [loading, blank]);
 
   const talk = () => {
     keepOpen(false);
@@ -83,14 +146,43 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
     onOpenChat();
   };
 
-  const begin = (withChat: boolean) => {
-    const chosen = name.trim();
-    if (chosen) {
-      importJson({ ...sheet, name: chosen });
-      notify(`Welcome, ${chosen}.`);
+  const talkRef = useRef(talk);
+  talkRef.current = talk;
+  useEffect(() => {
+    const onBegin = () => {
+      if (!beginWanted) return;
+      beginWanted = false;
+      talkRef.current();
+    };
+    onBegin();
+    window.addEventListener(BEGIN_QUICKSTART_EVENT, onBegin);
+    return () => window.removeEventListener(BEGIN_QUICKSTART_EVENT, onBegin);
+  }, []);
+
+  const change = (patch: Partial<StarterDraft>) => {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    keepDraft(next);
+  };
+
+  /** Everything picked so far goes on the sheet, whichever way they carry on, so nothing typed is lost. */
+  const begin = (then: 'sheet' | 'chat') => {
+    const next = starterSheet(sheet, draft, todayIso, new Date(), questSaid(draft.quest, draft.asTyped, todayIso));
+    if (!isUntouchedBlankSheet(next)) {
+      importJson(next);
+      changeFeedbackMark((m) => ({ ...m, setUpOn: todayIso }));
+      // A phone opens on the new Quest, ready to tick. The web already has it in sight.
+      const shown = then === 'sheet' && next.quests.length > 0 && showPhoneTab('quests');
+      const hello = next.name === sheet.name ? '' : `Welcome, ${next.name}. `;
+      notify(hello + (shown ? 'Your first Quest is ready to tick.' : next.quests.length ? 'Your first Quest is in Quests.' : 'Your sheet is ready.'));
+    } else if (then === 'sheet') {
+      setSkipped(true);
+      writeSkipped(true);
+      notify('Your sheet is blank. To set it up later, open Settings, then Start again.');
     }
-    if (withChat) talk();
-    else keepOpen(false);
+    // The answers stay in this component, so Undo straight after brings them back too.
+    keepDraft(null);
+    if (then === 'chat') talk();
   };
 
   const copy = async () => {
@@ -109,7 +201,8 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
       const onlyNamed = isUntouchedBlankSheet({ ...sheet, name: 'Adventurer' });
       if (!onlyNamed && !window.confirm('Replace what is on your sheet now? The sheet you have now is kept in Settings, Restore.')) return;
       importJson(doc);
-      if (words) void savePastedChat(words).catch(() => notify('Your sheet is filled in, but the pasted answer could not be kept in Past chats.'));
+      keepDraft(null);
+      if (words) void savePastedChat(words).catch(() => notify('Your sheet is filled in, but the pasted answer could not be kept in Past chats.', true));
       keepOpen(false);
     } catch (err) {
       setError(plainWords(err, 'That could not be read. Your sheet has not changed. Copy all of it again and paste it here.'));
@@ -131,7 +224,7 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
   };
   const filePicker = (
     <label className="cs-quickstart-file">
-      Or import a sheet file
+      Restore a backup
       <input type="file" accept=".json,application/json" onChange={(e) => void loadFile(e)} />
     </label>
   );
@@ -141,13 +234,13 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
   if (loading) return null;
   if (open) {
     return (
-      <section className="cs-quickstart" aria-label="Quickstart">
+      <section ref={panel} className={`cs-quickstart ${phone ? '' : 'is-web'}`} aria-label="Quickstart">
         <Banner title="Let me get to know you" />
         <div className="cs-quickstart-body">
         <p>I ask one easy question at a time. You choose what goes on your sheet.</p>
         <div className="cs-quickstart-actions">
           <button type="button" className="cs-btn cs-btn-gold is-wide" onClick={talk}>
-            Talk with me here
+            Begin Quickstart
           </button>
           <button type="button" className="cs-btn" onClick={() => keepOpen(false)}>
             Not now
@@ -159,13 +252,13 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
         {otherApp ? (
           <>
         <ol className="cs-quickstart-steps">
-          <li>Paste my interview into an AI app you use.</li>
+          <li>Paste my questions into an AI app you use.</li>
           <li>Answer it, and skip anything you like.</li>
           <li>Paste the sheet it writes below.</li>
         </ol>
         <p>Your answers go to the company behind that AI app, so share only what you are happy to.</p>
         <button type="button" className="cs-btn cs-btn-gold is-wide" style={{ marginBottom: '0.8rem' }} onClick={() => void copy()}>
-          {copied === 'yes' ? 'Copied' : 'Copy my interview'}
+          {copied === 'yes' ? 'Copied' : 'Copy my questions'}
         </button>
         {copied === 'failed' ? (
           <label className="cs-quickstart-field">
@@ -191,38 +284,42 @@ export function Quickstart({ onOpenChat }: { onOpenChat: () => void }) {
     );
   }
 
-  if (!isUntouchedBlankSheet(sheet)) return null;
-  return (
-    <section className="cs-quickstart" aria-label="Start your sheet">
-      <Banner title="Hello, I’m your sheet" />
-      <div className="cs-quickstart-body">
-      <p>I turn real life into a game. Your goals become quests.</p>
-      <ul className="cs-quickstart-cast">
-        {CAST.map((c) => (
-          <li key={c.label}>
-            <img src={c.art()} alt="" />
-            <strong style={{ color: c.colour }}>{c.label}</strong>
-            {c.text}
-          </li>
-        ))}
-      </ul>
-      <label className="cs-quickstart-field">
-        Your name or a nickname
-        <input value={name} maxLength={40} autoComplete="off" onChange={(e) => setName(e.target.value)} />
-      </label>
-      <div className="cs-quickstart-actions">
-        <button type="button" className="cs-btn cs-btn-gold is-wide" onClick={() => begin(true)}>
-          Let my sheet interview me
-        </button>
-        <button type="button" className="cs-btn" disabled={!name.trim()} onClick={() => begin(false)}>
-          Start blank
-        </button>
-        <button type="button" className="cs-btn" onClick={resetToStarter}>
-          Try Steve demo
-        </button>
-      </div>
+  if (skipped || !blank) return null;
+  const Steps = phone ? FirstStepsPhone : FirstStepsWeb;
+  const hadOne = (
+    <div className="cs-first-links is-back">
+      <strong>Had a sheet before?</strong>
       {filePicker}
-      {problem}
+      <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_SETTINGS_EVENT))}>
+        {driveSyncOffered() ? 'Sync settings' : 'Settings'}
+      </button>
+    </div>
+  );
+  return (
+    <section ref={panel} className={`cs-quickstart is-first ${phone ? '' : 'is-web'}`} aria-label="Start your sheet">
+      <Banner title="Let’s fill me in">{phone ? null : hadOne}</Banner>
+      <div className="cs-quickstart-body">
+        <Steps
+          draft={draft}
+          onChange={change}
+          onFinish={() => begin('sheet')}
+          otherWays={
+            <div className="cs-first-ways">
+              <button type="button" className="cs-btn is-wide" onClick={() => begin('chat')}>
+                Begin Quickstart
+              </button>
+              <p>A guided chat. Needs an AI key.</p>
+              <div className="cs-first-links">
+                <button type="button" onClick={() => begin('sheet')}>Start blank</button>
+                <button type="button" onClick={() => { setOtherApp(true); keepOpen(true); }}>Use another AI app</button>
+                <button type="button" onClick={resetToStarter}>See Steve’s example</button>
+              </div>
+              {phone ? hadOne : null}
+              {storageDurability === 'device' ? <p>Saved on this device.</p> : null}
+            </div>
+          }
+        />
+        {problem}
       </div>
     </section>
   );

@@ -1,7 +1,7 @@
 import { rmSync, existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { collectPrivateInputs, scanTreeForLeaks } from './export-public.ts';
+import { collectPrivateInputs, scanTreeForLeaks, SET_UP_ADDON } from './export-public.ts';
 import { findSamosDir } from './samosDir.ts';
 import { findBoundaryViolations } from './check-boundary.ts';
 
@@ -26,7 +26,32 @@ export function checkInputs(root: string) {
       throw Error('Unexpected core build input: ' + rel);
     }
   }
+  checkExample(root);
   return inputs;
+}
+
+export function cardTitles(file: string): string[] {
+  if (!existsSync(file)) return [];
+  const store = JSON.parse(readFileSync(file, 'utf8')) as { cards?: unknown } | unknown[];
+  const cards = Object.values((Array.isArray(store) ? store : store.cards ?? store) as object) as { audience?: string; title?: unknown }[];
+  return cards.flatMap(card => card?.audience !== 'public' && typeof card?.title === 'string' && card.title.trim().length >= 16 ? [card.title.trim()] : []);
+}
+
+/** Steve's sheet may hold only these parts, and the places people type loose notes into stay empty. */
+const EXAMPLE_PARTS = new Set(['version', 'name', 'title', 'level', 'xpTotal', 'xpToNext', 'mainQuest', 'headerConfig', 'lastCheckInAt',
+  'checkIn', 'checkInHistory', 'skills', 'enemies', 'quests', 'calendarEvents', 'inbox', 'rawLog', 'xpLog', 'achievements', 'titles',
+  'allies', 'inventory', 'story', 'activityMenus', 'modeLog', 'workoutLog']);
+const EXAMPLE_EMPTY = ['calendarEvents', 'inbox', 'rawLog'];
+
+export function checkExample(root: string) {
+  const file = join(root, 'src/domain/demo/steve.json');
+  if (!existsSync(file)) return;
+  const { sheet, ...rest } = JSON.parse(readFileSync(file, 'utf8')) as { anchor?: string; sheet: Record<string, unknown> };
+  if (sheet?.name !== 'Steve') throw Error('The example sheet must be Steve');
+  const extra = [...Object.keys(rest).filter(key => key !== 'anchor'), ...Object.keys(sheet).filter(key => !EXAMPLE_PARTS.has(key))];
+  if (extra.length) throw Error('Example sheet has a part nobody approved for the public: ' + extra[0] + '. Read it, then add it to EXAMPLE_PARTS.');
+  const filled = EXAMPLE_EMPTY.find(key => !Array.isArray(sheet[key]) || (sheet[key] as unknown[]).length);
+  if (filled) throw Error('Example sheet must have an empty ' + filled + '. Rebuild it with npm run build:steve.');
 }
 
 // Private comparisons run before compilation. Only filenames leave this check.
@@ -41,6 +66,8 @@ export function screenInputs(root: string, inputs: string[], local: string) {
     localDataDir: local, privateConfigPath: config,
     trackedBirthdaysPath: vault && join(vault, 'AISB/state/tracked-birthdays.json'),
   });
+  // Private Compass questions are kept outside local-data, so add their titles.
+  if (vault) priv.localDataCanaries.push(...cardTitles(join(vault, 'AISB/cards/cards.json')));
   const hits = Object.values(scanTreeForLeaks(root, inputs, priv)).flat();
   if (hits.length) throw Error('Private content detected in ' + hits[0].split(' [')[0]);
 }
@@ -83,14 +110,18 @@ export function verifyAndroid(web: string, android: string) {
   if (expected.size) throw Error('Android missing web asset: ' + [...expected][0]);
 }
 
+/** Linked worktrees sit elsewhere, so the private data is found from the checkout they belong to. */
+const mainCheckout = () => dirname(resolve(execFileSync('git', ['rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim()));
+
 if (import.meta.main) {
   const target = process.argv[2];
   if (!['web', 'android', 'android-assets'].includes(target)) throw Error('Expected web or android');
   const root = process.cwd();
   const inputs = checkInputs(root);
   const installed = existsSync('personal/samos-plugin');
-  const local = process.env.CS_LOCAL_DATA ?? (installed ? join(root, '..', 'character-sheet', 'local-data') : join(root, 'local-data'));
-  if (installed && (!existsSync('personal/samos-plugin/private-config.json') || !existsSync(join(local, 'my-sheet.json')))) throw Error('Missing private scan inputs');
+  const local = process.env.CS_LOCAL_DATA ?? (installed ? join(mainCheckout(), '..', 'character-sheet', 'local-data') : join(root, 'local-data'));
+  if (installed && !existsSync('personal/samos-plugin/private-config.json')) throw Error(`Missing private scan inputs. ${SET_UP_ADDON}`);
+  if (installed && !existsSync(join(local, 'my-sheet.json'))) throw Error('Missing private scan inputs: no my-sheet.json in the local data folder');
   if (installed || process.env.CS_LOCAL_DATA || existsSync(local)) screenInputs(root, inputs, local);
   const env = { ...process.env };
   if (existsSync(local)) env.CS_LOCAL_DATA = local;
@@ -100,7 +131,7 @@ if (import.meta.main) {
   for (const key of Object.keys(env)) if (key.startsWith('VITE_')) delete env[key];
   if (target === 'web' && process.env.VITE_DEFAULT_SHEET === 'steve') env.VITE_DEFAULT_SHEET = 'steve';
   const run = (cmd: string, ...args: string[]) => execFileSync(cmd, args, { env, stdio: 'inherit' });
-  run('tsc', '--noEmit');
+  run(process.execPath, 'scripts/types.ts');
   // A phone build must never replace the verified website demo, or vice versa.
   const output = target === 'web' ? 'dist' : 'android/build/web';
   if (target === 'web') rmSync('.vite/verify-steve', { force: true });

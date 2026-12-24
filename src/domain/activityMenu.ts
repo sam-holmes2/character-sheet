@@ -110,10 +110,18 @@ export function getActiveActivityWindows(
   menus: readonly ActivityMenuWindow[],
   now: Date = new Date(),
 ): ActivityMenuWindow[] {
-  return menus.filter(
+  const active = menus.filter(
     (menu) => menu.enabled && isTimeInWindow(now, menu.startTime, menu.endTime, menu.daysOfWeek),
   );
+  // Ideas meant for this hour come before a list that is always open.
+  return [...active.filter((m) => !isAlwaysOpen(m)), ...active.filter(isAlwaysOpen)];
 }
+
+const isAlwaysOpen = (menu: ActivityMenuWindow) => menu.startTime === menu.endTime;
+
+/** The window to announce on the sheet right now. A list that is always open is never news. */
+export const announcedWindowTitle = (menus: readonly ActivityMenuWindow[], now: Date = new Date()): string | null =>
+  getActiveActivityWindows(menus, now).find((m) => !isAlwaysOpen(m))?.title ?? null;
 
 /**
  * Stable key for one occurrence of a window: the local date the window opened.

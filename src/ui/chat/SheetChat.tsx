@@ -3,27 +3,37 @@ import type { AISettings } from '../../adapters/ai';
 import { describeSheetOperation } from '../../adapters/ai';
 import { loadChat, saveChat, type LoggedMessage } from '../../adapters/chatLog';
 import { loadCompanion, saveCompanion } from '../../adapters/companionStore';
-import { answerChat, cutOff, message, newId, type ToCarryOut } from '../../adapters/answerChat';
+import { answerChat, inNotification, cutOff, message, newId, type ToCarryOut } from '../../adapters/answerChat';
 import { GeminiError } from '../../adapters/gemini';
 import { IndexedDbStorageAdapter } from '../../adapters/storage';
 import { EMBLEMS } from '../../assets/artManifest';
-import { afterNotesEdit, describeOffer, HELLO, NEW_COMPANION, offerIsOnSheet, offerLines, onlyAdds, soundsAtRisk, takesAway, yesToAdding, type Companion } from '../../domain/companion';
-import { linesOf, STYLE_PRESETS, togglePreset, withStyle } from '../../domain/personality';
-import { addFacts, noteAsked, SITTING_GAP_MS, type Learned } from '../../domain/recall';
+import { asTapped, afterNotesEdit, describeOffer, HELLO, NEW_COMPANION, offerIsOnSheet, offerLines, onlyAdds, stillDoing, takesAway, withoutChat, yesToAdding, type Companion } from '../../domain/companion';
+import { undoFromChat, type BeforeChat } from '../../domain/personality';
+import { OPEN_WORKOUT_EVENT } from '../../domain/workout';
+import { comesFirst, helpFor } from '../../domain/emergency';
+import { tapsFor } from '../../domain/longStretch';
+import { addFacts, codeOf, noteAsked, isRisk, SITTING_GAP_MS, type Learned } from '../../domain/recall';
 import { canMessageFirst, requestNativeNotifyPermission } from '../../adapters/nativeNotify';
 import { allowQuestReminders, choosePopUps, type PopUps } from '../../adapters/notify';
 import { announceReply, loadOutreach, moveShownToChat, notesEdited, SHEET_MESSAGE_EVENT, updateOutreach } from '../../adapters/outreach';
-import { applyAsk, HOW_OFTEN, howOften, NEW_OUTREACH, rest, skipSoon, withPrefs, type Outreach, type OutreachPrefs } from '../../domain/outreach';
+import { applyAsk, HOW_OFTEN, howOften, messagesNow, NEW_OUTREACH, rest, skipSoon, withPrefs, type Outreach, type OutreachPrefs } from '../../domain/outreach';
 import type { InboxEntry, SheetOperation, SheetV2 } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import { ScheduledMessages } from '../components/ScheduledMessages';
+import { isUntouchedBlankSheet } from '../../domain/blankSheet';
 import { KeySetup } from '../welcome/KeySetup';
+import { openQuickstart } from '../welcome/Quickstart';
 import { AboutUs } from './AboutUs';
-import { HelpNow } from './HelpNow';
+import { ModePicker } from './ModePicker';
+import { MODE_INFO, MODES, SHEETY, stayingGentle, withMode } from '../../domain/modes';
+import { ROLE_ART } from '../format';
+import { ChatHelp } from './ChatHelp';
+import { ChatList } from './ChatList';
 import { SavedChats } from './SavedChats';
 import '../welcome/quickstart.css';
 import { stickToEnd } from './stickToEnd';
+import { dropDraft, keepDraft, readDraft } from '../useKeptDraft';
 import './sheetChat.css';
 
 const AI_CHAT_KEY = 'cs-ai-chat-v1';
@@ -66,19 +76,29 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
   const [asking, setAsking] = useState<{ things: Learned[]; said: LoggedMessage } | null>(null);
   /** Only the recent end is drawn, so typing stays quick in a chat of thousands. The rest is a tap away. */
   const [shown, setShown] = useState(SHOWN);
-  const [input, setInput] = useState(seedEntry?.text ?? seedText ?? '');
-  const [busy, setBusy] = useState(false);
+  const seed = seedEntry?.text ?? seedText ?? '';
+  const [input, setInput] = useState(seed);
+  /** Chats a reply is being written for. Another can be used meanwhile. */
+  const [writing, setWriting] = useState<ReadonlySet<string>>(new Set());
+  const busy = writing.has(chatId);
+  /** The same, known at once, so two presses in the same moment ask once. */
+  const asked = useRef(new Set<string>());
+  const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState('');
   const [saved, setSaved] = useState(true);
-  const [notes, setNotes] = useState(false);
+  const [page, setPage] = useState<'chat' | 'modes' | 'chats' | 'settings'>('chat');
+  /** A message found by searching, to go to instead of the end. */
+  const [found, setFound] = useState('');
+  /** Unsent words from before, set aside while the box holds something brought from the Inbox. */
+  const aside = useRef('');
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
   const [lastAdded, setLastAdded] = useState<{ id: string; sheet: SheetV2 } | null>(null);
   const [outreach, setOutreach] = useState<Outreach>(NEW_OUTREACH);
   const [blocked, setBlocked] = useState(false);
   const here = useRef(true);
   const storage = useRef(new IndexedDbStorageAdapter());
-  /** Who it was before its last reply changed its personality, for Undo. */
-  const [styleBefore, setStyleBefore] = useState<Companion | null>(null);
+  /** Its personality and coaching note before its last reply changed them, for Undo. */
+  const [before, setBefore] = useState<BeforeChat | null>(null);
   const hardDay = useRef(false);
   const log = useRef<HTMLDivElement>(null);
   const logRef = useCallback((el: HTMLDivElement | null) => {
@@ -129,24 +149,60 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
     const saved = await loadChat(id);
     if (!saved || chatIdRef.current !== id) return;
     setMessages((prev) => (saved.messages.length > prev.length ? saved.messages : prev));
-    if (shown.length) setOptions([]);
+    if (shown.length) setOptions(tapsFor(companionRef.current.facts, about, codeOf));
+  };
+
+  // Words not sent yet are kept for their chat, so closing this by accident loses nothing.
+  useEffect(() => {
+    if (!chatId) return;
+    const unsent = [aside.current, input === seed ? '' : input].filter((t) => t.trim()).join('\n');
+    if (unsent) keepDraft(`chat:${chatId}`, unsent);
+    else dropDraft(`chat:${chatId}`);
+  }, [chatId, input, seed]);
+
+  const goTo = (id: string) => {
+    // On first opening there is no chat to leave, and the box may already hold words brought from elsewhere.
+    if (chatIdRef.current) {
+      aside.current = '';
+      setInput(readDraft<string>(`chat:${id}`) ?? '');
+    }
+    chatIdRef.current = id;
+    setChatId(id);
+    setShown(SHOWN);
+    setFound('');
+    setBefore(null);
+    hardDay.current = false;
+    setProblem('');
+    setAsking(null);
+    setOptions([]);
+    setPage('chat');
+  };
+
+  const openChat = async (id: string, messageId = '') => {
+    const chat = id === chatIdRef.current && !messageId ? undefined : await loadChat(id).catch(() => undefined);
+    if (!chat) return setPage('chat');
+    if (id !== chatIdRef.current) {
+      goTo(id);
+      const now = companionRef.current;
+      keep({ ...now, chatId: id, interview: now.interview === 'active' ? 'none' : now.interview });
+    }
+    setMessages(chat.messages);
+    const at = chat.messages.findIndex((m) => m.id === messageId);
+    if (at >= 0) setShown(Math.max(SHOWN, chat.messages.length - at + 10));
+    setFound(messageId);
+    setUnread((prev) => new Set([...prev].filter((x) => x !== id)));
+    setPage('chat');
   };
 
   const startChat = (current: Companion, interview: boolean) => {
     const id = newId();
-    chatIdRef.current = id;
-    setChatId(id);
-    setShown(SHOWN);
-    setStyleBefore(null);
-    hardDay.current = false;
-    setProblem('');
-    setAsking(null);
+    goTo(id);
     keep({ ...current, chatId: id, interview: interview ? 'active' : current.interview === 'active' ? 'none' : current.interview });
     if (interview) {
       const hello = message('ai', HELLO);
       store(id, hello);
       setMessages([hello]);
-      setOptions(STYLE_PRESETS.map((p) => p.label));
+      setOptions([...MODES.map((m) => MODE_INFO[m].pick), SHEETY.pick]);
     } else {
       setMessages([]);
       setOptions([]);
@@ -166,8 +222,11 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
       if (chat && mine.chatId) {
         chatIdRef.current = mine.chatId;
         setChatId(mine.chatId);
+        const unsent = readDraft<string>(`chat:${mine.chatId}`) ?? '';
+        if (seed) aside.current = unsent;
+        else setInput((typed) => typed || unsent);
         setMessages(chat.messages);
-        if (chat.messages.length === 1 && mine.interview === 'active') setOptions(STYLE_PRESETS.map((p) => p.label));
+        if (chat.messages.length === 1 && mine.interview === 'active') setOptions([...MODES.map((m) => MODE_INFO[m].pick), SHEETY.pick]);
       } else {
         startChat(mine, mine.interview !== 'done');
       }
@@ -200,63 +259,78 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
   }, []);
 
   useEffect(() => {
-    log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [messages, busy, ready, notes]);
+    const it = found ? document.getElementById(`chat-${found}`) : null;
+    if (it) it.scrollIntoView({ block: 'center' });
+    else log.current?.scrollTo({ top: log.current.scrollHeight });
+  }, [messages, busy, ready, page, found]);
 
   const useKey = async (next: string, backend: 'byo-gemini' | 'offline-triage') => {
     const settings = (await storage.current.loadSettings<AISettings>()) ?? {};
-    await storage.current.saveSettings<AISettings>({ ...settings, geminiKey: next, chatBackend: backend, provider: backend === 'byo-gemini' ? 'byo-gemini' : 'local-deterministic' });
+    const landed = await storage.current.saveSettings<AISettings>({ ...settings, geminiKey: next, chatBackend: backend, provider: backend === 'byo-gemini' ? 'byo-gemini' : 'local-deterministic' });
     setKey(next);
-    setProblem('');
+    setProblem(landed === 'device' ? '' : next ? 'Your key is not saved on this device, so you will need to add it again next time.' : 'Your key could not be removed from this device. Try again, or delete it in Google AI Studio.');
   };
 
   /** What a reply asked for beyond its words. Runs once for each reply, even if the chat was closed meanwhile. */
   const carryOut = (id: string, reply: LoggedMessage, todo: ToCarryOut) => {
+    let accepting = todo.addNow && chatIdRef.current === id;
+    // The reminder is in the card too, so taking the card sets both, as one thing to undo.
+    if (accepting) accepting = accept(reply, id);
+    if (accepting) reply.tapped = true;
     if (todo.reminders.length) {
-      const added = applyOperations(todo.reminders, todayIso).sheet;
-      sheetRef.current = added;
-      setLastAdded({ id: reply.id, sheet: added });
+      if (!accepting) {
+        sheetRef.current = applyOperations(todo.reminders, todayIso).sheet;
+        setLastAdded({ id: reply.id, sheet: sheetRef.current });
+      }
+      const added = sheetRef.current;
       // Asking for a reminder is a yes to the notification it needs.
       if (canMessageFirst()) void allow().then(() => allowQuestReminders(added));
     }
     if (canMessageFirst()) {
       if (!here.current || document.hidden) {
-        void announceReply(reply.text).catch(() => undefined);
+        void announceReply(inNotification(reply, todo)).catch(() => undefined);
         // If the chat was closed and opened again meanwhile, it picks the reply up from here.
         if (!here.current) window.dispatchEvent(new Event(SHEET_MESSAGE_EVENT));
       }
       // A plan just saved or settled changes what is waiting on the phone.
       if (todo.learned) change((o) => o);
       if (todo.popUps) void setPopUps(todo.popUps);
-      if (asksAboutMessages(todo.messaging)) change((o) => applyAsk(o, todo.messaging, Date.now()));
+      if (asksAboutMessages(todo.messaging)) {
+        // Turning them on is a yes to the question Android asks, and a no there shows below.
+        void loadOutreach().then((o) => (!o.prefs.on && applyAsk(o, todo.messaging, Date.now()).prefs.on ? allow() : undefined)).then(() => change((o) => applyAsk(o, todo.messaging, Date.now())), () => setSaved(false));
+      }
     }
-    if (todo.addNow && chatIdRef.current === id) accept(reply);
   };
 
   const messagingChanges = async ({ popUps, messaging }: Pick<ToCarryOut, 'popUps' | 'messaging'>) => {
-    if (!canMessageFirst() || (!popUps && !asksAboutMessages(messaging))) return false;
-    if (popUps) return true;
+    if (!canMessageFirst() || (!popUps && !asksAboutMessages(messaging))) return '';
+    if (popUps) return `Pop-ups on your phone: ${[popUps.chat && 'chats', popUps.quests && 'quests', popUps.checkIns && 'check-ins'].filter(Boolean).join(', ') || 'none'}`;
     const now = await loadOutreach();
-    return applyAsk(now, messaging, Date.now()) !== now;
+    const next = applyAsk(now, messaging, Date.now());
+    return next === now ? '' : messagesNow(next.prefs);
   };
 
   /** Answers the last saved message. Safe to repeat: a failed turn adds nothing. */
   const answer = async (history: LoggedMessage[], justAdded = false, withKey = key) => {
     const id = chatIdRef.current;
-    setBusy(true);
-    setProblem('');
+    if (asked.current.has(id)) return;
+    asked.current.add(id);
+    setWriting((prev) => new Set(prev).add(id));
     try {
-      const { reply, options: next, atRisk, hardDay: hard, personal, ask, styleBefore: was, companion: known } = await answerChat({
-        key: withKey, chatId: id, history, todayIso, hardDay: hardDay.current, justAdded, sheet: () => sheetRef.current, companion: () => companionRef.current, saveReply: store, saveCompanion: keep, carryOut, messagingChanges,
+      const { reply, options: next, atRisk, hardDay: hard, personal, ask, before: was, companion: known } = await answerChat({
+        key: withKey, chatId: id, history, todayIso, hardDay: hardDay.current, justAdded, sheet: () => sheetRef.current, companion: () => companionRef.current, saveReply: store, saveCompanion: keep, carryOut, messagingChanges, canMessage: canMessageFirst(),
       });
-      hardDay.current = hard;
       // Written for a chat that was closed since: take on what it learned, so the next save does not undo it.
       if (known && known !== companionRef.current) {
         companionRef.current = known;
         setCompanion(known);
       }
-      if (chatIdRef.current !== id) return;
-      setStyleBefore(was);
+      if (chatIdRef.current !== id) {
+        setUnread((prev) => new Set(prev).add(id));
+        return;
+      }
+      hardDay.current = hard;
+      setBefore(was);
       setMessages((prev) => (prev.some((m) => m.id === reply.id) ? prev : [...prev, reply]));
       setOptions(next);
       // One question about something personal at a time: the offer itself is the ask.
@@ -264,35 +338,40 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
     } catch (err) {
       if (chatIdRef.current === id) setProblem(err instanceof GeminiError ? `${err.message} Your message is saved.` : 'That did not work. Your message is saved. Try again.');
     } finally {
-      setBusy(false);
+      asked.current.delete(id);
+      setWriting((prev) => new Set([...prev].filter((x) => x !== id)));
     }
   };
 
   const send = (words: string) => {
     const text = words.trim();
-    if (!text || busy) return;
+    if (!text || busy || asked.current.has(chatId)) return;
     const mine = message('me', text);
     const next = [...messages, mine];
     store(chatId, mine);
     setMessages(next);
-    setInput('');
+    setFound('');
+    // A tapped suggestion leaves anything half written in the box.
+    if (text === input.trim()) {
+      setInput(aside.current);
+      aside.current = '';
+    }
     setOptions([]);
     setAsking(null);
-    setStyleBefore(null);
-    const preset = messages.length === 1 && STYLE_PRESETS.find((p) => p.label === text);
-    if (preset) keep(withStyle(companionRef.current, linesOf(companionRef.current.style).includes(preset.style) ? companionRef.current.style : togglePreset(companionRef.current.style, preset.style), mine.at));
+    setBefore(null);
     // A plain yes to the card just above is the same as tapping it.
     const card = messages[messages.length - 1];
-    const agreed = !!card && yesToAdding(messages, text, (card.offered ?? []).filter((op) => !offerIsOnSheet(op, sheetRef.current)));
-    if (agreed && card) accept(card);
-    void answer(next, agreed);
-    if (canMessageFirst()) change((o) => (soundsAtRisk(text) ? rest : skipSoon)(o, Date.now()));
+    const agreed = !!card && yesToAdding(messages, text, (card.offered ?? []).filter((op) => !offerIsOnSheet(op, sheetRef.current, card.tapped)), false, sheetRef.current);
+    // Before the card, which may have something to say that must stay.
+    setProblem('');
+    const took = agreed && !!card && accept(card);
+    void answer(next, took);
+    if (canMessageFirst()) change((o) => (comesFirst(text) ? rest : skipSoon)(o, Date.now()));
   };
 
   const undoStyle = () => {
-    // Puts the depth back too, for a note from before it had a line of its own.
-    if (styleBefore) keep({ ...withStyle(companionRef.current, styleBefore.style, new Date().toISOString()), depth: styleBefore.depth });
-    setStyleBefore(null);
+    if (before) keep(undoFromChat(companionRef.current, before, new Date().toISOString()));
+    setBefore(null);
   };
 
   const rememberIt = () => {
@@ -301,33 +380,54 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
     setAsking(null);
   };
 
-  const accept = (m: LoggedMessage) => {
+  const remember = (id: string, m: LoggedMessage, tapped: boolean) => {
+    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, tapped } : x)));
+    store(id, { ...m, tapped });
+  };
+  const accept = (m: LoggedMessage, id = chatIdRef.current): boolean => {
     const now = sheetRef.current;
-    const ops = (m.offered ?? []).filter((op) => !offerIsOnSheet(op, now));
-    const batch: SheetOperation[] = [...ops];
-    if (seedEntry) batch.push({ type: 'markInboxStatus', entryId: seedEntry.id, status: 'chatted', resolutionNote: ops.map((op) => describeSheetOperation(op, now)).join('; ') });
+    const ops = (m.offered ?? []).filter((op) => !offerIsOnSheet(op, now, m.tapped)).map((op) => asTapped(op, now, new Date().toISOString()));
+    const live = stillDoing(ops, now, todayIso);
+    if (ops.length && !live.length) {
+      setProblem('That did not change anything. What it was about may have been changed or removed since.');
+      return false;
+    }
+    const lost = ops.filter((op) => !live.includes(op));
+    setProblem(lost.length ? `Done, apart from: ${lost.map((op) => describeOffer(op, m.offered ?? [], now) ?? describeSheetOperation(op, now)).join('; ')}. That may have been changed or removed since.` : '');
+    const batch: SheetOperation[] = [...live];
+    if (seedEntry) batch.push({ type: 'markInboxStatus', entryId: seedEntry.id, status: 'chatted', resolutionNote: live.map((op) => describeSheetOperation(op, now)).join('; ') });
     const result = applyOperations(batch, todayIso);
     sheetRef.current = result.sheet;
+    remember(id, m, true);
     setAccepted((prev) => new Set(prev).add(m.id));
     setLastAdded({ id: m.id, sheet: result.sheet });
+    return true;
   };
   const takeBack = (id: string) => {
     undo();
     setLastAdded(null);
+    const m = messages.find((x) => x.id === id);
+    if (m?.tapped) remember(chatIdRef.current, m, false);
     setAccepted((prev) => new Set([...prev].filter((x) => x !== id)));
   };
 
-  const styleLine = styleBefore ? linesOf(companion.style).filter((l) => !linesOf(styleBefore.style).includes(l)).at(-1) : undefined;
   // Stays for the next few messages, and shows even if Google is slow, down or will not answer.
-  const lately = messages.slice(-8).filter((m) => m.from === 'me').map((m) => m.text);
-  const needsHelp = lately.some(soundsAtRisk);
-  const askToMessage = canMessageFirst() && !busy && !needsHelp && (outreach.paused || (!outreach.asked && messages.some((m) => m.from === 'me') && messages[messages.length - 1].from === 'ai'));
+  const risks = companion.facts.filter(isRisk).map((f) => f.text);
+  const recent = messages.slice(-8);
+  const said = recent.filter((m) => m.from === 'me').map((m) => m.text);
+  const known = { risks, playerName: sheet.name, spotted: recent.flatMap((m) => m.emergency ?? []) };
+  const { help, atRisk: riskNow, abuse } = helpFor(said, known);
+  const askToMessage = canMessageFirst() && !busy && !riskNow && !abuse && !help.reaction && !help.others.length && (outreach.paused || (!outreach.asked && messages.some((m) => m.from === 'me') && messages[messages.length - 1].from === 'ai'));
+  // Who is really talking, which for a while after something hard is Support.
+  const talking = stayingGentle(companion) ? 'support' as const : companion.mode;
+  const who = talking ? MODE_INFO[talking] : SHEETY;
+  const undoing = before?.mode !== undefined ? 'Mode' : before?.style === undefined ? 'Coaching note' : 'Personality';
   const waiting = messages.length > 0 && messages[messages.length - 1].from === 'me' && !busy;
 
   return (
     <div className="cs-backdrop is-center" role="dialog" aria-modal="true" aria-label="Chat" onClick={onClose}>
       <div className="cs-modal cs-modal-wide cs-journal cs-sheet-chat" onClick={(e) => e.stopPropagation()}>
-        <header className="cs-journal-head">
+        <header className={`cs-journal-head ${ready && key && page === 'chat' ? 'is-talking' : ''}`}>
           <div className="cs-sheet-chat-title">
             <img className="cs-portrait-frame" src={EMBLEMS.scrollLogo} alt="" />
             <h2 className="cs-journal-title">Your sheet</h2>
@@ -335,8 +435,13 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
           <div className="cs-journal-head-actions">
             {ready && key ? (
               <>
-                <button type="button" className="cs-btn" aria-pressed={notes} onClick={() => setNotes(!notes)}>{notes ? 'Back to chat' : 'Settings'}</button>
-                <button type="button" className="cs-btn" disabled={busy} onClick={() => { setNotes(false); startChat(companionRef.current, false); }}>New</button>
+                {page === 'chat' ? (
+                  <>
+                    <button type="button" className="cs-btn cs-mode-now" aria-label={`Talking to ${who.name}. Change`} onClick={() => setPage('modes')}><img src={talking ? ROLE_ART[MODE_INFO[talking].name] : EMBLEMS.scrollLogo} alt="" />{who.name}</button>
+                    <button type="button" className="cs-btn" aria-label={unread.size ? 'Chats, new reply' : undefined} onClick={() => setPage('chats')}>Chats{unread.size ? ' •' : ''}</button>
+                    <button type="button" className="cs-btn" onClick={() => setPage('settings')}>Settings</button>
+                  </>
+                ) : <button type="button" className="cs-btn" onClick={() => setPage('chat')}>Back to chat</button>}
               </>
             ) : null}
             <button type="button" className="cs-btn" onClick={onClose} aria-label="Close chat">✕</button>
@@ -345,17 +450,25 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
 
         {!ready ? null : !key ? (
           <div className="cs-sheet-chat-page">
-            <KeySetup onReady={(k) => useKey(k, 'byo-gemini')} onSkip={onUseCommands} />
+            <KeySetup onReady={(k) => useKey(k, 'byo-gemini')} onSkip={onUseCommands}
+              onQuickPicks={isUntouchedBlankSheet(sheet) ? () => { onClose(); openQuickstart(); } : undefined} />
           </div>
-        ) : notes ? (
+        ) : page === 'chats' ? (
+          <ChatList current={chatId} unread={unread} onOpen={(id, m) => void openChat(id, m)} onNew={() => startChat(companionRef.current, false)} />
+        ) : page === 'modes' ? (
+          <div className="cs-sheet-chat-page">
+            <p>Who do you want to talk to? It’s all still me. You can also say it in chat, such as “be Tank”.</p>
+            <ModePicker now={companion} onPick={(mode) => { keep(withMode(companionRef.current, mode)); setPage('chat'); }} />
+          </div>
+        ) : page === 'settings' ? (
           <div className="cs-sheet-chat-page">
             <AboutUs companion={companion} onChange={editNotes} />
             {canMessageFirst() ? <ScheduledMessages /> : null}
-            <button type="button" className="cs-btn" onClick={() => { setNotes(false); startChat(companionRef.current, true); }}>Interview me again</button>
-            <button type="button" className="cs-btn" onClick={() => { if (window.confirm('Remove your Gemini key from this device? Your chats and notes stay.')) void useKey('', 'offline-triage').then(() => setNotes(false)); }}>
+            <button type="button" className="cs-btn" onClick={() => startChat(companionRef.current, true)}>Do the Quickstart again</button>
+            <button type="button" className="cs-btn" onClick={() => { if (window.confirm('Remove your Gemini key from this device? Your chats and notes stay.')) void useKey('', 'offline-triage').then(() => setPage('chat')); }}>
               Remove or change my key
             </button>
-            <SavedChats saving={saved} onDeleted={(id) => keep({ ...companionRef.current, summaries: companionRef.current.summaries?.filter((x) => x.chatId !== id) })} />
+            <SavedChats saving={saved} onDeleted={(id) => keep(withoutChat(companionRef.current, id))} />
           </div>
         ) : (
           <>
@@ -366,7 +479,7 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
                 const before = all[i - 1] ?? messages[messages.length - all.length - 1];
                 const newSitting = before && Date.parse(m.at) - Date.parse(before.at) >= SITTING_GAP_MS;
                 const offers = m.offered ?? [];
-                const done = offers.length > 0 && (accepted.has(m.id) || offers.every((op) => offerIsOnSheet(op, sheet)));
+                const done = offers.length > 0 && (accepted.has(m.id) || offers.every((op) => offerIsOnSheet(op, sheet, m.tapped)));
                 // A reminder is set at once, so it is not among what still waits for a tap.
                 const isSet = done ? [] : offers.filter((op) => (op.type === 'addQuest' || op.type === 'updateQuest') && offerIsOnSheet(op, sheet));
                 const open = offers.filter((op) => !isSet.includes(op));
@@ -375,13 +488,15 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
                 return (
                   <Fragment key={m.id}>
                   {newSitting ? <p className="cs-sheet-chat-day">{dayLine(m.at)}</p> : null}
-                  <div className={`cs-journal-msg is-${m.from === 'me' ? 'user' : 'ai'}`}>
+                  <div id={`chat-${m.id}`} className={`cs-journal-msg is-${m.from === 'me' ? 'user' : 'ai'}${m.id === found ? ' is-found' : ''}`}>
                     <p>{m.text}</p>
+                    {m.app?.map((line) => <p key={line} className="cs-sheet-chat-app">{line}</p>)}
+                    {m.open === 'workout' ? <button type="button" className="cs-btn" onClick={() => { onClose(); window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT)); }}>Open Workout</button> : null}
                     {offers.length ? (
                       <div className="cs-diff-preview cs-sheet-chat-offer">
                         {isSet.map((op, n) => <p key={n}>✓ {describeOffer(op, offers, sheet)}</p>)}
                         <ul className="cs-diff-list">
-                          {offerLines(open, sheet, (op) => describeSheetOperation(op, sheet)).map((line, i) => (
+                          {offerLines(open, sheet, (op) => describeSheetOperation(op, sheet, todayIso)).map((line, i) => (
                             <li key={i}>
                               {line.text}
                               {line.minions.length ? <ul>{line.minions.map((name, n) => <li key={n}>{name}</li>)}</ul> : null}
@@ -403,16 +518,16 @@ export function SheetChat({ seedText, seedEntry, onClose, onUseCommands }: {
               })}
               {busy ? <p className="cs-journal-typing" role="status">Writing<span aria-hidden="true">…</span></p> : null}
             </div>
-            <HelpNow said={lately} />
+            <ChatHelp said={said} {...known} />
             {askToMessage ? <AskToMessage outreach={outreach} onPick={(pick) => void setPopUps(pick)} onAnswer={(prefs) => void setMessaging(prefs)} /> : null}
             {blocked ? <p role="alert" className="cs-card-error">Your phone is blocking my notifications, so messages and reminders only show in here. To get them, allow notifications in Settings here or in your phone’s settings.</p> : null}
             {problem ? <p role="alert" className="cs-card-error">{problem}</p> : null}
-            {waiting ? <button type="button" className="cs-btn cs-btn-gold" onClick={() => void answer(messages)}>{problem ? 'Try again' : 'Carry on'}</button> : null}
+            {waiting ? <button type="button" className="cs-btn cs-btn-gold" onClick={() => { setProblem(''); void answer(messages); }}>{problem ? 'Try again' : 'Carry on'}</button> : null}
             {saved ? null : <p role="alert" className="cs-card-error">This chat is not being saved on this device. Free up some space to keep it.</p>}
-            {styleBefore && !busy ? (
+            {before && !busy ? (
               <div className="cs-sheet-chat-options" role="status">
-                <p>Personality updated{styleLine ? <>: “{styleLine}”</> : null}</p>
-                <button type="button" className="cs-btn" aria-label="Undo personality change" onClick={undoStyle}>Undo</button>
+                <p>{undoing} updated</p>
+                <button type="button" className="cs-btn" aria-label={`Undo ${undoing.toLowerCase()} change`} onClick={undoStyle}>Undo</button>
               </div>
             ) : null}
             {asking && !busy ? (

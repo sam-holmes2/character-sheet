@@ -6,6 +6,7 @@ import {
   buildQuestInsights,
 } from '../../domain/questInsights';
 import type { CheckInReading, Quest } from '../../domain/types';
+import { useIsPhone } from '../mobile/useIsPhone';
 import './questInsights.css';
 
 interface QuestInsightsPanelProps {
@@ -43,6 +44,7 @@ export function QuestInsightsPanel({
   onSelectDate,
 }: QuestInsightsPanelProps) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const isPhone = useIsPhone();
 
   const insights = useMemo(
     () => buildQuestInsights(quest, checkInHistory, todayIso),
@@ -122,32 +124,34 @@ export function QuestInsightsPanel({
         <span>{endIso === todayIso ? 'Today' : formatDayShort(endIso)}</span>
       </div>
 
-      <div className="cs-qi-corr-row" aria-label="Check-in measure correlations">
-        <span className="cs-qi-corr-label">Check-in links:</span>
-        {insights.topCorrelations.length > 0 ? (
-          insights.topCorrelations.map((c) => {
-            const sign = c.delta >= 0 ? '+' : '';
-            const rSign = c.r >= 0 ? '+' : '';
-            const tip = `${c.label}: ${c.meanWhenDone} on done days (n=${c.doneDays}) vs ${c.meanWhenNotDone} on off days (n=${c.notDoneDays}) · r = ${rSign}${c.r.toFixed(2)}`;
-            return (
-              <span
-                key={c.measureId}
-                className={`cs-qi-corr-pill ${c.delta >= 0 ? 'is-pos' : 'is-neg'}`}
-                title={tip}
-              >
-                <span>{c.label}</span>
-                <strong>{`${sign}${c.delta.toFixed(1)}`}</strong>
-              </span>
-            );
-          })
-        ) : (
-          <span className="cs-qi-empty">
-            {enoughSamples
-              ? `No clear link across ${insights.correlationWindowDays} paired check-in days.`
-              : `Need ${CORRELATION_MIN_TOTAL}+ check-in days (${CORRELATION_MIN_GROUP}+ done, ${CORRELATION_MIN_GROUP}+ off) — currently ${insights.correlationDoneDays} done / ${insights.correlationNotDoneDays} off.`}
-          </span>
-        )}
-      </div>
+      {isPhone ? null : (
+        <div className="cs-qi-corr-row" aria-label="Check-in measure correlations">
+          <span className="cs-qi-corr-label">Check-in links:</span>
+          {insights.topCorrelations.length > 0 ? (
+            insights.topCorrelations.map((c) => {
+              const sign = c.delta >= 0 ? '+' : '';
+              const rSign = c.r >= 0 ? '+' : '';
+              const tip = `${c.label}: ${c.meanWhenDone} on done days (n=${c.doneDays}) vs ${c.meanWhenNotDone} on off days (n=${c.notDoneDays}) · r = ${rSign}${c.r.toFixed(2)}`;
+              return (
+                <span
+                  key={c.measureId}
+                  className={`cs-qi-corr-pill ${c.delta >= 0 ? 'is-pos' : 'is-neg'}`}
+                  title={tip}
+                >
+                  <span>{c.label}</span>
+                  <strong>{`${sign}${c.delta.toFixed(1)}`}</strong>
+                </span>
+              );
+            })
+          ) : (
+            <span className="cs-qi-empty">
+              {enoughSamples
+                ? `No clear link across ${insights.correlationWindowDays} paired check-in days.`
+                : `Need ${CORRELATION_MIN_TOTAL}+ check-in days (${CORRELATION_MIN_GROUP}+ done, ${CORRELATION_MIN_GROUP}+ off) — currently ${insights.correlationDoneDays} done / ${insights.correlationNotDoneDays} off.`}
+            </span>
+          )}
+        </div>
+      )}
     </section>
   );
 }

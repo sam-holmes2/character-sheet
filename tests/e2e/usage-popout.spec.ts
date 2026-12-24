@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { showHeader } from './sections';
+import { asOwnSheet } from './ownSheet';
 
 // CS-237: Plan limits opens as a pop-out from the Stats Words tab, not a native details.
 // Fictional readings only: capability and usage endpoints are stubbed, no account or profile is read.
@@ -13,6 +14,7 @@ const ENTRIES = [
 /** Stub the capability probe and plan-limit endpoint, open Stats from the sheet overview, then go to Words. */
 async function openStatsWords(page: Page, aiUsage: boolean, entries: unknown[]) {
   let usageRequests = 0;
+  await asOwnSheet(page);
   await page.route('**/__capabilities', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ aiUsage }) }));
   await page.route('**/__local-ai-usage.json', (r) => {
     usageRequests += 1;
@@ -20,7 +22,7 @@ async function openStatsWords(page: Page, aiUsage: boolean, entries: unknown[]) 
   });
   await page.goto('/');
   if (aiUsage) await expect.poll(() => usageRequests).toBeGreaterThan(0);
-  await showHeader(page, test.info().project.name.startsWith('mobile'));
+  await showHeader(page, Boolean(test.info().project.use.isMobile));
   await page.getByRole('button', { name: 'Open Character Sheet', exact: true }).click();
   await page.getByRole('dialog', { name: 'Character Sheet', exact: true }).getByRole('button', { name: /^Vitals/ }).click();
   const stats = page.getByRole('dialog', { name: /^Stats/ });

@@ -1,3 +1,4 @@
+import type { RoleId } from './types';
 /**
  * Neutral UI contract for the local dev card queue bridge (`/__cards`).
  * The local plugin supplies the backing store; the UI only renders what the bridge returns.
@@ -73,6 +74,8 @@ export interface CsCard {
   topic?: string;
   subject?: string;
   element?: CardElement;
+  /** Whose question it is: only the player's, or about the app everyone gets. */
+  audience?: 'personal' | 'public';
   quick: boolean;
   /** Shown in Showing all; hidden only while the global Sensitive toggle is on. */
   sensitive: boolean;
@@ -83,11 +86,21 @@ export interface CsCard {
   steps?: CardStep[];
   /** Optional visual comparison images served from /assets/. */
   images?: CardImage[];
+  /** Set on a follow-up: the answer it follows, with a few of the player's own words from it. */
+  follows?: { id: string; said: string };
   /** Set only on snoozed cards: when it rejoins the open queue on its own. */
   snoozedUntil?: string;
 }
 
 export type CardElement = 'Water' | 'Fire' | 'Air' | 'Earth';
+
+/** One role system everywhere: a question's stored element is shown as its party role. */
+export const CARD_ROLES: Record<CardElement, { name: RoleId; color: string }> = {
+  Air: { name: 'Lead', color: '#9ecae8' },
+  Fire: { name: 'DPS', color: '#f08b5a' },
+  Earth: { name: 'Tank', color: '#7fc26b' },
+  Water: { name: 'Support', color: '#5fb0d6' },
+};
 
 export type CardTarget = { kind: 'section'; section: 'skills' | 'enemies' | 'story' } | { kind: 'skill' | 'enemy' | 'quest'; id: string };
 
@@ -116,7 +129,7 @@ export const NOT_SURE = 'Not sure';
 export const OTHER = 'Other';
 
 /** Bridge actions forwarded to the card store. */
-export const CARD_ACTIONS = ['answer', 'skip', 'escalate', 'restore'] as const;
+export const CARD_ACTIONS = ['answer', 'skip', 'escalate', 'restore', 'later'] as const;
 export type CardAction = (typeof CARD_ACTIONS)[number];
 
 export const CARD_ID_PATTERN = /^c_[a-z0-9]{4,40}(-\d{1,4})?$/;
@@ -127,6 +140,7 @@ export const URGENT_REASONS = {
   leak: 'Private or work data may leak',
   'data-loss': 'Your data may be lost',
   deadline: 'A real deadline is close',
+  blocking: 'Other work is stopped until you answer',
 } as const;
 export type UrgentReason = keyof typeof URGENT_REASONS;
 export const isUrgentReason = (v: unknown): v is UrgentReason => typeof v === 'string' && Object.hasOwn(URGENT_REASONS, v);

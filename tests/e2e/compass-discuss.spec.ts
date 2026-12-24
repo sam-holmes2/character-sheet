@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 test.use({ serviceWorkers: 'block', launchOptions: { executablePath: process.env.CS_CHROMIUM } });
+// This file starts its own development server, whose first pages are slow on a busy computer.
+test.describe.configure({ timeout: 90_000 });
 
 test('discussion belongs to the visible question and Journal needs a separate click', async ({ page }) => {
   const cacheDir = await mkdtemp(join(tmpdir(), 'discuss-'));

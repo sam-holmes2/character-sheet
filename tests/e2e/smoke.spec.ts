@@ -31,9 +31,10 @@ test.describe('Core smoke', () => {
       for (let i = 0; i < count; i += 1) {
         const tab = tabs.nth(i);
         await tab.click();
-        if ((await tab.getAttribute('data-tab')) === 'chat') {
-          // Chat opens over the page instead of replacing it.
-          await expect(page.getByRole('dialog', { name: 'Chat' })).toBeVisible();
+        const over = { chat: 'Chat', compass: 'Compass' }[(await tab.getAttribute('data-tab')) ?? ''];
+        if (over) {
+          // These open over the page instead of replacing it.
+          await expect(page.getByRole('dialog', { name: over })).toBeVisible();
           await page.keyboard.press('Escape');
           await expect(page.getByRole('dialog')).toHaveCount(0);
           continue;

@@ -13,6 +13,8 @@
  *   RELEASE_APPROVE_VERIFY and RELEASE_APPROVE_MAIN are separate reviewed digests.
  *   No approval prints the required digest and stops before that upload.
  */
+import { missingRelease } from './latest-release.ts';
+import { releaseHold } from '../src/dev/releaseHold.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -128,6 +130,9 @@ try {
 } catch {
   /* not a git checkout */
 }
+
+const missing = (commit === 'unknown' ? null : missingRelease()) ?? releaseHold();
+if (missing) throw new Error(missing);
 
 if (buildCommand) {
   console.log(`release-web: building (${commit})`);

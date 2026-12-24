@@ -14,13 +14,15 @@ function focusables(panel: HTMLElement): HTMLElement[] {
 /**
  * CS-235: a group (Ally Artwork, an item's linked Skills, Enemies & Quests) opens as a pop-out over
  * its editor, not a native details (the CS-234 drawer pattern). The editor owns the choice and
- * fields, so closing keeps unsaved edits; the editor's Escape handler closes this first and focus
+ * fields, so closing keeps unsaved edits. Escape closes only this, whatever it opened from, and focus
  * returns to the button. Portalled so Enter cannot submit the editor.
  * CS-387: Tab from the last control wraps to Close and Shift+Tab from Close (or the panel) wraps to
  * the last control, so keyboard focus never reaches the editor, the sheet or BODY behind it.
  */
-export function EditorPopout({ label, title, open, onOpenChange, children }: {
+export function EditorPopout({ label, title, open, onOpenChange, children, within }: {
   label: string; title: string; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode;
+  /** The native modal this opens from: anything outside one sits behind it and cannot be used. */
+  within?: HTMLElement | null;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -31,6 +33,23 @@ export function EditorPopout({ label, title, open, onOpenChange, children }: {
     wasOpen.current = open;
   }, [open]);
   const close = () => onOpenChange(false);
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  // Heard before what it opened from, or Escape would close both, as it did with the whole chat behind Settings.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const all = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (!panelRef.current || all[all.length - 1] !== panelRef.current.parentElement) return;
+      // A native dialog behind it would otherwise be sent its own cancel, and close as well.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open]);
 
   const containTab = (e: KeyboardEvent<HTMLDivElement>) => {
     const panel = panelRef.current;
@@ -83,7 +102,7 @@ export function EditorPopout({ label, title, open, onOpenChange, children }: {
             {children}
           </div>
         </div>,
-        document.body,
+        within ?? document.body,
       )}
     </>
   );

@@ -5,7 +5,12 @@ import { chromium, defineConfig } from '@playwright/test';
 import config from '../../verify.config';
 import { defaultViewports, type VerifyOptions } from './harness';
 
+// The build's private-content scan is told where the owner's sheet is. No test may load it.
+delete process.env.CS_LOCAL_DATA;
+
 const full = process.env.VERIFY_FULL === '1';
+// `npm run check` runs the suite in parts, such as 2/4, and lets other checkouts have a turn in between.
+const part = process.env.VERIFY_PART?.split('/').map(Number);
 const executablePath = browserPath(process.env.VERIFY_CHROMIUM, chromium.executablePath());
 const outputDir = process.env.CODEX_QA_OUTPUT_DIR
   ? resolve(process.env.CODEX_QA_OUTPUT_DIR)
@@ -17,9 +22,12 @@ export default defineConfig<VerifyOptions>({
   testDir: '.',
   testMatch: '*.spec.ts',
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 3,
+  workers: Number(process.env.VERIFY_WORKERS) || (process.env.CI ? 2 : 3),
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
+  shard: part ? { current: part[0]!, total: part[1]! } : null,
+  // Each failure waits out its timeout. Ten are enough to act on, and others are queueing.
+  maxFailures: process.env.CI || process.env.VERIFY_ALL_FAILURES ? 0 : 10,
   timeout: 30_000,
   outputDir,
   globalSetup: './global-setup.ts',

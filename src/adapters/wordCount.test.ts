@@ -36,7 +36,7 @@ describe('LocalDevWordCountAdapter client cache and inflight dedup', () => {
     const p2 = adapterB.fetchDailyWordCounts(range7);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('/__local-word-counts.json?days=7');
+    expect(fetchMock).toHaveBeenCalledWith('/__local-word-counts.json?days=7', expect.objectContaining({ signal: expect.any(AbortSignal) }));
 
     resolveFetch(
       new Response(

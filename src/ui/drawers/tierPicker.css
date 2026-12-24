@@ -1,15 +1,43 @@
-.cs-tier-picker {
-  display: grid;
-  grid-template-columns: clamp(240px, 32%, 280px) minmax(0, 1fr);
+/* Web: portrait and words on the left, the level and the rest on the right. Phone: one column, words first. */
+.cs-tier-picker { display: grid; grid-template-columns: minmax(300px, 34%) minmax(0, 1fr); align-items: stretch; gap: 2rem; }
+.cs-tier-who, .cs-tier-controls { display: grid; align-content: start; gap: .9rem; min-width: 0; }
+.cs-tier-who .cs-item-name { font-size: 2.25rem !important; }
+.cs-tier-controls h3 { margin: 0; color: var(--cs-ink); font: 700 1.35rem var(--cs-font-display); }
+.cs-tier-meaning { margin: 0; font-size: 1.125rem; line-height: 1.45; }
+.cs-item-motto { color: var(--cs-ink-dim); font-size: 1.125rem; }
+.cs-item-counters { padding-top: .9rem; border-top: 1px solid rgb(212 169 72 / 30%); }
+.cs-item-counters h3 { color: var(--cs-brass); font-size: 1.05rem; }
+.cs-item-counters p { margin: .5rem 0 0; font-size: 1.125rem; overflow-wrap: anywhere; }
+/* Each counter is its picture and its name, and opens that page. */
+.cs-counter-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .5rem; margin-top: .6rem; }
+.cs-counter-list button {
+  display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: .75rem;
+  min-height: 44px;
+  padding: .3rem .75rem .3rem .3rem;
+  border: 1px solid var(--cs-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--cs-ink);
+  font: 1.125rem/1.3 var(--cs-font-body, inherit);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
+.cs-counter-list button > span { min-width: 0; }
+.cs-counter-list small { display: block; color: var(--cs-ink-muted); font-size: 1rem; }
+.cs-counter-list img { flex: none; width: 56px; height: 56px; object-fit: contain; }
+.cs-counter-list button:hover { border-color: var(--cs-brass); }
+.cs-counter-list button:focus-visible { outline: 2px solid var(--cs-brass); outline-offset: 2px; }
 .cs-tier-picker .cs-detail-art { width: 100%; object-fit: contain; }
 /* CS-185: the portrait is a button that opens the full-size painting. */
 .cs-tier-portrait { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
-.cs-tier-portrait:focus-visible { outline: 2px solid var(--cs-brass); outline-offset: 2px; }
+/* CS-394: horizontal swipes change the Skill tier; vertical drags still scroll. Beats .is-phone button. */
+.cs-tier-picker :is(.cs-tier-portrait, .cs-tier-choice) { touch-action: pan-y; }
+:is(.cs-tier-portrait, .cs-tier-choice):focus-visible { outline: 2px solid var(--cs-brass); outline-offset: 2px; }
 /* Skill and Enemy pop-outs widen so the five rank paintings read large beside the portrait. */
-.cs-modal.cs-modal-wide:has(.cs-tier-picker) { width: min(1080px, 100%); }
+.cs-modal.cs-modal-wide:has(.cs-tier-picker) { width: min(1240px, 100%); }
 .cs-tier-popout-panel.cs-tier-enlarged { width: min(100%, 44rem); }
 .is-phone .cs-tier-popout .cs-tier-enlarged { padding-inline: 0; border-inline: 0; align-content: center; }
 .is-phone .cs-tier-enlarged .cs-tier-header { padding-inline: 1rem; }
@@ -21,25 +49,20 @@
   flex-wrap: wrap;
 }
 .cs-tier-caption, .cs-tier-header { justify-content: space-between; }
-.cs-tier-caption strong, .cs-tier-header strong { color: var(--cs-brass); font-size: 1.1rem; }
+.cs-tier-header strong { color: var(--cs-brass); font-size: 1.1rem; }
 .cs-tier-header { overflow-wrap: anywhere; }
-.cs-tier-gallery { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: .25rem; margin-top: .6rem; }
+.cs-tier-gallery { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: .25rem; }
 .cs-tier-choice {
   color: inherit;
   font: bold 1rem var(--cs-font-display);
-  cursor: pointer;
+  cursor: zoom-in;
   padding: 0 0 .2rem;
   background: var(--cs-bg-deep);
-  border: 2px solid var(--cs-border);
+  border: 1px solid var(--cs-border);
 }
 .cs-tier-choice img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
 .cs-tier-choice:hover { border-color: var(--cs-brass); }
-.cs-tier-choice[aria-pressed=true] {
-  color: #211308;
-  background: #efc577;
-  border-color: #efc577;
-}
-.cs-tier-choice[aria-pressed=true] img { background: #49331e; }
+.cs-tier-choice[aria-current=true] { border-color: var(--cs-brass); background: rgb(212 169 72 / 18%); box-shadow: inset 0 -3px 0 var(--cs-brass); }
 .cs-tier-range {
   display: block;
   width: 100%;
@@ -50,6 +73,21 @@
   appearance: none;
   background: linear-gradient(var(--cs-brass),var(--cs-brass)) center / 100% 6px no-repeat;
 }
+/* Five steps: each stop sits under the middle of its picture, and the line fills up to the one chosen. */
+.cs-tier-range.is-five {
+  --stop: radial-gradient(circle, #d9bcff 62%, transparent 66%);
+  width: calc(80% + 32px);
+  margin-inline: calc(10% - 16px);
+  background:
+    var(--stop) 10px 50% / 12px 12px no-repeat,
+    var(--stop) calc(25% + 5px) 50% / 12px 12px no-repeat,
+    var(--stop) 50% 50% / 12px 12px no-repeat,
+    var(--stop) calc(75% - 5px) 50% / 12px 12px no-repeat,
+    var(--stop) calc(100% - 10px) 50% / 12px 12px no-repeat,
+    linear-gradient(to right, #b98af0 var(--fill), #66546e var(--fill)) center / calc(100% - 32px) 6px no-repeat;
+}
+.cs-tier-range.is-five::-webkit-slider-thumb { border-color: #7a4fb0; background: #ffe2a1; }
+.cs-tier-range:focus-visible { outline: 2px solid var(--cs-brass); outline-offset: 2px; }
 .cs-tier-range::-webkit-slider-thumb {
   appearance: none;
   width: 32px;
@@ -60,7 +98,6 @@
   box-shadow: 0 2px 5px #000;
 }
 .cs-tier-range::-moz-range-thumb { width: 28px; height: 28px; background: var(--cs-brass); }
-.cs-tier-fine { margin-top: .6rem; justify-self: start; }
 .cs-tier-popout { z-index: 70; }
 .cs-tier-popout-panel {
   display: grid;
@@ -71,6 +108,9 @@
 }
 .cs-tier-popout-panel:focus { outline: none; }
 @media (max-width: 720px) {
-  .cs-tier-picker { grid-template-columns: minmax(0,1fr); gap: .5rem; }
-  .cs-tier-portrait { justify-self: center; width: min(100%, 44dvh); }
+  .cs-tier-picker { grid-template-columns: minmax(0,1fr); gap: 1rem; }
+  .cs-tier-who .cs-item-name { font-size: 1.75rem !important; }
+  .cs-tier-portrait { width: min(100%, 44dvh); }
+  /* Room for two lines, so the page below stays still while the level moves. */
+  .cs-tier-meaning { min-height: 2.9em; }
 }

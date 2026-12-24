@@ -1,0 +1,4 @@
+.cs-backup-nudge { max-width: 600px; margin: 0 auto 0.6rem; padding: 0.7rem 0.8rem; background: var(--cs-surface-2); color: var(--cs-ink); border: 1px solid var(--cs-border-strong); border-radius: 10px; }
+.cs-backup-nudge p { margin: 0.2rem 0 0.6rem; }
+.cs-backup-nudge div { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.cs-backup-nudge .cs-btn { min-height: 44px; padding: 0 1rem; }

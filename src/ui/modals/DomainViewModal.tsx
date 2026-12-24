@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import { useMemo, useState } from 'react';
 import {
@@ -16,7 +17,7 @@ import { CORE_BESTIARY } from '../../domain/bestiary';
 import { completionDate, isQuestDone, uncompletionDate } from '../../domain/questSchedule';
 import '../workbench/questRowLayout.css';
 import { questArtwork } from '../questArtwork';
-import { getDueCountdown } from '../workbench/QuestBoard';
+import { dayGone, getDueCountdown } from '../workbench/QuestBoard';
 import { useNow } from '../mobile/useQuestLists';
 import { QuestDueInput } from '../components/QuestDueInput';
 import { useEscapeClose } from '../components/useEscapeClose';
@@ -36,6 +37,7 @@ import {
 import { AlliesView } from './AlliesView';
 import { CountersMapView } from './CountersMapView';
 import { InventoryView } from './InventoryView';
+import { QuadrantChart, type QuadrantPoint } from './QuadrantChart';
 import { StatsView } from './StatsView';
 import { StoryView } from './StoryView';
 import { ROLE_GLOSS } from '../../domain/roles';
@@ -194,26 +196,6 @@ export function DomainViewModal({
   );
 }
 
-// Shared Quadrant layout geometry: bigger nodes and type so a quadrant reads at a glance.
-const Q_W = 980;
-const Q_H = 560;
-const Q_PAD_L = 120;
-const Q_PAD_R = 40;
-const Q_PAD_T = 40;
-const Q_PAD_B = 56;
-const Q_INNER_W = Q_W - Q_PAD_L - Q_PAD_R;
-const Q_INNER_H = Q_H - Q_PAD_T - Q_PAD_B;
-
-function qX(pct: number): number {
-  const clamped = Math.max(0, Math.min(100, pct));
-  return Q_PAD_L + (clamped / 100) * Q_INNER_W;
-}
-
-function qY(pct: number): number {
-  const clamped = Math.max(0, Math.min(100, pct));
-  return Q_PAD_T + Q_INNER_H - (clamped / 100) * Q_INNER_H;
-}
-
 /** Relative display-normalisation so clustered sheets fill the quadrant cleanly while keeping true axis labels. */
 function computeDisplayBounds(values: readonly number[], pad = 8): { min: number; max: number } {
   if (values.length === 0) return { min: 0, max: 100 };
@@ -237,206 +219,13 @@ function normalizeToPct(val: number, bounds: { min: number; max: number }): numb
   return ((val - bounds.min) / span) * 100;
 }
 
-interface Box {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-}
-
-interface SpreadOptions<T> {
-  /** Node label drawn under the marker; its width is reserved so names never overlap. */
-  getLabel?: (item: T) => string;
-  /** Corner quadrant titles reserved as obstacles (e.g. `Focus Now`). */
-  quadLabels?: readonly [string, string, string, string];
-  nodeR?: number;
-  labelOffset?: number;
-}
-
-/** Portrait node radius and the gap to its name label, in viewBox units. */
-const NODE_R = 27;
-const LABEL_DY = 42;
-const LABEL_CHAR_W = 8.6; // ~14px semibold serif, rounded up so wide glyphs never collide
-const CORNER_CHAR_W = 9.6; // 16px bold serif
-
-function boxOverlap(a: Box, b: Box): number {
-  const w = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1);
-  const h = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1);
-  return w > 0 && h > 0 ? w * h : 0;
-}
-
-/** Reserved boxes for the four corner quadrant titles, matching QuadrantFrame's text positions. */
-export function cornerLabelBoxes(quadLabels: readonly [string, string, string, string]): Box[] {
-  const w = (t: string) => t.length * CORNER_CHAR_W + 22;
-  const left = Q_PAD_L;
-  const right = Q_PAD_L + Q_INNER_W;
-  const top = Q_PAD_T;
-  const bottom = Q_PAD_T + Q_INNER_H;
-  return [
-    { x1: left, y1: top, x2: left + w(quadLabels[0]), y2: top + 34 },
-    { x1: right - w(quadLabels[1]), y1: top, x2: right, y2: top + 34 },
-    { x1: left, y1: bottom - 34, x2: left + w(quadLabels[2]), y2: bottom },
-    { x1: right - w(quadLabels[3]), y1: bottom - 34, x2: right, y2: bottom },
-  ];
-}
-
-/**
- * Deterministic label-aware placement: each node reserves its marker plus its name label,
- * and corner quadrant titles are obstacles. Nodes spiral out from their true position to
- * the nearest free spot; if none is free, the least-overlapping candidate wins.
- */
-export function spreadCollidingCoords<T>(
-  items: readonly T[],
-  getRaw: (item: T, idx: number) => { x: number; y: number },
-  opts: SpreadOptions<T> = {},
-): { item: T; cx: number; cy: number }[] {
-  const nodeR = opts.nodeR ?? NODE_R;
-  const labelOffset = opts.labelOffset ?? LABEL_DY;
-  const obstacles: Box[] = opts.quadLabels ? cornerLabelBoxes(opts.quadLabels) : [];
-  const placed: { item: T; cx: number; cy: number; box: Box }[] = [];
-  const minX = Q_PAD_L + 6;
-  const maxX = Q_PAD_L + Q_INNER_W - 6;
-  const minY = Q_PAD_T + nodeR + 2;
-  const maxY = Q_PAD_T + Q_INNER_H - labelOffset - 4;
-
-  items.forEach((item, idx) => {
-    const raw = getRaw(item, idx);
-    const label = opts.getLabel?.(item) ?? '';
-    const halfW = Math.max(nodeR, (label.length * LABEL_CHAR_W) / 2 + 3);
-    const clampX = (x: number) => Math.max(minX + halfW, Math.min(maxX - halfW, x));
-    const clampY = (y: number) => Math.max(minY, Math.min(maxY, y));
-    const boxAt = (cx: number, cy: number): Box => ({
-      x1: cx - halfW,
-      y1: cy - nodeR,
-      x2: cx + halfW,
-      y2: cy + (label ? labelOffset + 4 : nodeR),
-    });
-
-    let best = { cx: clampX(raw.x), cy: clampY(raw.y), cost: Number.POSITIVE_INFINITY };
-    for (let step = 0; step < 480; step += 1) {
-      const angle = step * 2.39996; // golden-angle spiral
-      const radius = step === 0 ? 0 : 6 + Math.sqrt(step) * 13;
-      const cx = clampX(raw.x + Math.cos(angle) * radius);
-      const cy = clampY(raw.y + Math.sin(angle) * radius);
-      const box = boxAt(cx, cy);
-      let cost = 0;
-      for (const o of obstacles) cost += boxOverlap(box, o);
-      for (const p of placed) cost += boxOverlap(box, p.box);
-      if (cost < best.cost) best = { cx, cy, cost };
-      if (cost === 0) break;
-    }
-    placed.push({ item, cx: best.cx, cy: best.cy, box: boxAt(best.cx, best.cy) });
-  });
-  return placed.map(({ item, cx, cy }) => ({ item, cx, cy }));
-}
+/** Skills group by role in the same order as the Counters Map. */
+const ROLE_ORDER: readonly RoleId[] = ['Lead', 'DPS', 'Tank', 'Support'];
 
 const ROLE_ICON: Record<string, string> = { Lead: PAINTED_ART.roleLead, DPS: PAINTED_ART.roleDPS, Tank: PAINTED_ART.roleTank, Support: PAINTED_ART.roleSupport };
 
 const SKILL_QUAD_LABELS = ['Focus Now', 'Core Strengths', 'Developing', 'Solid Reserve'] as const;
 const ENEMY_QUAD_LABELS = ['Recovering Watch', 'Prime Targets', 'Quiet Patterns', 'Standing Pressures'] as const;
-
-function QuadrantFrame({
-  xLabelLow,
-  xLabelHigh,
-  yLabelLow,
-  yLabelHigh,
-  quadLabels,
-  accent,
-  children,
-}: {
-  xLabelLow: string;
-  xLabelHigh: string;
-  yLabelLow: string;
-  yLabelHigh: string;
-  quadLabels: readonly [string, string, string, string];
-  accent: string;
-  children: React.ReactNode;
-}) {
-  const midX = qX(50);
-  const midY = qY(50);
-
-  return (
-    <div className="cs-quadrant-wrap">
-      <svg
-        className="cs-quadrant-svg"
-        viewBox={`0 0 ${Q_W} ${Q_H}`}
-        role="img"
-        aria-label="Domain Quadrant"
-      >
-        {/* Quadrant background tints */}
-        <rect
-          x={Q_PAD_L}
-          y={Q_PAD_T}
-          width={Q_INNER_W / 2}
-          height={Q_INNER_H / 2}
-          fill={accent}
-          fillOpacity={0.07}
-        />
-        <rect
-          x={midX}
-          y={Q_PAD_T}
-          width={Q_INNER_W / 2}
-          height={Q_INNER_H / 2}
-          fill="rgba(212,169,72,0.03)"
-        />
-        <rect
-          x={Q_PAD_L}
-          y={Q_PAD_T}
-          width={Q_INNER_W}
-          height={Q_INNER_H}
-          fill="none"
-          stroke="rgba(212, 169, 72, 0.28)"
-        />
-        <line
-          x1={midX}
-          y1={Q_PAD_T}
-          x2={midX}
-          y2={Q_PAD_T + Q_INNER_H}
-          stroke="rgba(212, 169, 72, 0.24)"
-          strokeDasharray="4 4"
-        />
-        <line
-          x1={Q_PAD_L}
-          y1={midY}
-          x2={Q_PAD_L + Q_INNER_W}
-          y2={midY}
-          stroke="rgba(212, 169, 72, 0.24)"
-          strokeDasharray="4 4"
-        />
-
-        {/* Quadrant corner labels */}
-        <text x={Q_PAD_L + 12} y={Q_PAD_T + 24} fontSize="16" fill={accent} opacity="0.92" fontWeight="700">
-          {quadLabels[0]}
-        </text>
-        <text x={Q_PAD_L + Q_INNER_W - 12} y={Q_PAD_T + 24} textAnchor="end" fontSize="16" fill="#c8b48e" opacity="0.85" fontWeight="600">
-          {quadLabels[1]}
-        </text>
-        <text x={Q_PAD_L + 12} y={Q_PAD_T + Q_INNER_H - 12} fontSize="16" fill="#9e8a67" opacity="0.85" fontWeight="600">
-          {quadLabels[2]}
-        </text>
-        <text x={Q_PAD_L + Q_INNER_W - 12} y={Q_PAD_T + Q_INNER_H - 12} textAnchor="end" fontSize="16" fill="#9e8a67" opacity="0.85" fontWeight="600">
-          {quadLabels[3]}
-        </text>
-
-        {/* Axis labels */}
-        <text x={Q_PAD_L} y={Q_H - 16} fontSize="15" fill="#c8b48e">
-          {xLabelLow}
-        </text>
-        <text x={Q_PAD_L + Q_INNER_W} y={Q_H - 16} textAnchor="end" fontSize="15" fill="#c8b48e">
-          {xLabelHigh}
-        </text>
-        <text x={Q_PAD_L - 12} y={Q_PAD_T + 16} textAnchor="end" fontSize="15" fill="#c8b48e">
-          {yLabelHigh}
-        </text>
-        <text x={Q_PAD_L - 12} y={Q_PAD_T + Q_INNER_H} textAnchor="end" fontSize="15" fill="#c8b48e">
-          {yLabelLow}
-        </text>
-
-        {children}
-      </svg>
-    </div>
-  );
-}
 
 type RosterSort = 'default' | 'level' | 'priority';
 
@@ -479,16 +268,17 @@ function SkillsDomainBody({ onSelectSkill }: { onSelectSkill: (id: string) => vo
     () => computeDisplayBounds(filtered.map((s) => s.importance)),
     [filtered],
   );
-  const placed = useMemo(
+  const points = useMemo<QuadrantPoint[]>(
     () =>
-      spreadCollidingCoords(
-        filtered,
-        (skill) => ({
-          x: qX(normalizeToPct(skill.mastery, xBounds)),
-          y: qY(normalizeToPct(skill.importance, yBounds)),
-        }),
-        { getLabel: skillLabel, quadLabels: SKILL_QUAD_LABELS },
-      ),
+      filtered.map((skill) => ({
+        id: skill.id,
+        name: skillLabel(skill),
+        scores: `Mastery ${skill.mastery}% · Importance ${skill.importance}%`,
+        art: resolveSkillArt(skill.classArtKey, getBeltProgress(skill.mastery).belt.index),
+        ring: getBeltProgress(skill.mastery).belt.trim ?? getBeltProgress(skill.mastery).belt.fill,
+        x: normalizeToPct(skill.mastery, xBounds),
+        y: normalizeToPct(skill.importance, yBounds),
+      })),
     [filtered, xBounds, yBounds],
   );
 
@@ -509,95 +299,57 @@ function SkillsDomainBody({ onSelectSkill }: { onSelectSkill: (id: string) => vo
             </button>
           ))}
         </div>
-        <p className="cs-muted" style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
-          {roleFilter === 'ALL'
-            ? 'Roles: Lead sets direction, DPS gets things done, Tank holds steady, Support looks after people.'
-            : ROLE_GLOSS[roleFilter as RoleId]}
-        </p>
         <SortToggles value={sortBy} onChange={setSortBy} levelLabel="Mastery: low to high" priorityLabel="Importance: low to high" />
       </div>
 
-      <div className="cs-class-grid">
-        {shown.map((skill) => {
-          const { belt, pctInTier } = getBeltProgress(skill.mastery);
-          return (
-            <ClassCard
-              key={skill.id}
-              art={resolveSkillArt(skill.classArtKey, belt.index)}
-              title={skill.classArtKey ? skill.className : skill.name || 'Custom'}
-              subtitle={skill.classArtKey ? skill.name : undefined}
-              accent={belt.trim ?? belt.fill}
-              rank={{ tier: belt.index + 1, within: pctInTier, label: `Rank ${belt.roman} of V` }}
-              corner={ROLE_ICON[skill.role] ? <img src={ROLE_ICON[skill.role]} alt={skill.role} title={skill.role} /> : null}
-              badge={
-                <span className="cs-belt-badge" style={{ background: belt.fill, color: belt.text, border: belt.trim ? `1px solid ${belt.trim}` : '1px solid rgba(0,0,0,0.35)' }}>
-                  {belt.roman} · {skill.mastery}%
-                </span>
-              }
-              onClick={() => onSelectSkill(skill.id)}
-            />
-          );
-        })}
-      </div>
+      {ROLE_ORDER.map((role) => {
+        const group = shown.filter((s) => s.role === role);
+        if (!group.length) return null;
+        return (
+          <section key={role} className="cs-role-group" aria-label={`${role} classes`}>
+            <h3 className="cs-role-group-head">
+              {ROLE_ICON[role] ? <img src={ROLE_ICON[role]} alt="" /> : null}
+              <span>{role}</span>
+              <span className="cs-muted">({group.length})</span>
+            </h3>
+            <p className="cs-muted cs-role-group-gloss">{ROLE_GLOSS[role]}</p>
+            <div className="cs-class-grid">
+              {group.map((skill) => {
+                const { belt, pctInTier } = getBeltProgress(skill.mastery);
+                return (
+                  <ClassCard
+                    key={skill.id}
+                    art={resolveSkillArt(skill.classArtKey, belt.index)}
+                    title={skill.classArtKey ? skill.className : skill.name || 'Custom'}
+                    subtitle={skill.classArtKey ? skill.name : undefined}
+                    accent={belt.trim ?? belt.fill}
+                    rank={{ tier: belt.index + 1, within: pctInTier, label: `Rank ${belt.roman} of V` }}
+                    corner={ROLE_ICON[skill.role] ? <img src={ROLE_ICON[skill.role]} alt={skill.role} title={skill.role} /> : null}
+                    badge={
+                      <span className="cs-belt-badge" style={{ background: belt.fill, color: belt.text, border: belt.trim ? `1px solid ${belt.trim}` : '1px solid rgba(0,0,0,0.35)' }}>
+                        {belt.roman} · {skill.mastery}%
+                      </span>
+                    }
+                    onClick={() => onSelectSkill(skill.id)}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
 
-      <QuadrantFrame
+      <QuadrantChart
+        label="Skills quadrant"
+        points={points}
         xLabelLow={`${xBounds.min}% Mastery`}
         xLabelHigh={`${xBounds.max}% Mastery`}
         yLabelLow={`${yBounds.min}% Imp`}
         yLabelHigh={`${yBounds.max}% Imp`}
         quadLabels={SKILL_QUAD_LABELS}
         accent="#c99dff"
-      >
-        <defs>
-          {placed.map(({ item: skill, cx, cy }) => (
-            <clipPath key={`clip-${skill.id}`} id={`clip-sk-${skill.id}`}>
-              <circle cx={cx} cy={cy} r={NODE_R - 3} />
-            </clipPath>
-          ))}
-        </defs>
-        {placed.map(({ item: skill, cx, cy }) => {
-          const prog = getBeltProgress(skill.mastery);
-          const art = resolveSkillArt(skill.classArtKey, prog.belt.index);
-          return (
-            <g
-              key={skill.id}
-              className="cs-quad-node"
-              onClick={() => onSelectSkill(skill.id)}
-              style={{ cursor: 'pointer' }}
-            >
-              <title>{`${skill.className} — ${skill.name} (Mastery ${skill.mastery}%, Importance ${skill.importance}%)`}</title>
-              <circle
-                cx={cx}
-                cy={cy}
-                r={NODE_R}
-                fill="#18110c"
-                stroke={prog.belt.trim ?? prog.belt.fill}
-                strokeWidth={2.5}
-              />
-              <image
-                href={art}
-                x={cx - (NODE_R - 3)}
-                y={cy - (NODE_R - 3)}
-                width={(NODE_R - 3) * 2}
-                height={(NODE_R - 3) * 2}
-                clipPath={`url(#clip-sk-${skill.id})`}
-                preserveAspectRatio="xMidYMid slice"
-              />
-              <text
-                x={cx}
-                y={cy + LABEL_DY}
-                textAnchor="middle"
-                fontSize="14"
-                fontWeight="600"
-                fill="#f2e5ca"
-                style={{ paintOrder: 'stroke', stroke: '#130d09', strokeWidth: 4 }}
-              >
-                {skillLabel(skill)}
-              </text>
-            </g>
-          );
-        })}
-      </QuadrantFrame>
+        onOpen={onSelectSkill}
+      />
     </>
   );
 }
@@ -669,7 +421,7 @@ export function AddSkillControl() {
           ))}
         </select>
       </label>
-      {stock ? <p className="cs-muted" style={{ margin: 0, fontSize: '0.84rem' }}>{stock.description}</p> : null}
+      {stock ? <p className="cs-muted" style={{ margin: 0, fontSize: textSize('0.84rem') }}>{stock.description}</p> : null}
       <label style={{ display: 'grid', gap: '0.2rem' }}>
         <span>Skill name</span>
         <input value={name} placeholder={stock?.name ?? 'Name your skill'} onChange={(e) => setName(e.target.value)} />
@@ -745,7 +497,7 @@ export function AddEnemyControl() {
           ))}
         </select>
       </label>
-      {stock ? <p className="cs-muted" style={{ margin: 0, fontSize: '0.84rem' }}>{stock.desc}</p> : null}
+      {stock ? <p className="cs-muted" style={{ margin: 0, fontSize: textSize('0.84rem') }}>{stock.desc}</p> : null}
       <label style={{ display: 'grid', gap: '0.2rem' }}>
         <span>Enemy name</span>
         <input value={name} placeholder={stock?.name ?? 'Name your enemy'} onChange={(e) => setName(e.target.value)} />
@@ -775,15 +527,17 @@ function EnemiesDomainBody({ onSelectEnemy }: { onSelectEnemy: (id: string) => v
           : sorted,
     [sorted, sortBy],
   );
-  const placed = useMemo(
+  const points = useMemo<QuadrantPoint[]>(
     () =>
-      spreadCollidingCoords(sorted, (en) => ({
-        x: qX(en.hp),
-        y: qY(Math.min(100, Math.max(10, (6 - en.priority) * 16 + en.rank * 4))),
-      }), {
-        getLabel: (en) => (en.name.length > 24 ? `${en.name.slice(0, 22)}…` : en.name),
-        quadLabels: ENEMY_QUAD_LABELS,
-      }),
+      sorted.map((en) => ({
+        id: en.id,
+        name: en.name.length > 24 ? `${en.name.slice(0, 22)}…` : en.name,
+        scores: `${en.hp}/100 HP · Priority ${en.priority} · Rank ${rankToRoman(en.rank)}`,
+        art: resolveEnemyArt(enemyArtKey(en), en.rank),
+        ring: ELEMENT_COLORS[en.element],
+        x: en.hp,
+        y: Math.min(100, Math.max(10, en.priority * 16 + en.rank * 4)),
+      })),
     [sorted],
   );
 
@@ -806,7 +560,7 @@ function EnemiesDomainBody({ onSelectEnemy }: { onSelectEnemy: (id: string) => v
               rank={{ tier: enemy.rank, label: `Rank ${rankToRoman(enemy.rank)} of V` }}
               badge={
                 <span className="cs-chip" style={{ borderColor: elColor, color: elColor, fontWeight: 700, whiteSpace: 'nowrap', background: 'rgba(12,8,5,.75)' }}>
-                  {rankToRoman(enemy.rank)} · {enemy.hp}%
+                  {rankToRoman(enemy.rank)} · {enemy.hp} HP
                 </span>
               }
               onClick={() => onSelectEnemy(enemy.id)}
@@ -815,57 +569,17 @@ function EnemiesDomainBody({ onSelectEnemy }: { onSelectEnemy: (id: string) => v
         })}
       </div>
 
-      <QuadrantFrame
+      <QuadrantChart
+        label="Enemies quadrant"
+        points={points}
         xLabelLow="0 HP (Contained)"
         xLabelHigh="100 HP (Active)"
         yLabelLow="Lower Priority"
         yLabelHigh="Highest Threat"
         quadLabels={ENEMY_QUAD_LABELS}
         accent="#e86b54"
-      >
-        <defs>
-          {placed.map(({ item: en, cx, cy }) => (
-            <clipPath key={`clip-en-${en.id}`} id={`clip-en-${en.id}`}>
-              <circle cx={cx} cy={cy} r={NODE_R - 3} />
-            </clipPath>
-          ))}
-        </defs>
-        {placed.map(({ item: en, cx, cy }) => {
-          const elColor = ELEMENT_COLORS[en.element];
-          const art = resolveEnemyArt(enemyArtKey(en), en.rank);
-          return (
-            <g
-              key={en.id}
-              className="cs-quad-node"
-              onClick={() => onSelectEnemy(en.id)}
-              style={{ cursor: 'pointer' }}
-            >
-              <title>{`${en.name} (${rankToRoman(en.rank)} · ${en.hp}/100 HP)`}</title>
-              <circle cx={cx} cy={cy} r={NODE_R} fill="#18110c" stroke={elColor} strokeWidth={2.5} />
-              <image
-                href={art}
-                x={cx - (NODE_R - 3)}
-                y={cy - (NODE_R - 3)}
-                width={(NODE_R - 3) * 2}
-                height={(NODE_R - 3) * 2}
-                clipPath={`url(#clip-en-${en.id})`}
-                preserveAspectRatio="xMidYMid slice"
-              />
-              <text
-                x={cx}
-                y={cy + LABEL_DY}
-                textAnchor="middle"
-                fontSize="14"
-                fontWeight="600"
-                fill="#f2e5ca"
-                style={{ paintOrder: 'stroke', stroke: '#130d09', strokeWidth: 4 }}
-              >
-                {en.name.length > 24 ? `${en.name.slice(0, 22)}…` : en.name}
-              </text>
-            </g>
-          );
-        })}
-      </QuadrantFrame>
+        onOpen={onSelectEnemy}
+      />
     </>
   );
 }
@@ -934,7 +648,7 @@ function QuestsDomainBody({ onSelectQuest }: { onSelectQuest: (id: string) => vo
           const tickDate = doneToday ? uncompletionDate(quest, todayIso) : completionDate(quest, todayIso);
           const sched = todayMap.get(quest.id);
           const dueTime = sched?.effectiveDueTime ?? quest.dueTime;
-          const countdown = getDueCountdown(dueTime, now, Boolean(sched) && !doneToday);
+          const countdown = getDueCountdown(dueTime, now, Boolean(sched) && !doneToday && !dayGone(quest, todayIso));
           const kindMeta = QUEST_KIND_META[quest.kind];
           return (
             <div key={quest.id} className={`cs-quest-row cs-quest-prio-${quest.priority} ${doneToday ? 'is-done' : ''}`}>
@@ -961,7 +675,7 @@ function QuestsDomainBody({ onSelectQuest }: { onSelectQuest: (id: string) => vo
                 </div>
                 <div className="cs-quest-meta">
                   <QuestDueInput quest={quest} occurrenceIso={sched ? todayIso : undefined} />
-                  {countdown?.urgent ? (
+                  {countdown?.urgent || countdown?.overdue ? (
                     <span className={`cs-quest-countdown ${countdown.overdue ? 'is-overdue' : 'is-urgent'}`} title={`Due ${dueTime}`}>
                       {countdown.label}
                     </span>

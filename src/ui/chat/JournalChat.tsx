@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ByoGeminiAdapter,
@@ -9,6 +10,7 @@ import {
 import { IndexedDbStorageAdapter } from '../../adapters/storage';
 import { EMBLEMS } from '../../assets/artManifest';
 import { NOT_SURE, OTHER } from '../../domain/cardBridge';
+import { stillDoing, takesAway } from '../../domain/chatChanges';
 import {
   ACCOUNT_LABELS,
   ALIGN_SUBMODES,
@@ -31,15 +33,22 @@ import {
   type JournalReply,
   type LocalLlmConfig,
 } from '../../domain/journalModes';
-import { AT_RISK_REPLY, soundsAtRisk, STILL_AT_RISK_REPLY } from '../../domain/atRisk';
+import { STILL_AT_RISK_REPLY } from '../../domain/atRisk';
+import { comesFirst, helpFirst, privateName } from '../../domain/emergency';
+import { NO_KEY, noKeyReply, plainAdds, plainRequest, whatICanDo } from '../../domain/noKeyChat';
 import type { InboxEntry, SheetOperation, SheetV2 } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
+import { EditorPopout } from '../components/EditorPopout';
 import { useEscapeClose } from '../components/useEscapeClose';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import { useCapabilities } from '../capabilities';
 import { aiChatWanted, SheetChat, wantAiChat } from './SheetChat';
-import { HelpNow } from './HelpNow';
+import { ChatHelp, RealPeople } from './ChatHelp';
 import { SavedChats, useSavedChats } from './SavedChats';
+import { dropDraft, keepDraft, readDraft } from '../useKeptDraft';
+import { answers } from '../../domain/checkIn';
+import { asksForWorkout, builderStart } from '../../domain/chatWorkout';
+import { OPEN_WORKOUT_EVENT, type OpenWorkout } from '../../domain/workout';
 
 /**
  * CS-52 / CS-70 unified Chat & private Journal.
@@ -63,6 +72,8 @@ interface ShownMessage extends JournalMessage {
   backendLabel?: string;
   loggedOnly?: boolean;
   proposedOps?: SheetOperation[];
+  /** With no AI key: ends with the way to set chat up. */
+  setUp?: boolean;
   applied?: boolean;
 }
 
@@ -82,6 +93,8 @@ interface ChatSession {
   input: string;
   busy: boolean;
   error: string;
+  /** The last message got no answer, so it can be sent again. */
+  sendFailed: boolean;
   handoff: string | null;
   handedOff: boolean;
 }
@@ -130,6 +143,7 @@ function createSession(overrides: Partial<ChatSession> = {}): ChatSession {
     input: '',
     busy: false,
     error: '',
+    sendFailed: false,
     handoff: null,
     handedOff: false,
     ...overrides,
@@ -176,11 +190,13 @@ function buildSheetContext(sheet: SheetV2, todayIso: string): CompactSheetContex
       rank: e.rank,
       hp: e.hp,
     })),
-    checkIn: sheet.checkIn,
+    checkIn: answers(sheet),
   };
 }
 
-function sessionTabLabel(s: ChatSession, idx: number): string {
+function sessionTabLabel(s: ChatSession, idx: number, playerName: string): string {
+  // Someone they fear may be looking, so nothing they said, or a card or thought it came from, names the chat.
+  if (privateName([s.card?.title ?? '', s.cardNote, ...s.messages.filter((m) => m.role === 'user').map((m) => m.text)], { playerName })) return `Chat ${idx + 1}`;
   if (s.card?.title) {
     return s.card.title.length > 26 ? `${s.card.title.slice(0, 25)}…` : s.card.title;
   }
@@ -194,14 +210,22 @@ function sessionTabLabel(s: ChatSession, idx: number): string {
 /** Stays for the next few messages, and shows whatever answers them, or if nothing can. */
 const lately = (s: ChatSession) => [s.cardNote, ...s.messages.slice(-8).filter((m) => m.role === 'user').map((m) => m.text)];
 
+const UNSENT = 'chat:commands';
+
 export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, onClose }: JournalChatProps) {
-  const { sheet, todayIso, applyOperations, canUndo, undo } = useSheetStore();
+  const { sheet, todayIso, applyOperations, canUndo, undo, getLatestSheet } = useSheetStore();
   const caps = useCapabilities();
   const storageRef = useRef(new IndexedDbStorageAdapter());
 
   const initialSessionRef = useRef<ChatSession | null>(null);
-  if (!initialSessionRef.current) initialSessionRef.current = createSession();
+  if (!initialSessionRef.current) initialSessionRef.current = createSession({ input: readDraft<string>(UNSENT) ?? '' });
   const [sessions, setSessions] = useState<ChatSession[]>(() => [initialSessionRef.current!]);
+  // Words not sent yet outlast a reload. A note as it came from the Inbox is still there anyway.
+  const unsent = sessions.filter((s) => s.input.trim() && s.input.trim() !== s.seedEntry?.text.trim()).map((s) => s.input).join('\n');
+  useEffect(() => {
+    if (unsent) keepDraft(UNSENT, unsent);
+    else dropDraft(UNSENT);
+  }, [unsent]);
   const [activeSessionId, setActiveSessionId] = useState<string>(() => initialSessionRef.current!.id);
 
   const [backend, setBackend] = useState<ChatBackendId>(() => (caps.journalChat ? 'personal-claude' : 'offline-triage'));
@@ -220,6 +244,8 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
 
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
+  /** Chats waiting for an answer. Known at once, unlike `busy`, so two quick presses send one message. */
+  const sendingRef = useRef(new Set<string>());
   const backendRef = useRef(backend);
   backendRef.current = backend;
   const geminiKeyRef = useRef(geminiKey);
@@ -232,8 +258,18 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
   const active = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
   // The Mac's journal vault keeps its own transcripts; every other install keeps them on the device.
   const saving = useSavedChats(sessions, !caps.journalChat);
+  // With no AI and no Mac, the modes, leads and backends do nothing, so they are not shown.
+  const noKey = backend === 'offline-triage' && !caps.journalChat && !active.card;
+  const lastSaid = active.messages.filter((m) => m.role === 'ai').at(-1);
+  const setUpChat = () => { wantAiChat(true); setSheetChat(true); };
 
-  useEscapeClose(open, onClose);
+  const savingRef = useRef(saving);
+  savingRef.current = saving;
+
+  const [more, setMore] = useState(false);
+  // One listener for both, or Escape would close the pop-out and the chat behind it together.
+  useEscapeClose(open, () => (more ? setMore(false) : onClose()));
+  useEffect(() => { if (!open) setMore(false); }, [open]);
 
   const updateSession = (id: string, fn: (s: ChatSession) => ChatSession) => {
     setSessions((prev) => prev.map((s) => (s.id === id ? fn(s) : s)));
@@ -275,7 +311,8 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     const text = seedEntry ? seedEntry.text : (seedText ?? '');
     const cur = sessionsRef.current;
     const currentActive = cur.find((s) => s.id === activeSessionId) ?? cur[0];
-    if (currentActive && currentActive.messages.length === 0 && !currentActive.card && !currentActive.busy) {
+    // Something half written keeps its own chat.
+    if (currentActive && currentActive.messages.length === 0 && !currentActive.card && !currentActive.busy && !currentActive.input.trim()) {
       updateSession(currentActive.id, (s) => ({
         ...s,
         seedEntry: seedEntry ?? null,
@@ -314,7 +351,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
 
   useEffect(() => {
     if (!open || !import.meta.env.DEV || !caps.journalChat) return;
-    void fetch('/__journal-chat', { cache: 'no-store' })
+    void fetch('/__journal-chat', { cache: 'no-store', signal: AbortSignal.timeout(20_000) })
       .then((r) => r.json())
       .then((b: { accounts?: { id: JournalAccountId; state: string; ok: boolean }[] }) => setAccounts(b.accounts ?? null))
       .catch(() => setAccounts(null));
@@ -324,21 +361,30 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [active.id, active.messages, active.busy]);
 
-  const applyBatch = (ops: SheetOperation[], targetSeedEntry: InboxEntry | null) => {
-    const batch: SheetOperation[] = [...ops];
+  /** Anything that takes something away waits for a tap, whatever the switch says. */
+  const mayApplyNow = (ops: readonly SheetOperation[]) => ops.length > 0 && autoApplyRef.current && !ops.some((op) => takesAway(op) || op.type === 'discardWorkout' || op.type === 'resetLevel');
+  /** Whether it changed anything. The Inbox note it came from stays waiting when it did not. */
+  const applyBatch = (ops: SheetOperation[], targetSeedEntry: InboxEntry | null): boolean => {
+    const live = stillDoing(ops, getLatestSheet(), todayIso);
+    if (!live.length) return false;
+    const batch: SheetOperation[] = [...live];
     if (targetSeedEntry) {
       batch.push({
         type: 'markInboxStatus',
         entryId: targetSeedEntry.id,
         status: 'chatted',
-        resolutionNote: ops.map((op) => describeSheetOperation(op, sheet)).join('; '),
+        resolutionNote: live.map((op) => describeSheetOperation(op, sheet, todayIso)).join('; '),
       });
     }
     applyOperations(batch, todayIso);
+    return true;
   };
 
   const applyProposedOps = (targetSessionId: string, msgId: string, ops: SheetOperation[], targetSeedEntry: InboxEntry | null) => {
-    applyBatch(ops, targetSeedEntry);
+    if (!applyBatch(ops, targetSeedEntry)) {
+      updateSession(targetSessionId, (s) => ({ ...s, error: 'That did not change anything. What it was about may have been changed or removed since.' }));
+      return;
+    }
     updateSession(targetSessionId, (s) => ({
       ...s,
       messages: s.messages.map((m) => (m.id === msgId ? { ...m, applied: true } : m)),
@@ -351,7 +397,8 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     opts: { mode?: JournalMode; sub?: AlignSubmode; lead?: JournalLead } = {},
   ) => {
     const targetSession = sessionsRef.current.find((s) => s.id === targetSessionId);
-    if (!targetSession) return;
+    if (!targetSession || sendingRef.current.has(targetSessionId)) return;
+    sendingRef.current.add(targetSessionId);
     const activeLead = opts.lead ?? targetSession.lead;
     const activeMode = opts.mode ?? targetSession.mode;
     const activeSub = opts.sub ?? targetSession.sub;
@@ -360,8 +407,8 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     const activeGeminiKey = geminiKeyRef.current;
     // Someone at risk gets help first: no commands are looked for, and nothing they say changes the sheet.
     const said = [...history].reverse().find((m) => m.role === 'user')?.text ?? '';
-    const atRisk = soundsAtRisk(said);
-    const stillAtRisk = atRisk || history.slice(-8).some((m) => m.role === 'user' && soundsAtRisk(m.text));
+    const urgent = helpFirst(said);
+    const stillNeedsHelp = history.slice(-8).some((m) => m.role === 'user' && comesFirst(m.text));
 
     updateSession(targetSessionId, (s) => ({
       ...s,
@@ -382,6 +429,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
           return;
         }
         const r = await fetch('/__journal-chat', {
+          signal: AbortSignal.timeout(20_000),
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -427,8 +475,30 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
           }));
           return;
         }
-        if (atRisk) {
-          updateSession(targetSessionId, (s) => ({ ...s, messages: [...s.messages, { id: `a-${Date.now()}`, role: 'ai', text: AT_RISK_REPLY }] }));
+        if (urgent) {
+          updateSession(targetSessionId, (s) => ({ ...s, messages: [...s.messages, { id: `a-${Date.now()}`, role: 'ai', text: urgent }] }));
+          return;
+        }
+        // CS-51: with no AI to ask, the builder does it.
+        if (activeBackend === 'offline-triage' && !stillNeedsHelp && asksForWorkout(lastUser.text)) {
+          updateSession(targetSessionId, (s) => ({ ...s, messages: [...s.messages, { id: `a-${Date.now()}`, role: 'ai', text: 'Tick what you have in Workout, and it builds one for you.' }] }));
+          onClose();
+          window.dispatchEvent(new CustomEvent<OpenWorkout>(OPEN_WORKOUT_EVENT, { detail: { build: true, ...builderStart(lastUser.text) } }));
+          return;
+        }
+        if (activeBackend === 'offline-triage' && !caps.journalChat && !targetSession.card) {
+          const adds = plainAdds(lastUser.text, sheet, todayIso);
+          const saidBefore = history.filter((m) => m.role === 'ai').map((m) => m.text);
+          const read = adds.length ? null : await new LocalDeterministicTriageAdapter(() => todayIso).proposeSheetOperations(plainRequest(lastUser.text), sheet);
+          const ops = read ? read.operations : adds;
+          const onlyAdds = ops.every((op) => /^add|^upsert/.test(op.type));
+          const answer = ops.length
+            ? (onlyAdds ? (ops.length > 1 ? NO_KEY.readyMany : NO_KEY.ready) : NO_KEY.change) + (read?.cannot ? ` ${read.cannot}` : '')
+            : stillNeedsHelp ? STILL_AT_RISK_REPLY : read?.cannot ? read.cannot : whatICanDo(lastUser.text, saidBefore) ?? noKeyReply(savingRef.current, saidBefore);
+          updateSession(targetSessionId, (s) => ({
+            ...s,
+            messages: [...s.messages, { id: `a-${Date.now()}`, role: 'ai', text: answer, setUp: !stillNeedsHelp, proposedOps: ops.length ? ops : undefined }],
+          }));
           return;
         }
         const adapter =
@@ -437,10 +507,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
             : new LocalDeterministicTriageAdapter(() => todayIso);
         const proposal = await adapter.proposeSheetOperations(lastUser.text, sheet);
         const hasOps = proposal.operations.length > 0;
-        const shouldAutoApply = hasOps && autoApplyRef.current;
-        if (shouldAutoApply) {
-          applyBatch(proposal.operations, targetSession.seedEntry);
-        }
+        const shouldAutoApply = hasOps && mayApplyNow(proposal.operations) && applyBatch(proposal.operations, targetSession.seedEntry);
         updateSession(targetSessionId, (s) => ({
           ...s,
           messages: [
@@ -448,7 +515,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
             {
               id: `a-${Date.now()}`,
               role: 'ai',
-              text: hasOps || !stillAtRisk ? proposal.reply : STILL_AT_RISK_REPLY,
+              text: hasOps || !stillNeedsHelp ? proposal.reply : STILL_AT_RISK_REPLY,
               backendLabel: CHAT_BACKEND_LABELS[activeBackend],
               proposedOps: hasOps ? proposal.operations : undefined,
               applied: shouldAutoApply,
@@ -469,11 +536,8 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
           history.map(({ role, text }) => ({ role, text })),
           sheet,
         );
-        const hasOps = !atRisk && res.operations.length > 0;
-        const shouldAutoApply = hasOps && autoApplyRef.current;
-        if (shouldAutoApply) {
-          applyBatch(res.operations, targetSession.seedEntry);
-        }
+        const hasOps = !urgent && res.operations.length > 0;
+        const shouldAutoApply = hasOps && mayApplyNow(res.operations) && applyBatch(res.operations, targetSession.seedEntry);
         const modelTag = activeLocalLlm.model?.trim() || (activeLocalLlm.kind === 'openai-compat' ? 'local-model' : 'qwen2.5:7b');
         updateSession(targetSessionId, (s) => ({
           ...s,
@@ -501,7 +565,9 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
       }
 
       // 4. Mac loopback bridge: Personal Claude, Codex CLI, or DEV Local LLM (with steering + Drive transcripts).
+      // Longer than the bridge's own limits: up to three minutes for each account it tries.
       const r = await fetch('/__journal-chat', {
+        signal: AbortSignal.timeout(600_000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -531,11 +597,8 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
         }));
         return;
       }
-      const hasOps = !atRisk && Boolean(body.proposedOps && body.proposedOps.length > 0);
-      const shouldAutoApply = hasOps && autoApplyRef.current;
-      if (shouldAutoApply && body.proposedOps) {
-        applyBatch(body.proposedOps, targetSession.seedEntry);
-      }
+      const hasOps = !urgent && Boolean(body.proposedOps && body.proposedOps.length > 0);
+      const shouldAutoApply = hasOps && !!body.proposedOps && mayApplyNow(body.proposedOps) && applyBatch(body.proposedOps, targetSession.seedEntry);
       const localTag =
         activeBackend === 'local-llm'
           ? `Local LLM (${activeLocalLlm.model?.trim() || (activeLocalLlm.kind === 'openai-compat' ? 'local-model' : 'qwen2.5:7b')})`
@@ -562,22 +625,24 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     } catch (err) {
       updateSession(targetSessionId, (s) => ({
         ...s,
-        error:
-          activeBackend === 'byo-gemini' || activeBackend === 'offline-triage' || activeBackend === 'local-llm'
+        error: activeLead === 'log'
+          ? 'I can’t tell if that saved. Your words are still here. Try again: it won’t save them twice.'
+          : activeBackend === 'byo-gemini' || activeBackend === 'offline-triage' || activeBackend === 'local-llm'
             ? err instanceof Error && err.message
               ? err.message
               : 'Could not run that chat request.'
             : 'That chat is not connected right now. Try again, or pick another in Settings.',
       }));
     } finally {
-      updateSession(targetSessionId, (s) => ({ ...s, busy: false }));
+      sendingRef.current.delete(targetSessionId);
+      updateSession(targetSessionId, (s) => ({ ...s, busy: false, sendFailed: !!s.error && s.messages.at(-1)?.role === 'user' }));
     }
   };
 
   // Fire opening turn when Chat opens on an empty AI-leads session once IndexedDB settings are loaded.
   useEffect(() => {
     if (!open || !settingsLoaded || sheetChat) return;
-    if (active.lead !== 'ai' || active.messages.length > 0 || active.busy || active.error) return;
+    if (noKey || active.lead !== 'ai' || active.messages.length > 0 || active.busy || active.error) return;
     if (autoOpenedIdsRef.current.has(active.id)) return;
     autoOpenedIdsRef.current.add(active.id);
     void send(active.id, active.messages, { lead: 'ai', mode: active.mode, sub: active.sub });
@@ -613,7 +678,11 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     }
   };
 
+  /** Whether closing this chat would lose something: words not sent, or a chat that is not being saved. */
+  const wouldLose = (s: ChatSession) => !!s.input.trim() || (!saving && s.messages.some((m) => m.role === 'user'));
+
   const clearActive = () => {
+    if (wouldLose(active) && !window.confirm('Clear this chat? What is in it will be lost.')) return;
     const freshId = newSessionId();
     autoOpenedIdsRef.current.add(freshId);
     const oldId = active.id;
@@ -631,6 +700,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
               input: '',
               busy: false,
               error: '',
+              sendFailed: false,
               handoff: null,
               handedOff: false,
             }
@@ -644,6 +714,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     const cur = sessionsRef.current;
     if (cur.length <= 1) return;
     const idx = cur.findIndex((s) => s.id === id);
+    if (cur[idx] && wouldLose(cur[idx]) && !window.confirm('Close this chat? What is in it will be lost.')) return;
     const next = cur.filter((s) => s.id !== id);
     setSessions(next);
     if (active.id === id) {
@@ -655,7 +726,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     const text = active.input.trim();
-    if (!text || active.busy) return;
+    if (!text || active.busy || sendingRef.current.has(active.id)) return;
     const next = [...active.messages, { id: `s-${Date.now()}`, role: 'user' as const, text }];
     updateSession(active.id, (s) => ({ ...s, messages: next, input: '' }));
     void send(active.id, next);
@@ -688,9 +759,10 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
 
   const recordAnswer = async (targetSessionId: string, targetCard: JournalCard, answer: { option: string; note?: string }) => {
     if (!caps.cards) return;
-    updateSession(targetSessionId, (s) => ({ ...s, busy: true, error: '' }));
+    updateSession(targetSessionId, (s) => ({ ...s, busy: true, error: '', sendFailed: false }));
     try {
       const r = await fetch('/__cards', {
+        signal: AbortSignal.timeout(20_000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'answer', id: targetCard.id, option: answer.option, note: answer.note }),
@@ -711,6 +783,24 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
     } finally {
       updateSession(targetSessionId, (s) => ({ ...s, busy: false }));
     }
+  };
+
+  /** Says "Copied" only once it is. */
+  const handOff = async (targetSessionId: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      updateSession(targetSessionId, (s) => ({ ...s, handedOff: false, error: 'This browser would not let me copy the chat. Try again.' }));
+      return;
+    }
+    updateSession(targetSessionId, (s) => ({ ...s, handedOff: true, error: '' }));
+    if (!caps.journalChat) return;
+    void fetch('/__journal-chat/open-antigravity', {
+      signal: AbortSignal.timeout(20_000),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }).catch(() => undefined);
   };
 
   const accountKey: JournalAccountId | null =
@@ -750,12 +840,12 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
             <div>
               <h2 className="cs-journal-title">Chat</h2>
               <p className="cs-journal-account" aria-live="polite">
-                {statusLine}
+                {noKey ? NO_KEY.status : statusLine}
               </p>
             </div>
           </div>
           <div className="cs-journal-head-actions">
-            {onOpenSettings ? (
+            {onOpenSettings && !noKey ? (
               <button
                 type="button"
                 className="cs-btn"
@@ -768,12 +858,16 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
                 ⚙ Backend
               </button>
             ) : null}
-            <button type="button" className="cs-btn" onClick={clearActive} disabled={active.busy}>
-              Clear
-            </button>
-            <button type="button" className="cs-btn" onClick={startNew}>
-              New
-            </button>
+            {noKey ? null : (
+              <>
+                <button type="button" className="cs-btn" onClick={clearActive} disabled={active.busy}>
+                  Clear
+                </button>
+                <button type="button" className="cs-btn" onClick={startNew}>
+                  New
+                </button>
+              </>
+            )}
             <button type="button" className="cs-btn" onClick={onClose} aria-label="Close chat">
               ✕
             </button>
@@ -782,23 +876,32 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
 
         {caps.journalChat ? null : (
           <>
-            <button
-              type="button"
-              className="cs-btn cs-btn-gold"
-              onClick={() => {
-                wantAiChat(true);
-                setSheetChat(true);
-              }}
-            >
-              Talk with your sheet
-            </button>
-            <SavedChats saving={saving} />
+            {noKey && lastSaid?.setUp ? null : (
+              <button type="button" className="cs-btn cs-btn-gold" onClick={setUpChat}>
+                {noKey ? NO_KEY.setUp : 'Talk with your sheet'}
+              </button>
+            )}
+            {noKey ? (
+              <EditorPopout label="More" title="More for this chat" open={more} onOpenChange={setMore}>
+                <div className="cs-journal-more-row">
+                  <button type="button" className="cs-btn" onClick={() => { setMore(false); startNew(); }}>New chat</button>
+                  <button type="button" className="cs-btn" onClick={() => { setMore(false); clearActive(); }} disabled={active.busy}>Clear this chat</button>
+                  {onOpenSettings ? (
+                    <button type="button" className="cs-btn" onClick={() => { onClose(); onOpenSettings(); }}>Settings</button>
+                  ) : null}
+                </div>
+                <SavedChats saving />
+              </EditorPopout>
+            ) : null}
+            {noKey && saving ? null : noKey ? (
+              <p role="alert">This chat is not being saved. Copy anything you want to keep, then free up some space on this device.</p>
+            ) : <SavedChats saving={saving} />}
           </>
         )}
-        <div className="cs-journal-tabs" role="tablist" aria-label="Ongoing chats">
+        {noKey && sessions.length < 2 ? null : <div className="cs-journal-tabs" role="tablist" aria-label="Ongoing chats">
           {sessions.map((s, idx) => {
             const isSelected = s.id === active.id;
-            const title = sessionTabLabel(s, idx);
+            const title = sessionTabLabel(s, idx, sheet.name);
             return (
               <div key={s.id} className={`cs-journal-tab ${isSelected ? 'is-active' : ''}`}>
                 <button
@@ -824,9 +927,9 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
               </div>
             );
           })}
-        </div>
+        </div>}
 
-        <div className="cs-journal-modes" role="radiogroup" aria-label="Chat mode">
+        {noKey ? null : <div className="cs-journal-modes" role="radiogroup" aria-label="Chat mode">
           {JOURNAL_MODES.map((m) => {
             const info = MODE_INFO[m];
             const isShown = active.mode === 'auto' && m === active.shownLens;
@@ -861,9 +964,9 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
               </button>
             ))}
           </span>
-        </div>
+        </div>}
 
-        {active.mode === 'align' ? (
+        {active.mode === 'align' && !noKey ? (
           <div className="cs-journal-subs" role="radiogroup" aria-label="Align focus">
             {ALIGN_SUBMODES.map((s) => (
               <button
@@ -982,7 +1085,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
         <div className="cs-journal-log" ref={listRef}>
           {active.messages.length === 0 && !active.busy ? (
             <p className="cs-journal-empty">
-              {active.lead === 'log'
+              {noKey ? NO_KEY.empty : active.lead === 'log'
                 ? 'Log notes straight to Drive for bulk processing later (zero AI tokens).'
                 : backend === 'offline-triage'
                   ? 'Type a sheet update like “add quest testing”, “skip wind down tonight”, or “rest 80, energy 65”.'
@@ -1005,25 +1108,25 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
               ) : null}
               <p>{m.text}</p>
               {m.loggedOnly ? (
-                <div className="cs-muted" style={{ fontSize: '0.75rem', marginTop: '0.25rem' }}>
+                <div className="cs-muted" style={{ fontSize: textSize('0.75rem'), marginTop: '0.25rem' }}>
                   Logged to Drive for bulk processing
                 </div>
               ) : null}
               {m.proposedOps && m.proposedOps.length > 0 ? (
                 <div className="cs-diff-preview" style={{ marginTop: '0.5rem' }}>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--cs-quest-gold)' }}>
-                    Proposed Sheet Changes ({m.proposedOps.length})
+                  <div style={{ fontSize: textSize('0.8rem'), fontWeight: 700, color: 'var(--cs-quest-gold)' }}>
+                    {noKey ? 'For your sheet' : `Proposed Sheet Changes (${m.proposedOps.length})`}
                   </div>
                   <ul className="cs-diff-list">
                     {m.proposedOps.map((op, idx) => (
-                      <li key={idx}>{describeSheetOperation(op, sheet)}</li>
+                      <li key={idx}>{describeSheetOperation(op, sheet, todayIso)}</li>
                     ))}
                   </ul>
                   <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
                     {m.applied ? (
                       <>
                         <button type="button" className="cs-btn cs-btn-emerald" disabled>
-                          Applied
+                          {noKey ? 'Done' : 'Applied'}
                         </button>
                         <button
                           type="button"
@@ -1047,35 +1150,32 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
                         className="cs-btn cs-btn-gold"
                         onClick={() => applyProposedOps(active.id, m.id, m.proposedOps!, active.seedEntry)}
                       >
-                        Apply to Sheet
+                        {noKey ? (m.proposedOps.every((op) => /^add|^upsert/.test(op.type)) ? 'Add' : 'Yes, do it') : 'Apply to Sheet'}
                       </button>
                     )}
                   </div>
                 </div>
+              ) : null}
+              {noKey && m.setUp && m.id === lastSaid?.id ? (
+                <button type="button" className="cs-btn cs-btn-gold cs-journal-setup" onClick={setUpChat}>{NO_KEY.setUp}</button>
               ) : null}
             </div>
           ))}
           {active.busy ? <p className="cs-journal-typing">…</p> : null}
         </div>
 
-        <HelpNow said={lately(active)} />
-        {active.error ? <p className="cs-card-error">{active.error}</p> : null}
+        <ChatHelp said={lately(active)} playerName={sheet.name} />
+        {backend === 'offline-triage' ? <RealPeople /> : null}
+        {active.error ? <p className="cs-card-error" role="alert">{active.error}</p> : null}
+        {active.sendFailed && active.error && !active.busy && !active.handoff ? (
+          <div><button type="button" className="cs-btn cs-btn-gold" onClick={() => void send(active.id, active.messages)}>Try again</button></div>
+        ) : null}
         {active.handoff ? (
           <div className="cs-journal-handoff">
             <button
               type="button"
               className="cs-btn cs-btn-gold"
-              onClick={() => {
-                void navigator.clipboard?.writeText(active.handoff!).catch(() => undefined);
-                if (caps.journalChat) {
-                  void fetch('/__journal-chat/open-antigravity', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: '{}',
-                  }).catch(() => undefined);
-                }
-                updateSession(active.id, (s) => ({ ...s, handedOff: true }));
-              }}
+              onClick={() => void handOff(active.id, active.handoff!)}
             >
               Continue in {caps.handoffApp ?? 'another AI app'}
             </button>
@@ -1092,7 +1192,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
             value={active.input}
             rows={3}
             placeholder={
-              active.lead === 'log'
+              noKey ? NO_KEY.hint : active.lead === 'log'
                 ? 'Drop a note into the Drive log…'
                 : 'Write freely or ask to update your sheet… (Enter to send, Shift+Enter for newline)'
             }
@@ -1109,7 +1209,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
             }}
           />
           <div className="cs-journal-input-row">
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
+            {noKey ? <span /> : <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
               <label className="cs-journal-default">
                 <input
                   type="checkbox"
@@ -1134,7 +1234,7 @@ export function JournalChat({ open, card, seedEntry, seedText, onOpenSettings, o
                 />
                 Auto-apply
               </label>
-            </div>
+            </div>}
             <button type="submit" className="cs-btn cs-btn-gold" disabled={active.busy || !active.input.trim()}>
               {active.lead === 'log' ? 'Log' : 'Send'}
             </button>

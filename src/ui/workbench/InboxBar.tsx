@@ -1,15 +1,18 @@
+import { textSize } from '../textSize';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import {
   LocalDeterministicTriageAdapter,
   describeSheetOperation,
 } from '../../adapters/ai';
 import { makeId } from '../../domain/actions';
+import { isExampleSheet } from '../../domain/exampleSheet';
 import type { InboxEntry, OutlineNode, SheetOperation } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
 import { Tooltip } from '../components/Tooltip';
-import { soundsAtRisk } from '../../domain/atRisk';
-import { HelpNow } from '../chat/HelpNow';
+import { comesFirst } from '../../domain/emergency';
+import { ChatHelp } from '../chat/ChatHelp';
 import { SECTION_EMBLEMS } from '../format';
+import './inboxReading.css';
 
 interface InboxBarProps {
   onChatFromEntry: (entry: InboxEntry) => void;
@@ -26,11 +29,15 @@ interface ProposedTriageBatch {
 }
 
 const DRAFT_STORAGE_KEY = 'cs-inbox-outline-draft-v2';
+const EXAMPLE_DRAFT_STORAGE_KEY = 'cs-inbox-outline-draft-example';
 const MAX_DEPTH = 3;
 
 function createBlankNode(depth = 0): OutlineNode {
   return { id: makeId('ol'), text: '', depth };
 }
+
+/** What a list puts in front of a line: a dash or number, and an empty tick box. A ticked box stays, so nothing finished looks new. */
+const BULLET = /^\s*(?:(?:[-*•◦▪–—]|\d+[.)])\s+)?(?:(?:\[\s?\]|☐)(?:\s+|$))?/;
 
 /**
  * Parse multi-line clipboard text (e.g. from Dynalist or Markdown) into nested bullets.
@@ -44,7 +51,7 @@ export function parsePastedOutlineLines(
   if (!/[\r\n]/.test(rawText)) return null;
   const rawLines = rawText.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (rawLines.length <= 1) {
-    const single = rawLines[0]?.replace(/^\s*(?:[-*•◦▪]|\d+[.)])\s+/, '').trim();
+    const single = rawLines[0]?.replace(BULLET, '').trim();
     return single ? [{ text: single, depth: baseDepth }] : null;
   }
 
@@ -52,7 +59,7 @@ export function parsePastedOutlineLines(
     const indentMatch = /^([ \t]*)/.exec(line);
     const indentStr = indentMatch?.[1] ?? '';
     const indentUnits = indentStr.replace(/\t/g, '  ').length;
-    const text = line.replace(/^\s*(?:[-*•◦▪]|\d+[.)])\s+/, '').trim();
+    const text = line.replace(BULLET, '').trim();
     return { indentUnits, text };
   }).filter((item) => item.text.length > 0);
 
@@ -68,9 +75,9 @@ export function parsePastedOutlineLines(
   });
 }
 
-function loadDraftNodes(): OutlineNode[] {
+function loadDraftNodes(storageKey: string): OutlineNode[] {
   try {
-    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return [createBlankNode(0)];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) return [createBlankNode(0)];
@@ -95,33 +102,56 @@ function formatOutlineAsText(nodes: readonly OutlineNode[]): string {
     .join('\n');
 }
 
+// CS-487: Chrome sizes bullets with CSS (inboxReading.css). CS-6: measuring scrollHeight in every render's ref
+// forced a layout per bullet on each app update, so a bullet the stylesheet already sizes is not measured.
+function fitHeight(el: HTMLTextAreaElement) {
+  if ((getComputedStyle(el) as CSSStyleDeclaration & { fieldSizing?: string }).fieldSizing === 'content') return;
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight}px`;
+}
+
 export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
   const { sheet, todayIso, submitInboxOutline, removeInboxEntry, applyOperations } = useSheetStore();
-  const [nodes, setNodes] = useState<OutlineNode[]>(() => loadDraftNodes());
+  // An unsent draft belongs to one sheet. App remounts this when the sheet swaps to or from Steve.
+  const [storageKey] = useState(() => (isExampleSheet(sheet) ? EXAMPLE_DRAFT_STORAGE_KEY : DRAFT_STORAGE_KEY));
+  const [nodes, setNodes] = useState<OutlineNode[]>(() => loadDraftNodes(storageKey));
   const [focusId, setFocusId] = useState<string | null>(null);
   const [proposed, setProposed] = useState<ProposedTriageBatch | null>(null);
   const [noMatchMsg, setNoMatchMsg] = useState<string | null>(null);
-  const [helpWith, setHelpWith] = useState('');
+  const [helpWith, setHelpWith] = useState<string | null>(null);
   const inputRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
 
   const syncHeights = () => {
-    for (const el of inputRefs.current.values()) {
-      el.style.height = 'auto';
-      el.style.height = `${el.scrollHeight}px`;
-    }
+    for (const el of inputRefs.current.values()) fitHeight(el);
   };
 
   useEffect(() => {
     syncHeights();
   }, [nodes]);
 
+  // CS-487: without CSS content sizing, a narrower Camp wraps bullets onto more lines than their
+  // measured height shows, so re-measure whenever the outline's width changes.
+  const outlinerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = outlinerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      syncHeights();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     try {
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(nodes));
+      localStorage.setItem(storageKey, JSON.stringify(nodes));
     } catch {
       // Ignore storage quota errors on draft persistence.
     }
-  }, [nodes]);
+  }, [nodes, storageKey]);
 
   useEffect(() => {
     if (!focusId) return;
@@ -273,12 +303,12 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
 
   // Help shows as soon as it is typed, and stays once the words are saved or cleared.
   useEffect(() => {
-    const urgent = nodes.find((n) => soundsAtRisk(n.text));
+    const urgent = nodes.find((n) => comesFirst(n.text));
     if (urgent) setHelpWith(urgent.text);
   }, [nodes]);
 
   const previewOutlineTriage = async () => {
-    if (nodes.some((n) => soundsAtRisk(n.text))) return;
+    if (nodes.some((n) => comesFirst(n.text))) return;
     const nonEmpty = nodes
       .map((n, idx) => ({ node: n, idx, text: n.text.trim() }))
       .filter((x) => x.text.length > 0);
@@ -313,7 +343,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
       if (freshOps.length > 0) {
         for (const op of freshOps) {
           operations.push(op);
-          descriptions.push(describeSheetOperation(op, sheet));
+          descriptions.push(describeSheetOperation(op, sheet, todayIso));
         }
         matchedIndices.push(itemIdx);
         summariesByIndex.set(itemIdx, proposal.summary);
@@ -339,7 +369,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
     setNoMatchMsg(null);
     const ai = new LocalDeterministicTriageAdapter(() => todayIso);
     const proposal = await ai.proposeInboxOperations(entry.text, sheet);
-    if (soundsAtRisk(entry.text)) {
+    if (comesFirst(entry.text)) {
       setProposed(null);
       setHelpWith(entry.text);
       return;
@@ -351,7 +381,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
     }
     setProposed({
       operations: proposal.operations,
-      descriptions: proposal.operations.map((op) => describeSheetOperation(op, sheet)),
+      descriptions: proposal.operations.map((op) => describeSheetOperation(op, sheet, todayIso)),
       matchedIndices: [0],
       summariesByIndex: new Map([[0, proposal.summary]]),
       fromOutline: false,
@@ -421,7 +451,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-          <Tooltip content="Talk through the whole outline in Sheet Counsel Chat">
+          <Tooltip content="Talk through the whole outline in Chat">
             <button
               type="button"
               className="cs-link-action is-gold"
@@ -436,7 +466,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
               className="cs-btn"
               disabled={!hasOutlineText}
               onClick={handleSaveOutlineOnly}
-              style={{ fontSize: '0.76rem', padding: '0.18rem 0.52rem' }}
+              style={{ fontSize: textSize('0.76rem'), padding: '0.18rem 0.52rem' }}
             >
               Save to Log
             </button>
@@ -447,7 +477,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
               className="cs-btn cs-btn-gold"
               disabled={!hasOutlineText}
               onClick={() => void previewOutlineTriage()}
-              style={{ fontSize: '0.76rem', padding: '0.18rem 0.55rem' }}
+              style={{ fontSize: textSize('0.76rem'), padding: '0.18rem 0.55rem' }}
             >
               Triage outline
             </button>
@@ -455,7 +485,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
         </div>
       </div>
 
-      <div className="cs-outliner" role="list" aria-label="Editable Inbox outliner">
+      <div ref={outlinerRef} className="cs-outliner" role="list" aria-label="Editable Inbox outliner">
         {nodes.map((node, idx) => (
           <div
             key={node.id}
@@ -470,8 +500,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
               ref={(el) => {
                 if (el) {
                   inputRefs.current.set(node.id, el);
-                  el.style.height = 'auto';
-                  el.style.height = `${el.scrollHeight}px`;
+                  fitHeight(el);
                 } else {
                   inputRefs.current.delete(node.id);
                 }
@@ -528,7 +557,7 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
 
       {proposed && (
         <div className="cs-diff-preview" role="region" aria-label="Proposed triage diff">
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--cs-quest-gold)' }}>
+          <div style={{ fontSize: textSize('0.82rem'), fontWeight: 700, color: 'var(--cs-quest-gold)' }}>
             Proposed Triage Updates ({proposed.operations.length})
           </div>
           <ul className="cs-diff-list">
@@ -547,10 +576,10 @@ export function InboxBar({ onChatFromEntry, onChatFromText }: InboxBarProps) {
         </div>
       )}
 
-      <HelpNow said={[helpWith]} />
+      <ChatHelp said={helpWith ? [helpWith] : nodes.map((n) => n.text)} playerName={sheet.name} />
       {noMatchMsg && (
         <div className="cs-diff-preview" style={{ borderLeftColor: 'var(--cs-brass)' }}>
-          <div className="cs-muted" style={{ fontSize: '0.82rem' }}>{noMatchMsg}</div>
+          <div className="cs-muted" style={{ fontSize: textSize('0.82rem') }}>{noMatchMsg}</div>
           <div>
             <button type="button" className="cs-btn" onClick={() => setNoMatchMsg(null)}>
               Dismiss

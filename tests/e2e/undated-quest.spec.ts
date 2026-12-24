@@ -1,4 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
+import { startBlank } from './sections';
 
 /** CS-172 checks that a first undated quest stays under Now after reload. Fictional data only. */
 test.use({ welcomeSeen: false });
@@ -39,7 +40,7 @@ test.describe('Undated quest under Now (CS-172)', () => {
     test.slow();
     await page.setViewportSize({ width: 1000, height: 800 });
     await page.goto('/', { waitUntil: 'load' });
-    await page.getByRole('button', { name: 'Start my own sheet' }).click();
+    await startBlank(page);
     await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
 
     // A first undated quest saves as P1 and lists under Now.

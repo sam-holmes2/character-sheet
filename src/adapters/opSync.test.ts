@@ -14,6 +14,8 @@ import {
   serialiseForShard,
   wrap,
 } from './opSync';
+// @ts-expect-error The released v2.0.4, bundled as plain JavaScript.
+import * as v204 from '../../tests/fixtures/sync-v2.0.4.mjs';
 
 const DAY = '2026-12-13';
 
@@ -80,6 +82,22 @@ describe('op-log sync', () => {
     expect(s.skills.find((k) => k.id === skillId)!.mastery).toBe(42);
     // The added quests got the same ids on both devices.
     expect(phone.sheet.quests.map((q) => q.id)).toEqual(mac.sheet.quests.map((q) => q.id));
+  });
+
+  it('carries a cleared date to the other device', async () => {
+    const drive = new MemoryDriveOpTransport();
+    const mac = await Device.open(drive);
+    await mac.do({ type: 'addQuest', quest: { id: 'q-shed', kind: 'side', title: 'Paint the shed', dueDate: '2026-12-20' } }, '2026-12-13T09:00:00.000Z');
+    await mac.sync();
+    const phone = await Device.open(drive);
+    await phone.sync();
+    const due = (d: Device) => d.sheet.quests.find((q) => q.id === 'q-shed')!.dueDate;
+    expect(due(phone)).toBe('2026-12-20');
+    // As the Mac writes it, before anything folds it into the checkpoint.
+    const cleared: OpRecord = { id: 'mac:1', deviceId: 'mac', seq: 1, at: '2026-12-13T09:05:00.000Z', day: DAY, op: { type: 'updateQuest', questId: 'q-shed', patch: { dueDate: undefined } } };
+    await drive.appendShard('ops/mac/2026-12.jsonl', [serialiseForShard(cleared)]);
+    await phone.sync();
+    expect(due(phone)).toBeUndefined();
   });
 
   it('treats duplicate op delivery as a no-op', async () => {
@@ -225,6 +243,7 @@ describe('Drive op records are parsed at the boundary (CS-134)', () => {
     removeImportBatch: { type: 'removeImportBatch', batch: 'b1' },
     mergeQuests: { type: 'mergeQuests', targetId: 'q-bins', sourceIds: ['q-2'] },
     removeQuest: { type: 'removeQuest', questId: 'q-2' },
+    restoreQuest: { type: 'restoreQuest', questId: 'q-2' },
     updateQuest: {
       type: 'updateQuest',
       questId: 'q-bins',
@@ -297,6 +316,17 @@ describe('Drive op records are parsed at the boundary (CS-134)', () => {
     const synced = Object.entries(OP_EGRESS).filter(([, e]) => e === 'sync').map(([t]) => t);
     expect(Object.keys(VALID).sort()).toEqual(synced.sort());
     for (const op of Object.values(VALID)) expect(parsedOp(op), op.type).toEqual(op);
+  });
+
+  it('logs every kind of change in a form v2.0.4 accepts', async () => {
+    for (const op of [...Object.values(VALID), { type: 'removeRow', targetKind: 'title', id: 't-1' } as const]) {
+      const drive = new MemoryDriveOpTransport();
+      const device = await Device.open(drive);
+      await device.do(op, AT);
+      await device.sync();
+      const text = [...drive.files.values()].map((f) => f.text).join('');
+      expect(v204.parseShard(text).length, op.type).toBe(text.trim().split('\n').length);
+    }
   });
 
   it('refuses every op type once its payload is missing or the wrong kind of value', () => {

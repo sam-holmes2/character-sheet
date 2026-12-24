@@ -15,6 +15,8 @@ describe('CS-110 quest links', () => {
       { url: 'https://example.com', label: '' },
       { url: 'https://example.com', label: 'x'.repeat(61) },
       { url: 'not a url', label: 'junk' },
+      { url: 'https://not%20a%20link', label: 'what Chrome makes of words' },
+      { url: 'https://dentist', label: 'one word' },
     ]);
     expect(links).toEqual([
       { url: 'https://example.com/deliveries', label: 'Deliveries' },

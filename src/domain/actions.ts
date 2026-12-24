@@ -1,5 +1,6 @@
-import { advanceAfterCompletion, rollForwardMissedQuests } from './questSchedule';
-import { upsertSession } from './workout';
+import { questDueField } from './questDue';
+import { advanceAfterCompletion, rollForwardMissedQuests, withTimeMoved } from './questSchedule';
+import { patchWorkoutPlan, upsertSession } from './workout';
 import { nextOccurrence, type Recurrence } from './recurrence';
 import { REST_LABELS, backfillRest, startRest, stopRest } from './restTimers';
 import { appendModeEntry, MODE_ENTRY_KEYS, setModeSpan } from './modeInference';
@@ -9,6 +10,7 @@ import { CORE_CLASSES } from './catalogue';
 import { coreEnemyFor } from './bestiary';
 import type {
   DetailsKind,
+  RemovableKind,
   DetailsPatch,
   Minion,
   Achievement,
@@ -152,6 +154,7 @@ export function recordCheckIn(
   dateIso: string,
   note?: string,
   atIso?: string,
+  only = false,
 ): ActionResult {
   const nextMeasures: Record<MeasureId, number> = { ...sheet.checkIn };
   const patchMeasures: Partial<Record<MeasureId, number>> = {};
@@ -168,7 +171,7 @@ export function recordCheckIn(
   const existingIdx = sheet.checkInHistory.findIndex((r) => r.date === dateIso);
   const reading: CheckInReading = {
     date: dateIso,
-    measures: backdated
+    measures: backdated || only
       ? { ...(existingIdx >= 0 ? sheet.checkInHistory[existingIdx].measures : {}), ...patchMeasures }
       : { ...nextMeasures },
     ...(note !== undefined ? { note } : existingIdx >= 0 && sheet.checkInHistory[existingIdx].note ? { note: sheet.checkInHistory[existingIdx].note } : {}),
@@ -183,7 +186,7 @@ export function recordCheckIn(
   const nextMeasureUpdatedAt: Partial<Record<MeasureId, string>> = {
     ...(sheet.measureUpdatedAt ?? {}),
   };
-  if (sheet.lastCheckInAt) {
+  if (sheet.lastCheckInAt && !(only && sheet.measureUpdatedAt)) {
     for (const id of Object.keys(sheet.checkIn) as MeasureId[]) {
       if (nextMeasureUpdatedAt[id] === undefined) {
         nextMeasureUpdatedAt[id] = sheet.lastCheckInAt;
@@ -229,6 +232,7 @@ export function setQuestOutcome(
   questId: string,
   dateIso: string,
   outcome: QuestOutcome | 'clear',
+  todayIso: string = dateIso,
 ): ActionResult {
   const target = sheet.quests.find((q) => q.id === questId);
   if (!target) {
@@ -254,16 +258,19 @@ export function setQuestOutcome(
       ? [...new Set([...q.completedDates, dateIso])].sort()
       : q.completedDates.filter((d) => d !== dateIso);
 
-    const updated = {
-      ...q,
+    const { lateTick, ...rest } = q;
+    const updated: Quest = {
+      ...rest,
+      ...(isComplete && q.recurrence && q.nextDue && q.nextDue < dateIso ? { lateTick: { on: dateIso, due: q.nextDue } } : lateTick && (isComplete || lateTick.on !== dateIso) ? { lateTick } : {}),
       completedDates: nextDates,
       completionStatus: Object.keys(nextStatus).length > 0 ? nextStatus : undefined,
       progress: isComplete && q.kind !== 'regular' ? 100 : q.progress,
     };
     if (isComplete) return advanceAfterCompletion(updated, dateIso);
-    // Unticking a recurring occurrence reopens it.
-    if (outcome === 'clear' && q.recurrence && q.nextDue && q.completedDates.includes(dateIso) && dateIso < q.nextDue) {
-      return { ...updated, nextDue: dateIso };
+    // Unticking a recurring occurrence reopens it. An old one with others logged since is history, not something to do again.
+    const since = dateIso < todayIso && [...nextDates, ...Object.keys(nextStatus)].some((d) => d > dateIso);
+    if (!since && outcome === 'clear' && q.recurrence && q.nextDue && q.completedDates.includes(dateIso) && dateIso < q.nextDue) {
+      return { ...updated, nextDue: lateTick?.on === dateIso ? lateTick.due : dateIso };
     }
     return updated;
   });
@@ -387,7 +394,7 @@ export function toggleQuestDoneToday(
 
 const CS28_KEYS = [
   'why', 'steps', 'recurrence', 'nextDue', 'dueDate', 'dueTimeByWeekday', 'notes', 'labels',
-  'parentId', 'tracked', 'leadMinutes', 'importBatch', 'owner', 'links',
+  'parentId', 'tracked', 'leadMinutes', 'importBatch', 'owner', 'links', 'sensitive',
 ] as const;
 
 function cs28Fields(input: NewQuestInput): Partial<Quest> {
@@ -510,11 +517,19 @@ export function addQuest(sheet: SheetV2, input: NewQuestInput): ActionResult {
   };
 }
 
+/** `Thu 24 Dec`, for a message or a card. */
+export function dayName(iso: string): string {
+  const day = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+  return Number.isNaN(day.getTime()) ? 'another day' : day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+}
+
+/** Moves a Quest from one day to another, or skips that day. A one-off gets a new date; a repeat moves this time only. */
 export function shiftQuestOccurrence(
   sheet: SheetV2,
   questId: string,
   fromDateIso: string,
   toDateIso: string | 'skip',
+  todayIso = fromDateIso,
 ): ActionResult {
   const target = sheet.quests.find((q) => q.id === questId);
   if (!target) {
@@ -529,17 +544,15 @@ export function shiftQuestOccurrence(
 
   const nextQuests = sheet.quests.map((q) => {
     if (q.id !== questId) return q;
-    const overrides: Record<string, string | 'skip'> = { ...(q.dateOverrides ?? {}) };
-    for (const [origDate, dest] of Object.entries(overrides)) {
-      if (dest === fromDateIso) {
-        overrides[origDate] = toDateIso;
-      }
+    if (toDateIso !== 'skip' && !q.recurrence) {
+      if (!q.daysOfWeek?.length && (q.dueDate || questDueField(q) === 'dueDate')) return { ...q, dueDate: toDateIso, dateOverrides: undefined };
+      // Now goes by the date when there is one, so moving that day moves the date. Its other weekdays move on their own.
+      if (q.dueDate && (fromDateIso === q.dueDate || (q.dueDate < todayIso && fromDateIso <= todayIso))) return { ...q, dueDate: toDateIso };
     }
-    overrides[fromDateIso] = toDateIso;
-    return { ...q, dateOverrides: overrides };
+    return withTimeMoved(q, fromDateIso, toDateIso, todayIso);
   });
 
-  const actionLabel = toDateIso === 'skip' ? `Skipped "${target.title}" on ${fromDateIso}` : `Moved "${target.title}" from ${fromDateIso} to ${toDateIso}`;
+  const actionLabel = toDateIso === 'skip' ? `Skipped "${target.title}" on ${dayName(fromDateIso)}` : `Moved "${target.title}" to ${dayName(toDateIso)}`;
 
   return {
     sheet: { ...sheet, quests: nextQuests },
@@ -933,11 +946,12 @@ export function upsertAlly(
 }
 
 /** Links to it from elsewhere are left alone: they are skipped while it is gone, and work again after Undo. */
-function removeRow(sheet: SheetV2, targetKind: 'skill' | 'enemy' | 'achievement', id: string): ActionResult {
-  const key = ({ skill: 'skills', enemy: 'enemies', achievement: 'achievements' } as const)[targetKind];
-  const rows: readonly { id: string }[] = sheet[key];
-  if (!rows.some((r) => r.id === id)) return unchanged(sheet);
-  return { sheet: { ...sheet, [key]: rows.filter((r) => r.id !== id) }, undoSnapshot: sheet, xpGained: 0, leveledUp: false, notice: 'Removed' };
+function removeRow(sheet: SheetV2, targetKind: RemovableKind, id: string): ActionResult {
+  const key = ({ skill: 'skills', enemy: 'enemies', achievement: 'achievements', title: 'earnedTitles' } as const)[targetKind];
+  const rows: readonly { id: string; name?: string; title?: string; playerText?: { name?: string } }[] = sheet[key] ?? [];
+  const gone = rows.find((r) => r.id === id);
+  if (!gone) return unchanged(sheet);
+  return { sheet: { ...sheet, [key]: rows.filter((r) => r.id !== id) }, undoSnapshot: sheet, xpGained: 0, leveledUp: false, notice: `Removed "${gone.playerText?.name ?? gone.name ?? gone.title}"` };
 }
 
 export function removeAlly(sheet: SheetV2, allyId: string): ActionResult {
@@ -990,7 +1004,7 @@ export function pinHeaderAlly(
   };
 }
 
-export function togglePinAlly(sheet: SheetV2, allyId: string): ActionResult {
+export function togglePinAlly(sheet: SheetV2, allyId: string, on?: boolean): ActionResult {
   const target = sheet.allies.find((a) => a.id === allyId);
   if (!target) {
     return {
@@ -1001,12 +1015,12 @@ export function togglePinAlly(sheet: SheetV2, allyId: string): ActionResult {
       notice: 'Ally not found',
     };
   }
-  const nowPinned = !target.pinnedToHeader;
+  const nowPinned = on ?? !target.pinnedToHeader;
   return {
     sheet: {
       ...sheet,
       allies: sheet.allies.map((a) =>
-        a.kind === 'scene' ? a : { ...a, pinnedToHeader: nowPinned && a.id === allyId },
+        a.kind === 'scene' || (!nowPinned && a.id !== allyId) ? a : { ...a, pinnedToHeader: nowPinned && a.id === allyId },
       ),
     },
     undoSnapshot: sheet,
@@ -1317,7 +1331,7 @@ export function applySheetOperations(
     let step: ActionResult;
     switch (op.type) {
       case 'checkIn':
-        step = recordCheckIn(current, op.patch, op.dateIso ?? dateIso, op.note);
+        step = recordCheckIn(current, op.patch, op.dateIso ?? dateIso, op.note, undefined, op.only);
         break;
       case 'toggleQuestDone':
         step = toggleQuestDoneToday(current, op.questId, op.dateIso ?? dateIso);
@@ -1346,7 +1360,7 @@ export function applySheetOperations(
         step = submitInboxOutline(current, op.nodes, op.atIso).result;
         break;
       case 'setQuestOutcome':
-        step = setQuestOutcome(current, op.questId, op.dateIso ?? dateIso, op.outcome);
+        step = setQuestOutcome(current, op.questId, op.dateIso ?? dateIso, op.outcome, dateIso);
         break;
       case 'backfillQuestHistory':
         step = backfillQuestHistory(current, op.questId, op.dates, op.outcome);
@@ -1379,20 +1393,50 @@ export function applySheetOperations(
         break;
       case 'removeQuest': {
         // Idempotent: removing a quest that is already gone changes nothing. Its sub-quests go too.
+        // CS-66: both go to the bin, so the removal can be restored.
         const gone = current.quests.find((q) => q.id === op.questId);
+        const children = current.quests.filter((q) => q.parentId === op.questId);
         step = {
           sheet: gone
-            ? { ...current, quests: current.quests.filter((q) => q.id !== op.questId && q.parentId !== op.questId) }
+            ? {
+                ...current,
+                quests: current.quests.filter((q) => q.id !== op.questId && q.parentId !== op.questId),
+                questBin: [
+                  ...(current.questBin ?? []).filter((b) => b.id !== gone.id),
+                  { id: gone.id, removedAt: dateIso, quest: gone, children },
+                ],
+              }
             : current,
           undoSnapshot: current,
           xpGained: 0,
           leveledUp: false,
-          notice: gone ? `Removed "${gone.title}"` : '',
+          notice: gone ? `Moved "${gone.title}" to the bin` : '',
+        };
+        break;
+      }
+      case 'restoreQuest': {
+        // Idempotent: restores nothing if the entry is gone; never duplicates a Quest id already live.
+        const binned = current.questBin?.find((b) => b.id === op.questId);
+        const live = new Set(current.quests.map((q) => q.id));
+        const back = binned ? [binned.quest, ...binned.children].filter((q) => !live.has(q.id)) : [];
+        step = {
+          // If every id is live again, keep the entry in the bin rather than lose it.
+          sheet: binned && back.length > 0
+            ? {
+                ...current,
+                quests: [...current.quests, ...back],
+                questBin: current.questBin!.filter((b) => b.id !== op.questId),
+              }
+            : current,
+          undoSnapshot: current,
+          xpGained: 0,
+          leveledUp: false,
+          notice: binned && back.length > 0 ? `Restored "${binned.quest.title}"` : '',
         };
         break;
       }
       case 'shiftQuestOccurrence':
-        step = shiftQuestOccurrence(current, op.questId, op.fromDateIso, op.toDateIso);
+        step = shiftQuestOccurrence(current, op.questId, op.fromDateIso, op.toDateIso, dateIso);
         break;
       case 'toggleQuestReminder':
         step = {
@@ -1520,7 +1564,7 @@ export function applySheetOperations(
         const titles = list.some((t) => t.id === op.title.id)
           ? list.map((t) => (t.id === op.title.id ? op.title : t))
           : [...list, op.title];
-        step = { sheet: { ...current, earnedTitles: titles }, undoSnapshot: current, xpGained: 0, leveledUp: false, notice: `Title earned: ${op.title.name}` };
+        step = { sheet: { ...current, earnedTitles: titles }, undoSnapshot: current, xpGained: 0, leveledUp: false, notice: list.some((t) => t.id === op.title.id) ? `Updated "${op.title.name}"` : `Title earned: ${op.title.name}` };
         break;
       }
       case 'wearTitle': {
@@ -1548,7 +1592,7 @@ export function applySheetOperations(
         let now = false;
         const flip = <T extends { id: string; sensitive?: boolean }>(x: T, name: string): T => {
           if (x.id !== op.id) return x;
-          now = !x.sensitive;
+          now = op.on ?? !x.sensitive;
           label = name;
           const { sensitive: _drop, ...rest } = x;
           return (now ? { ...rest, sensitive: true } : rest) as T;
@@ -1573,21 +1617,21 @@ export function applySheetOperations(
         if (op.targetKind === 'quest') {
           nextSheet.quests = current.quests.map((q) => {
             if (q.id !== op.id) return q;
-            nowPinned = !q.pinned;
+            nowPinned = op.on ?? !q.pinned;
             label = q.title;
             return { ...q, pinned: nowPinned };
           });
         } else if (op.targetKind === 'skill') {
           nextSheet.skills = current.skills.map((s) => {
             if (s.id !== op.id) return s;
-            nowPinned = !s.pinned;
+            nowPinned = op.on ?? !s.pinned;
             label = s.className;
             return { ...s, pinned: nowPinned };
           });
         } else {
           nextSheet.enemies = current.enemies.map((e) => {
             if (e.id !== op.id) return e;
-            nowPinned = !e.pinned;
+            nowPinned = op.on ?? !e.pinned;
             label = e.name;
             return { ...e, pinned: nowPinned };
           });
@@ -1662,7 +1706,7 @@ export function applySheetOperations(
         step = removeAlly(current, op.allyId);
         break;
       case 'togglePinAlly':
-        step = togglePinAlly(current, op.allyId);
+        step = togglePinAlly(current, op.allyId, op.on);
         break;
       case 'pinHeaderAlly':
         step = pinHeaderAlly(current, op.name, op.fallback);
@@ -1817,12 +1861,7 @@ export function applySheetOperations(
       }
       case 'setWorkoutPlan': {
         step = {
-          sheet: { ...current, workoutPlan: {
-            ...current.workoutPlan,
-            ...op.patch,
-            // A review usually sends a few cues: keep the rest.
-            ...(op.patch.cues ? { cues: { ...current.workoutPlan?.cues, ...op.patch.cues } } : {}),
-          } },
+          sheet: { ...current, workoutPlan: patchWorkoutPlan(current.workoutPlan, op.patch) },
           undoSnapshot: current,
           xpGained: 0,
           leveledUp: false,

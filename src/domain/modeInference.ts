@@ -341,6 +341,14 @@ export function modeXpEarned(segments: readonly ModeSegment[]): { total: number;
   return { total, byMode };
 }
 
+/** What the time spent moving since `startMs` earns today by the rule above, counting what the day had already earned. */
+export function moveXpSince(log: readonly ModeEntry[] | undefined, startMs: number, nowMs: number): number {
+  const day = new Date(nowMs);
+  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  const upTo = (ms: number) => (ms <= dayStart ? 0 : modeXpEarned(modeSegments(log ?? [], dayStart, ms)).byMode.Move ?? 0);
+  return Math.max(0, upTo(nowMs) - upTo(startMs));
+}
+
 /** Days with less than this much logged time are left out of the typical day (CS closed, away). */
 export const TYPICAL_DAY_MIN_TRACKED_MINS = 120;
 

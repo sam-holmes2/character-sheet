@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useState } from 'react';
 import { HeaderPicker } from './HeaderPicker';
 import { getClassArt } from '../../assets/artManifest';
@@ -40,7 +41,7 @@ export function HeaderAvatar() {
             <div>
               {prog.belt.label} belt · {prog.pctInTier}% to next belt
             </div>
-            <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: '0.74rem' }}>
+            <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: textSize('0.74rem') }}>
               Click to choose your avatar
             </div>
           </div>
@@ -58,6 +59,7 @@ export function HeaderAvatar() {
           </span>
           <span className="cs-avatar-plate cs-header-slot-plate">
             <strong className="cs-header-slot-name">{skillLabel(skill)}</strong>
+            {skillLabel(skill) !== skill.name && <small className="cs-avatar-skill">{skill.name}</small>}
             <span className="cs-header-slot-bar">
               <span
                 className="cs-header-slot-fill"

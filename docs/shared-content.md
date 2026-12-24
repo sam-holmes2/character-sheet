@@ -20,6 +20,41 @@ To add something, read it against the rule above, then add its line by hand. The
 - Tidy one small thing
 - Get tomorrow ready
 
+## Examples to tap and add
+
+- Go for a walk
+- Call a friend
+- Read something
+- Cook something simple
+- Listen to music
+- Bath or shower
+- Tidy one small thing
+- Get tomorrow ready
+- A close friend
+- A partner
+- A family member
+- A pet
+- A mentor
+- A good neighbour
+- A favourite place
+- A keepsake
+- Finished a course
+- Started a new job
+- Moved home
+- Learned something hard
+- Kept a habit for a month
+- Asked for help
+- Made something
+- Had a difficult conversation
+- Putting it off
+- Scrolling too long
+- Staying up late
+- Saying yes too quickly
+- Skipping meals
+- Going over it again and again
+- Read for 20 minutes
+- Tidy one drawer
+
 ## Skills
 
 - Knight
@@ -319,7 +354,7 @@ To add something, read it against the rule above, then add its line by hand. The
 - A home and desk that are easy to use.
 - Boots of Movement
 - Movement
-- Enough walking, stretching or training to feel at home in your body.
+- Enough walking, flexibility or training to feel at home in your body.
 - Pack of Provisions
 - Good Food
 - Regular meals that leave you fuelled rather than sluggish.
@@ -514,37 +549,167 @@ To add something, read it against the rule above, then add its line by hand. The
 - Frameworks
 - World
 
+## Exercises
+
+- Dumbbells
+- Dumbbell workout
+- Kettlebell
+- Kettlebell workout
+- Pull-up bar
+- Pull-up bar workout
+- Resistance bands
+- Band workout
+- Bench
+- Bench workout
+- Full gym
+- Barbell
+- Barbell workout
+- Suspension straps or rings
+- Strap workout
+- Steady chair
+- Chair workout
+- Step or stairs
+- Step workout
+- Backpack to fill
+- Backpack workout
+- Gym workout
+- Leg press
+- 2 to 3 sets of 8 to 12
+- Feet flat, lower slowly, stop before your back lifts
+- Goblet squat
+- Hold the weight at your chest, sit down between your knees
+- Banded squat
+- Stand on the band, hold it at your shoulders, stand up tall
+- Bodyweight squat
+- Sit back and down, whole foot on the floor
+- Sit to stand
+- Use a steady chair, stand up without your hands if you can
+- Reverse lunge
+- 2 to 3 sets of 8 to 12 each side
+- Step back softly, hold a wall for balance if you need it
+- Machine chest press
+- Back against the pad, press smoothly, return slowly
+- Dumbbell bench press
+- Feet on the floor, lower to chest height, press up
+- Dumbbell floor press
+- Lie on your back, let your upper arms touch the floor, press up
+- Kettlebell floor press
+- Lie on your back, wrist straight, press one side at a time
+- Band chest press
+- Band around your upper back, press forward, return slowly
+- Bench push-up
+- Hands on the bench, body in one straight line
+- Push-up
+- Body in one straight line. Too hard? Put your hands on a kitchen counter
+- Wall push-up
+- Hands on a wall, step your feet back to make it harder
+- Dumbbell Romanian deadlift
+- Push your hips back, flat back, weights close to your legs
+- Kettlebell deadlift
+- Weight between your feet, flat back, stand up tall
+- Banded glute bridge
+- Band across your hips, hold the ends down, lift your hips
+- Glute bridge
+- Lie on your back, push through your heels, squeeze at the top
+- One-leg glute bridge
+- Keep your hips level, lift with one leg
+- Lat pulldown
+- Pull the bar to your upper chest, elbows down
+- Seated cable row
+- Sit tall, pull to your stomach, return slowly
+- Assisted pull-up
+- 2 to 3 sets of 3 to 8
+- One foot on a steady chair, use only the help you need
+- One-arm dumbbell row
+- Free hand on something steady, pull your elbow to your hip
+- One-arm kettlebell row
+- Band row
+- Sit with legs out, band around your feet, pull to your ribs
+- Pull-up
+- 2 to 3 sets, stop 1 or 2 short of your most
+- Start from a hang, chin over the bar, lower slowly. Not there yet? Just hang for 10 seconds
+- Backpack squat
+- Fill the bag, hug it to your chest, sit down between your knees
+- Step-up
+- Whole foot on the step, stand up tall, lower slowly
+- Strap push-up
+- Hold the handles, lean forward, body straight. Stand taller to make it easier
+- Barbell Romanian deadlift
+- Start light, push your hips back, flat back, bar close to your legs
+- Backpack deadlift
+- Fill the bag, hold the top handle, flat back, stand up tall
+- Barbell row
+- Start light, lean forward with a flat back, pull the bar to your stomach
+- Strap row
+- Lean back with straight arms, pull your chest to your hands. Stand taller to make it easier
+- Backpack row
+- Load a bag with books, flat back, pull it to your stomach
+- Floor pull
+- Lie face down, arms out ahead, pull your elbows to your sides
+- Dead bug
+- 2 sets of 6 to 10 each side
+- Lower back stays on the floor, opposite arm and leg reach out
+- Plank
+- 2 sets of 15 to 30 seconds
+- Straight line from head to heels. Drop your knees if it is too hard
+- Bird dog
+- On hands and knees, reach opposite arm and leg, stay level
+- Suitcase hold
+- 2 sets of 20 to 30 seconds each side
+- Hold a weight on one side and stand straight
+- March on the spot
+- 1 minute
+- Swing your arms, lift your knees
+- Arm circles
+- 10 each way
+- Start small, let them grow
+- Cat-cow
+- 8 slow breaths
+- On hands and knees, round your back, then let it dip
+- Hip flexor opener
+- 30 seconds each side
+- Kneel on one knee, tuck your hips under
+- Chest opener
+- Forearm on a door frame, turn gently away
+
 ## Ways the sheet can talk
 
-- Chatty friend
-- A chatty friend: light and playful, curious about my life, and asks how things went.
-- Plain and quiet
-- Plain, friendly and brief. Little personality. Only ask when it helps.
-- Coach
-- A coach: help me pick a next step, check in on it and nudge me, with no guilt.
-- Kind friend
-- A kind friend: listen first, be warm, and do not rush to fix things.
-- Clear thinker
-- A clear thinker: help me untangle things and see them another way.
-- Playful
-- Playful: keep it light and lean into the game.
-- Just the sheet
-- Just the sheet: brief and practical, with no small talk or questions about my life.
+- Sheety
+- A bit of all four, whichever fits.
+- You choose
+- Lead
+- Follows what you feel to what you really want.
+- Working out what you want
+- Help me work out what I want
+- Tank
+- Digs into what you believe and where it came from.
+- Going round in circles
+- Dig into why
+- DPS
+- Holds you to what you said you would do.
+- Putting something off
+- Get me moving
+- Support
+- Listens, and only fixes if you ask.
+- Having a hard time
+- Just listen
 
 ## Example words in empty boxes
 
-- Plain, friendly and quiet
+- Type your own, or pick one
+- Such as Monday legs
+- Keep it light. No jokes about work.
+- Such as two dumbbells and a chair
 - Note or your own answer
 - Paste the whole conversation
 - Say anything
-- What is off, in your words
+- What is wrong, in your words
 - + Add a step and press Enter
 - e.g. Dentist
-- Such as: scrolling in bed
+- In your own words
 - What do you want to do?
-- Ember Fox
 - What they mean to you
-- Gemini API key (stays on this device)
+- Such as a hike, a swim or dancing in the kitchen
 - Google OAuth Web Client ID (...apps.googleusercontent.com)
 - Optional Android PWA Push Relay URL (https://...)
 - Optional VAPID Public Key for background mobile push
@@ -552,13 +717,16 @@ To add something, read it against the rule above, then add its line by hand. The
 - How it shows up
 - e.g. Regular Meals
 - e.g. Honesty
-- e.g. Spring Reset or month:2026-03
-- Record an experience, reflection, or field note...
+- e.g. Spring Reset
+- What happened, or what are you thinking?
+- Say what this means to you
+- Add a description
+- Say what this quest is about
+- Anything to remember about it
 - Chapter (optional)
 - What happened
 - What's wrong or missing, in your words
-- What would make this more useful?
-- Or answer in your own words
+- Add a note, or your own answer
 - Optional note
 - New quest title...
 - Weight
@@ -567,6 +735,7 @@ To add something, read it against the rule above, then add its line by hand. The
 - Exercise name
 - Energy, sleep, anything worth remembering
 - Brain dump: energy, sleep, what felt strong, what hurt, anything for next time
+- How blunt to be, what helps, what has worked
 
 ## Steve, the example player
 
@@ -581,7 +750,7 @@ To add something, read it against the rule above, then add its line by hand. The
 - I saved the sheet today. I want to keep track of a few things I actually care about: feeling stronger, making photographs and seeing friends.
 - Maya and Leo came for dinner. The room still needs a shelf, but we had somewhere comfortable to sit and nobody cared about the boxes.
 - The kitchen and paperwork finally have homes. I can find what I need without spending Saturday looking for it.
-- Leo helped me choose a push, pull and legs plan. Three visits a week is the aim. I want to get stronger without spending every evening there.
+- Leo helped me choose a simple gym plan. Three visits a week is the aim. I want to get stronger without spending every evening there.
 - I did all three sessions this week. The last sets were hard, but carrying the shopping home already feels a little easier.
 - I had lunch with my sister. It was good to hear how she is doing without trying to squeeze the visit between two other plans.
 - The bean stew and tray bake both worked. I saved the ingredients in one shopping list. Knowing what to cook is making weeknights easier.
@@ -688,7 +857,7 @@ To add something, read it against the rule above, then add its line by hand. The
 - Downloaded character-sheet
 - Saved a fresh personal copy of the app.
 - Started going to the gym
-- Completed Steve's first push, pull, and legs week.
+- Completed Steve's first full week at the gym.
 - A Clear Corner
 - Made a useful reading spot at home.
 - Easy Weekday Meals
@@ -763,7 +932,7 @@ To add something, read it against the rule above, then add its line by hand. The
 - I made a reading corner by the window. The desk is usable now; I would like to keep it that way rather than starting another sorting project.
 - A month of journal entries
 - Steve had been keeping occasional notes about work, books, walks and settling into the flat.
-- Steve tried one push, one pull, and one legs session.
+- Steve tried three short gym sessions.
 - Cooked dinner at home
 - Steve found two meals he would happily repeat.
 - Monthly Money Review

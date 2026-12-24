@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createBlankSheet } from '../domain/blankSheet';
 import type { SheetV2 } from '../domain/types';
 import { buildBackup } from './deviceBackup';
+import type { DriveOpTransport } from './opSync';
+import { IndexedDbOpSyncStore, OpSyncEngine } from './opSync';
 import { IndexedDbStorageAdapter } from './storage';
 import { storageStatusNotice } from '../state/useSheetStore';
 
@@ -265,5 +267,38 @@ describe('CS-314 last header pin survives immediate reload', () => {
     await endOfTask();
     fake.unload();
     expect((await new IndexedDbStorageAdapter().loadSheet())?.name).toBe('Ally');
+  });
+});
+
+describe('saves other than the sheet do not fail in silence', () => {
+  const drive = {} as DriveOpTransport;
+  const open = () => OpSyncEngine.open(new IndexedDbOpSyncStore(), drive, edited('Wren'));
+  const edit = (engine: OpSyncEngine, title: string) =>
+    engine.recordAll(edited('Wren'), [{ type: 'addQuest', quest: { kind: 'side', title } }], `${TODAY}T12:00:00.000Z`, TODAY);
+
+  it('a change that could not be kept for other devices is reported, and the next save brings it too', async () => {
+    const fake = new FakeIndexedDb();
+    install(fake);
+    const engine = await open();
+    const heard: boolean[] = [];
+    engine.onSaved = (ok) => heard.push(ok);
+    fake.failWrites = true;
+    edit(engine, 'Post parcel');
+    await engine.flush();
+    expect(heard).toEqual([false]);
+    fake.failWrites = false;
+    edit(engine, 'Ring Odell');
+    await engine.flush();
+    expect(heard).toEqual([false, true]);
+    expect((await open()).pendingPush).toBe(2);
+  }, 2000);
+
+  it('settings say where they landed', async () => {
+    const fake = new FakeIndexedDb();
+    install(fake);
+    const adapter = new IndexedDbStorageAdapter();
+    expect(await adapter.saveSettings({ a: 1 })).toBe('device');
+    fake.failWrites = true;
+    expect(await adapter.saveSettings({ a: 2 })).toBe('memory-only');
   });
 });

@@ -1,3 +1,4 @@
+import { catalogueView } from './catalogueView';
 import type { SheetV2 } from './types';
 
 /**
@@ -29,8 +30,10 @@ export const SHEET_EGRESS: { readonly [K in keyof Required<SheetV2>]: EgressClas
   checkIn: 'sync',
   checkInHistory: 'sync',
   skills: 'sync',
+  retiredSkills: 'local',
   enemies: 'sync',
   quests: 'sync',
+  questBin: 'sync',
   inbox: 'sync',
   xpLog: 'sync',
   achievements: 'sync',
@@ -91,17 +94,6 @@ export function isLoopbackUrl(url: string): boolean {
   }
 }
 
-/** Every row marked sensitive, or part of one that is: a Quest's steps and an Enemy's minions go with it. */
-export function sensitiveRows(sheet: Pick<SheetV2, 'quests' | 'skills' | 'enemies'>) {
-  const marked = new Set(sheet.quests.filter((q) => q.sensitive).map((q) => q.id));
-  return {
-    skills: sheet.skills.filter((s) => s.sensitive),
-    quests: sheet.quests.filter((q) => q.sensitive || (q.parentId && marked.has(q.parentId))),
-    enemies: sheet.enemies.filter((e) => e.sensitive),
-    minions: sheet.enemies.flatMap((e) => (e.minions ?? []).filter((m) => e.sensitive || m.sensitive)),
-  };
-}
-
 /**
  * The only sheet an AI outside this device may be told about: no local-only fields, and nothing marked sensitive.
  * Every prompt sent to one is built from this (egress.test.ts lists the routes).
@@ -110,21 +102,99 @@ export function sheetForAI(sheet: SheetV2): SheetV2 {
   const safe = toSyncPayload(sheet) as SheetV2;
   const shown = <T extends { sensitive?: boolean }>(rows: readonly T[]) => rows.filter((r) => !r.sensitive);
   const { quests } = sensitiveRows(safe);
+  const names = mentionsSensitive(sheet);
+  const quiet = <T extends object>(rows: readonly T[]) => rows.filter((r) => !Object.values(r).some((v) => typeof v === 'string' && names(v)));
   // The Main Quest has a row of its own among the Quests, and that row holds the mark.
-  const mainHidden = quests.some((q) => q.id === 'main-quest' || (q.kind === 'main' && q.title === safe.mainQuest.title));
-  return {
+  const mainHidden = quiet([safe.mainQuest]).length === 0 || quests.some((q) => q.id === 'main-quest' || (q.kind === 'main' && q.title === safe.mainQuest.title));
+  // Everything else they wrote can name one in plain words, so the whole of it is gone through last.
+  return withoutNames({
     ...safe,
     skills: shown(safe.skills),
-    quests: safe.quests.filter((q) => !quests.includes(q)),
+    quests: quiet(safe.quests.filter((q) => !quests.includes(q))).map((q) => (q.steps ? { ...q, steps: quiet(q.steps) } : q)),
+    ...(safe.questBin ? { questBin: safe.questBin.filter((b) => !quests.includes(b.quest) && quiet([b.quest]).length).map((b) => ({ ...b, children: quiet(shown(b.children)) })) } : {}),
     ...(mainHidden ? { mainQuest: { title: '', progress: 0, xpReward: 0 } } : {}),
     enemies: shown(safe.enemies).map((e) => (e.minions ? { ...e, minions: shown(e.minions) } : e)),
+  }, names) as SheetV2;
+}
+
+/** What a row is called, or all it says. A row with a hidden name here goes; other words are only left out. */
+const CALLED = ['name', 'title', 'text', 'label', 'reason'];
+/** Settings and links, not words anyone wrote. A new field counts as words until it is added here. */
+const NOT_WORDS = /^(id|kind|date|role|element|status|sourceType|category|group|owner|freq|mode|navMode|backdropTheme|gearArt|version)$|(Id|Ids|At|Key|Date|Time)$/;
+
+function withoutNames(value: unknown, names: (text: string) => boolean): unknown {
+  if (typeof value === 'string') return names(value) ? '' : value;
+  if (Array.isArray(value)) {
+    const named = (row: unknown): boolean => {
+      if (typeof row === 'string') return names(row);
+      if (!row || typeof row !== 'object') return false;
+      const { playerText, ...own } = row as Record<string, unknown>;
+      return CALLED.some((k) => typeof own[k] === 'string' && names(own[k])) || (!!playerText && named(playerText));
+    };
+    return value.filter((row) => !named(row)).map((row) => withoutNames(row, names));
+  }
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, NOT_WORDS.test(k) ? v : withoutNames(v, names)]));
+}
+
+/** Every row marked sensitive, or part of one that is: a Quest's steps and an Enemy's minions go with it. */
+function sensitiveRows(sheet: SheetV2) {
+  const steps = new Set(sheet.quests.filter((q) => q.sensitive).map((q) => q.id));
+  // An imported sheet can hold steps of steps.
+  for (let before = -1; before !== steps.size;) {
+    before = steps.size;
+    for (const q of sheet.quests) if (q.parentId && steps.has(q.parentId)) steps.add(q.id);
+  }
+  const bin = sheet.questBin ?? [];
+  const own = <T extends { sensitive?: boolean }>(rows: readonly T[]) => rows.filter((r) => r.sensitive);
+  return {
+    skills: own([...sheet.skills, ...(sheet.retiredSkills ?? [])]),
+    quests: [
+      ...sheet.quests.filter((q) => steps.has(q.id)),
+      ...bin.flatMap((b) => (b.quest.sensitive || steps.has(b.quest.parentId ?? '') ? [b.quest, ...b.children] : own(b.children))),
+    ],
+    enemies: own(sheet.enemies),
+    minions: sheet.enemies.flatMap((e) => (e.sensitive ? e.minions ?? [] : own(e.minions ?? []))),
   };
 }
 
-/** Ids of everything marked sensitive, for text that is not built from the sheet itself. */
+/** Ids of all of those, for text that is not built from the sheet itself. */
 export function sensitiveIds(sheet: SheetV2): string[] {
   return Object.values(sensitiveRows(sheet)).flat().map((r) => r.id);
 }
+
+/** Every name they go by: as saved, as the player renamed them, and as the app shows them. */
+export function sensitiveNames(sheet: SheetV2): string[] {
+  const saved = sensitiveRows(sheet);
+  const shown = sensitiveRows(catalogueView(sheet));
+  const names = [
+    ...[...saved.skills, ...shown.skills].map((s) => s.name),
+    ...saved.enemies.map((e) => e.name), ...shown.enemies.map((e) => e.name),
+    // A Skill of their own keeps the first name it was given here.
+    ...saved.skills.filter((s) => !s.classArtKey).map((s) => s.className),
+    ...[...saved.skills, ...saved.enemies].map((r) => r.playerText?.name),
+    ...saved.quests.map((q) => q.title),
+    ...saved.minions.map((m) => m.name),
+  ];
+  return [...new Set(names.filter((n): n is string => !!n?.trim()))];
+}
+
+/** The source of a pattern that finds any of these names whole, however the spaces and apostrophes were typed. */
+export function namesSource(names: readonly string[]): string {
+  const each = names.map((n) => n.trim()).filter((n) => n.length >= 2)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]").replace(/\s+/g, '\\s+'));
+  return each.length ? `(?<![\\p{L}\\p{N}])(?:${each.join('|')})(?![\\p{L}\\p{N}])` : '';
+}
+
+/** Whether some text names anything sensitive. For words shown outside the app, such as a reminder or a widget. */
+export function mentionsSensitive(sheet: SheetV2): (text: string) => boolean {
+  const source = namesSource(sensitiveNames(sheet));
+  const pattern = source ? new RegExp(source, 'iu') : null;
+  return (text) => !!pattern?.test(text);
+}
+
+/** Words that mark any text as private: blurred while Hiding sensitive, and never brought into a chat by the app. */
+export const PRIVATE_WORDS = ['nsfw', 'private', 'confidential', 'password', 'secret', 'salary', 'medical', 'therapy'];
 
 /** Full sheet only to a loopback agent on this Mac; any other host gets what an AI may see. */
 export function sheetForEndpoint(sheet: SheetV2, url: string): SheetV2 {

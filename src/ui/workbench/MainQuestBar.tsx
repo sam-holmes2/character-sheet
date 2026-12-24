@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useSheetStore } from '../../state/useSheetStore';
 import { Tooltip } from '../components/Tooltip';
 
@@ -12,7 +13,7 @@ export function MainQuestBar({ onOpen }: { onOpen: () => void }) {
         <div>
           <div>Main Quest: {title} ({mainQuest.progress}%)</div>
           {mainQuest.nextStep ? <div style={{ color: 'var(--cs-ink-muted)' }}>Next: {mainQuest.nextStep}</div> : null}
-          <div style={{ color: 'var(--cs-brass)', fontSize: '0.74rem', marginTop: '0.15rem' }}>
+          <div style={{ color: 'var(--cs-brass)', fontSize: textSize('0.74rem'), marginTop: '0.15rem' }}>
             Click to edit Main Quest progress, next step, and done-when criteria
           </div>
         </div>
@@ -22,7 +23,7 @@ export function MainQuestBar({ onOpen }: { onOpen: () => void }) {
         <div className="cs-main-quest-row">
           <span className="cs-main-quest-title">
             <span className="cs-quest-ribbon">Main Quest</span> {title}
-            {mainQuest.nextStep ? <span className="cs-main-quest-next"> · Next: {mainQuest.nextStep}</span> : null}
+            {mainQuest.nextStep ? <span className="cs-main-quest-next">Next: {mainQuest.nextStep}</span> : null}
           </span>
           <span className="cs-main-quest-pct">{mainQuest.progress}%</span>
         </div>

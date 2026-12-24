@@ -70,6 +70,13 @@ export function useEscapeClose(active: boolean, onClose: () => void): void {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Tab' && top) guardTab(e, top);
       if (e.key === 'Escape') {
+        // CS-386: Android back dispatches Escape at window itself, where listeners run in
+        // registration order, so this older modal would hear it before a newer editor or picker's
+        // own capture handler and close everything. Leave it to the newest modal.
+        if (e.target === window && top?.isConnected) {
+          const open = document.querySelectorAll<HTMLElement>(MODAL_SELECTOR);
+          if (open.length > 0 && open[open.length - 1] !== top) return;
+        }
         e.stopPropagation();
         onCloseRef.current();
       }

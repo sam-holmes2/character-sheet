@@ -1,0 +1,9 @@
+.cs-ideas { display: grid; justify-items: center; gap: 0.75rem; text-align: center; }
+.cs-ideas > section { display: grid; justify-items: center; gap: 0.75rem; }
+.cs-ideas .cs-activity-title { margin: 0; padding-inline: 2.5rem; }
+.cs-ideas p { margin: 0; font-size: 1.0625rem; }
+.cs-ideas .cs-example-picks, .cs-ideas .cs-item-more { justify-content: center; }
+.cs-ideas .cs-am-rec-btn { min-height: 44px; font-size: 1rem; }
+.cs-ideas .cs-btn { min-height: 44px; font-size: 1rem; }
+.cs-idea-list { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.cs-idea-list .cs-btn { display: grid; gap: 0.15rem; width: 100%; min-height: 44px; font-size: 1rem; text-align: left; white-space: normal; overflow-wrap: anywhere; }

@@ -1,0 +1,2 @@
+/* CS-431: the chart's units are screen pixels, so it keeps its own height instead of the shared quadrant caps. */
+.cs-quadrant-chart .cs-quadrant-svg { min-height: 0; max-height: none; overflow: visible; }

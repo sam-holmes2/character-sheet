@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { DriveSignedOutError, GoogleDriveSignIn, isDriveAuthError } from './drive';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DriveSignedOutError, GoogleDriveSignIn, isDriveAuthError, loadGisScript } from './drive';
 
 class MemorySessionStorage implements Storage {
   private map = new Map<string, string>();
@@ -59,5 +59,31 @@ describe('GoogleDriveSignIn', () => {
     expect(isDriveAuthError({ code: 'SIGN_IN_NEEDED' })).toBe(true);
     expect(isDriveAuthError('Google Drive request failed (401): invalid credentials')).toBe(true);
     expect(isDriveAuthError('Network request failed')).toBe(false);
+  });
+});
+
+describe("Google's sign-in script", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  it('loads afresh after a try that failed, or never finished', async () => {
+    vi.useFakeTimers();
+    type Script = { onload?: () => void; onerror?: () => void; remove: () => void };
+    const page: Script[] = [];
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('document', {
+      querySelector: () => page[0] ?? null,
+      createElement: (): Script => { const s: Script = { remove: () => void page.splice(page.indexOf(s), 1) }; return s; },
+      head: { appendChild: (s: Script) => page.push(s) },
+    });
+    const first = expect(loadGisScript()).rejects.toThrow('Could not load');
+    page[0].onerror!();
+    await first;
+    const second = expect(loadGisScript()).rejects.toThrow('Could not load');
+    await vi.advanceTimersByTimeAsync(31_000);
+    await second;
+    expect(page).toHaveLength(0);
+    const third = loadGisScript();
+    page[0].onload!();
+    await expect(third).resolves.toBeUndefined();
   });
 });

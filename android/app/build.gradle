@@ -51,6 +51,12 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+        // `npm run journey -- phone` installs beside the app, so it never wipes a copy someone else is testing.
+        journey {
+            initWith debug
+            applicationIdSuffix '.journey'
+            matchingFallbacks = ['debug']
+        }
     }
 }
 

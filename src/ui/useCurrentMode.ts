@@ -51,7 +51,7 @@ export function useCurrentMode(now: Date, record = false): { mode: ModeId; sourc
 
   const pollSignal = useCallback(async (cancelled?: () => boolean) => {
     try {
-      const res = await fetch('/__local-mode-signal.json', { cache: 'no-store' });
+      const res = await fetch('/__local-mode-signal.json', { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
       const body = (await res.json()) as {
         recentSessionMode?: ModeId | null;
         activeModes?: ModeId[];

@@ -31,3 +31,11 @@ export function quickQuest({ title, repeat, days, time }: QuickQuestDraft, today
     dueDate: dueTime > clock ? todayIso : addDaysIso(todayIso, 1),
   };
 }
+
+/** A quest whose typed words also said when, on the same terms as the short form. */
+export function quickSaid(said: Pick<NewQuestInput, 'title' | 'dueTime' | 'dueDate' | 'recurrence' | 'nextDue'>, todayIso: string, now: Date): NewQuestInput {
+  const { title, dueTime, dueDate, recurrence, nextDue } = said;
+  if (recurrence) return { kind: 'regular', title, priority: 2, xpReward: 20, dueTime, recurrence, nextDue };
+  if (dueDate) return { kind: 'side', title, priority: 2, xpReward: 40, dueTime, dueDate };
+  return quickQuest({ title, repeat: 'once', days: [], time: dueTime ?? '' }, todayIso, now);
+}

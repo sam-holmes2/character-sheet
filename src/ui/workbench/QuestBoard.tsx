@@ -13,20 +13,30 @@ import {
 import { habitCellStyle } from '../../domain/habitHeatmap';
 import { ACTIVITY_END_HOLD_MINS, MOVE_PATTERN } from '../../domain/modeInference';
 import { buildQuestInsights } from '../../domain/questInsights';
-import { completionDate, dueTimeForDate, laterItems, remindsFor, splitDoNowUpcoming } from '../../domain/questSchedule';
+import { completionDate, tickDay, dueAt, dueTimeForDate, isFrequentHabit, laterItems, questsElsewhere, remindsFor, splitDoNowUpcoming } from '../../domain/questSchedule';
+import { localDay } from '../../domain/localDay';
 import { OPEN_WORKOUT_EVENT, isStrengthQuest } from '../../domain/workout';
 import { workoutGuidance } from '../workoutGuidance';
 import type { Quest, QuestKind, QuestOutcome } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
+import { PAINTED_ART } from '../../assets/artManifest';
+import '../components/inkIcon.css';
 import { Tooltip } from '../components/Tooltip';
 import { QuestLinks } from '../components/QuestLinks';
 import { QuestDueInput } from '../components/QuestDueInput';
-import { sortBoardItems } from '../../domain/questDue';
+import { questDueField, sortBoardItems } from '../../domain/questDue';
 import { questArtwork } from '../questArtwork';
 import { QUEST_KIND_META } from '../format';
+import { isSensitiveHidden } from '../sensitiveMode';
 import { MainQuestBar } from './MainQuestBar';
+import { QuestTick } from './QuestTick';
+import { withTicked } from './tickedRows';
+import { inferQuestTiming } from '../../domain/questTiming';
 import './questMiniStrip.css';
+import { onQuestFocus } from '../questFocus';
 import './questRowLayout.css';
+import { QuestSaid, questSaid } from '../components/QuestSaid';
+import { ChatHelp } from '../chat/ChatHelp';
 
 interface QuestBoardProps {
   onOpenMainQuest: () => void;
@@ -68,12 +78,6 @@ const QuestMiniStrip = memo(function QuestMiniStrip({ quest, todayIso }: { quest
   );
 });
 
-const OUTCOMES: { id: QuestOutcome; label: string; glyph: string }[] = [
-  { id: 'on_time', label: 'On time', glyph: '✓' },
-  { id: 'late', label: 'Late', glyph: '◷' },
-  { id: 'missed', label: "Didn't do", glyph: '✕' },
-];
-
 /** "Tonight 21:00", "Tue 15", for a Later row's show-from time or date. */
 export function laterLabel(when: string | undefined, todayIso: string): string {
   if (!when) return '';
@@ -83,7 +87,7 @@ export function laterLabel(when: string | undefined, todayIso: string): string {
   if (day === todayIso) return time ? `Today ${time}` : 'Today';
   const d = new Date(`${day}T12:00:00`);
   const label = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
-  return day === addDaysIso(todayIso, 1) ? `Tomorrow${time ? ` ${time}` : ''}` : label;
+  return `${day === addDaysIso(todayIso, 1) ? 'Tomorrow' : label}${time ? ` ${time}` : ''}`;
 }
 
 /** One short line for the dashboard: the TELOS `why`, else the first sentence of the longer note. */
@@ -93,27 +97,33 @@ export function getQuestWhyLine(quest: { why?: string; whyItMatters?: string }):
   return first || null;
 }
 
+/** A one-off whose day has passed, so its time no longer counts down. A repeating Quest goes by its next time instead. */
+export const dayGone = (quest: Pick<Quest, 'dueDate' | 'kind' | 'recurrence' | 'daysOfWeek'>, todayIso: string): boolean =>
+  questDueField(quest) === 'dueDate' && !!quest.dueDate && quest.dueDate < todayIso;
+
+/** Said on a row that does not show its date already. */
+export const fromDay = (dayIso: string) => ({
+  label: `from ${new Date(`${dayIso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`,
+  urgent: false,
+  overdue: true,
+});
+
 export function getDueCountdown(
   dueTime: string | undefined,
   now: Date,
   isToday: boolean,
+  /** The day the row is for: tomorrow, for a time just after midnight that already shows tonight. */
+  dayIso?: string,
 ): { label: string; urgent: boolean; overdue?: boolean } | null {
   if (!dueTime || !isToday) return null;
   const m = /^(\d{2}):(\d{2})$/.exec(dueTime);
   if (!m) return null;
-  const target = new Date(now);
+  const target = dayIso && dayIso > localDay(now) ? new Date(`${dayIso}T12:00:00`) : new Date(now);
   target.setHours(Number(m[1]), Number(m[2]), 0, 0);
   const diffMins = Math.round((target.getTime() - now.getTime()) / 60_000);
 
-  if (diffMins < 0) {
-    const over = Math.abs(diffMins);
-    const hrs = Math.floor(over / 60);
-    const mins = over % 60;
-    return {
-      label: hrs > 0 ? `Overdue ${hrs}h ${mins}m` : `Overdue ${mins}m`,
-      urgent: true, overdue: true,
-    };
-  }
+  // Late is said calmly, in the same words on every screen.
+  if (diffMins < 0) return { label: 'from earlier', urgent: false, overdue: true };
   const hrs = Math.floor(diffMins / 60);
   const mins = diffMins % 60;
   return {
@@ -139,6 +149,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
   const [addingOpen, setAddingOpen] = useState(false);
   const [sparkQuestId, setSparkQuestId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
+  const [asTyped, setAsTyped] = useState<string>();
   const [newKind, setNewKind] = useState<QuestKind>('side');
   const [newDueTime, setNewDueTime] = useState('');
   const addFormRef = useRef<HTMLFormElement>(null);
@@ -174,13 +185,20 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
     doNow: sortBoardItems(rawSplit.doNow, sortMode),
     upcoming: sortBoardItems(laterItems(rawSplit.upcoming), sortMode),
   };
-  const nowRows: (ScheduledQuest & { occurrenceIso?: string })[] = split.doNow.map(({ quest, dateIso }) => ({
+  // CS-552: the Now list as it stood at the last tick, until the Sheet is left, re-sorted or the day changes.
+  const [held, setHeld] = useState<{ day: string; rows: { id: string; dateIso?: string }[] }>();
+  const placed = withTicked(split.doNow, held?.day === todayIso ? held.rows : [], sheet.quests, todayIso);
+  const holdPlaces = () => setHeld({ day: todayIso, rows: placed.map(({ quest, dateIso }) => ({ id: quest.id, dateIso })) });
+  const nowRows: (ScheduledQuest & { occurrenceIso?: string })[] = placed.map(({ quest, dateIso }) => ({
     ...quest,
     occurrenceIso: dateIso ?? todayIso,
-    doneToday: quest.completedDates.includes(todayIso),
+    doneToday: quest.completedDates.includes(dateIso ?? todayIso),
     effectiveDueTime: dueTimeForDate(quest, dateIso ?? todayIso),
     shiftedIn: false,
   }));
+  // Someday Quests and far-off dates stay out of both columns, so say they are there. Frequent habits are left off Later on purpose.
+  const elsewhere = questsElsewhere(sheet.quests, new Set([...split.doNow, ...split.upcoming].map((i) => i.quest.id)), todayIso);
+  const elsewhereCount = elsewhere.anyTime.length + elsewhere.others.filter((i) => !isFrequentHabit(i.quest)).length;
   const nowVisible = showAll ? nowRows : nowRows.slice(0, DEFAULT_VISIBLE);
   const laterVisible = showAllLater ? split.upcoming : split.upcoming.slice(0, DEFAULT_VISIBLE);
 
@@ -191,16 +209,22 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
     }, 600);
   };
 
+  /** The day a row's tick is for. One due just after midnight shows the evening before, and a tick then is for its own day. */
+  const dayOf = (quest: ScheduledQuest & { occurrenceIso?: string }) =>
+    tickDay(quest.occurrenceIso, viewDateIso);
+
   const handleToggleDone = (quest: ScheduledQuest) => {
     const markingDone = !quest.doneToday;
-    toggleQuestDoneToday(quest.id, viewDateIso);
+    holdPlaces();
+    toggleQuestDoneToday(quest.id, dayOf(quest));
     if (markingDone) triggerSpark(quest.id);
   };
 
   const handleSetOutcome = (quest: ScheduledQuest, outcome: QuestOutcome) => {
-    const current = quest.completionStatus?.[viewDateIso];
+    const current = quest.completionStatus?.[dayOf(quest)];
     const next = current === outcome ? 'clear' : outcome;
-    setQuestOutcome(quest.id, next, viewDateIso);
+    holdPlaces();
+    setQuestOutcome(quest.id, next, dayOf(quest));
     if (next === 'on_time' || next === 'late') {
       triggerSpark(quest.id);
       // CS-33: ticking off a Sport session or workout switches the header mode to Move.
@@ -212,22 +236,39 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
     }
   };
 
+  /** CS-53: one tap ticks a Quest, inferring On time or Late from its due time and the player's signals; on a ticked Quest it clears. */
+  const handleTick = (quest: ScheduledQuest) => {
+    const current = quest.completionStatus?.[dayOf(quest)];
+    if (current === 'on_time' || current === 'late' || quest.doneToday) {
+      holdPlaces();
+      setQuestOutcome(quest.id, 'clear', dayOf(quest));
+      return;
+    }
+    handleSetOutcome(quest, inferQuestTiming(quest, dayOf(quest), new Date(), sheet));
+  };
+
   const handleToggleReminder = async (quest: ScheduledQuest) => {
     const next = !remindsFor(quest);
     if (next) {
       await requestNotificationPermission();
-      scheduleQuestReminder({ ...quest, notifyReminder: true });
+      scheduleQuestReminder({ ...quest, notifyReminder: true }, isSensitiveHidden);
     } else {
       cancelQuestReminder(quest.id);
     }
     applyOperations([{ type: 'toggleQuestReminder', questId: quest.id, enabled: next }]);
   };
 
+  // What they chose themselves wins: a time, or Regular for words that only name one day.
+  const readWhen = (kept: string | undefined) => {
+    const said = newDueTime ? null : questSaid(newTitle.trim(), kept, todayIso);
+    return said && (newKind === 'side' || said.kind === newKind) ? said : null;
+  };
   const handleQuickAdd = (e: FormEvent) => {
     e.preventDefault();
     const title = newTitle.trim();
     if (!title) return;
-    addQuest({
+    // A time they chose themselves wins, and then the words are only its name.
+    addQuest(readWhen(asTyped) ?? {
       kind: newKind,
       title,
       // CS-172: an undated addition starts at P1 so it lists under Now; a timed one keeps the old P2 default.
@@ -242,8 +283,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
 
   // CS-51: the strength quest names the day's lift and carries the weekly training nudge.
   const workoutDisplay = workoutGuidance(sheet.quests, sheet.workoutLog, sheet.workoutPlan, todayIso);
-  const questTitle = (q: { title: string } & Parameters<typeof isStrengthQuest>[0]) =>
-    isStrengthQuest(q) ? workoutDisplay.title : q.title;
+  const questTitle = workoutDisplay.titleFor;
 
   const renderRow = (quest: ScheduledQuest, occurrenceIso: string = viewDateIso) => {
         const kindMeta = QUEST_KIND_META[quest.kind];
@@ -251,7 +291,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
         const isMissed = outcome === 'missed';
         const countdown =
           !quest.doneToday && !isMissed
-            ? getDueCountdown(quest.effectiveDueTime, now, dayView === 'today')
+            ? getDueCountdown(quest.effectiveDueTime, now, dayView === 'today' && !dayGone(quest, todayIso), occurrenceIso)
             : null;
         const why = isStrengthQuest(quest) ? workoutDisplay.why : getQuestWhyLine(quest);
 
@@ -259,6 +299,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
           <div
             key={quest.id}
             data-sensitive={quest.sensitive ? '' : undefined}
+            onFocus={onQuestFocus}
             className={`cs-quest-row cs-quest-prio-${quest.priority} ${quest.doneToday ? 'is-done' : ''} ${isMissed ? 'is-missed' : ''} ${countdown?.urgent ? 'is-urgent' : ''}`}
           >
             <Tooltip
@@ -317,46 +358,40 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
               </button>
               )}
               <div className="cs-quest-actions">
-                <QuestDueInput quest={quest} occurrenceIso={occurrenceIso} />
+                <QuestDueInput
+                  quest={quest}
+                  occurrenceIso={occurrenceIso}
+                  onMoved={() => setHeld((was) => was && { ...was, rows: was.rows.filter((r) => r.id !== quest.id) })}
+                />
                 <Tooltip content={remindsFor(quest) ? 'Timed reminder on (click to mute)' : 'Turn on timed reminder'}>
                   <button
                     type="button"
                     className={`cs-mini-btn ${remindsFor(quest) ? 'is-on' : ''}`}
                     onClick={() => void handleToggleReminder(quest)}
                     aria-label="Toggle reminder"
+                    aria-pressed={remindsFor(quest)}
                   >
-                    {remindsFor(quest) ? '🔔' : '🔕'}
+                    <img className={`cs-ink-icon ${remindsFor(quest) ? '' : 'is-off'}`} src={PAINTED_ART.uiBell} alt="" />
                   </button>
                 </Tooltip>
-                <Tooltip content={`Move to ${addDaysIso(viewDateIso, 1)}`}>
+                <Tooltip content={`Move to ${addDaysIso(dayOf(quest), 1)}`}>
                   <button
                     type="button"
                     className="cs-mini-btn"
-                    onClick={() => shiftQuestOccurrence(quest.id, viewDateIso, addDaysIso(viewDateIso, 1))}
+                    onClick={() => shiftQuestOccurrence(quest.id, dayOf(quest), addDaysIso(dayOf(quest), 1))}
                   >
                     +1d
                   </button>
                 </Tooltip>
               </div>
-              <div className="cs-outcome-group" role="group" aria-label={`Log outcome for ${quest.title}`}>
-                {OUTCOMES.map((o) => {
-                  const selected =
-                    outcome === o.id || (o.id === 'on_time' && quest.doneToday && !outcome);
-                  return (
-                    <button
-                      key={o.id}
-                      type="button"
-                      className={`cs-outcome-btn o-${o.id} ${selected ? 'is-selected' : ''}`}
-                      onClick={() => handleSetOutcome(quest, o.id)}
-                      aria-pressed={selected}
-                      aria-label={o.label}
-                      title={o.label}
-                    >
-                      <span className="cs-outcome-glyph" aria-hidden="true">{o.glyph}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <QuestTick
+                title={quest.title}
+                outcome={outcome ?? (quest.doneToday ? 'on_time' : undefined)}
+                onTick={() => handleTick(quest)}
+                onChoose={(o) => {
+                  if (o !== outcome) handleSetOutcome(quest, o);
+                }}
+              />
             </div>
           </div>
         );
@@ -373,7 +408,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
           >
             <span className="cs-quests-bang" aria-hidden="true">!</span>
             <span>Quests</span>
-            <span className="cs-heading-count">{scheduled.length} ↗</span>
+            <span className="cs-heading-count">{dayView === 'today' ? nowRows.length + split.upcoming.length : scheduled.length} ↗</span>
           </button>
         </Tooltip>
 
@@ -382,14 +417,14 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
             <button
               type="button"
               className={`cs-btn ${dayView === 'today' ? 'cs-btn-gold' : ''}`}
-              onClick={() => setDayView('today')}
+              onClick={() => { setHeld(undefined); setDayView('today'); }}
             >
               Today
             </button>
             <button
               type="button"
               className={`cs-btn ${dayView === 'tomorrow' ? 'cs-btn-gold' : ''}`}
-              onClick={() => setDayView('tomorrow')}
+              onClick={() => { setHeld(undefined); setDayView('tomorrow'); }}
             >
               Tomorrow
             </button>
@@ -400,7 +435,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
               <button
                 type="button"
                 className={`cs-btn ${sortMode === 'priority' ? 'cs-btn-gold' : ''}`}
-                onClick={() => setSortMode('priority')}
+                onClick={() => { setHeld(undefined); setSortMode('priority'); }}
               >
                 Priority
               </button>
@@ -409,7 +444,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
               <button
                 type="button"
                 className={`cs-btn ${sortMode === 'dayOrder' ? 'cs-btn-gold' : ''}`}
-                onClick={() => setSortMode('dayOrder')}
+                onClick={() => { setHeld(undefined); setSortMode('dayOrder'); }}
               >
                 Day Order
               </button>
@@ -433,7 +468,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
       {dayView === 'today' ? (
         <div className="cs-quest-split">
           <div className="cs-quest-col">
-            <div className="cs-quest-col-head">Now <span>{nowRows.length}</span></div>
+            <div className="cs-quest-col-head">Now <span>{split.doNow.filter(({ quest, dateIso }) => quest.completionStatus?.[tickDay(dateIso, todayIso)] !== 'missed').length}</span></div>
             <div className="cs-quest-list">
               {nowVisible.length === 0 ? <p className="cs-muted">Nothing due right now.</p> : nowVisible.map((q) => renderRow(q, q.occurrenceIso))}
             </div>
@@ -447,12 +482,12 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
             <div className="cs-quest-col-head">Later <span>{split.upcoming.length}</span></div>
             <ul className="cs-later-list">
               {laterVisible.map((item) => {
-                const whenStr = item.showFrom ?? item.dateIso ?? '';
+                const whenStr = dueAt(item);
                 const isTodayLater = whenStr.slice(0, 10) === todayIso;
-                const timePart = whenStr.length > 10 ? whenStr.slice(11, 16) : dueTimeForDate(item.quest, item.dateIso);
+                const timePart = whenStr.slice(11, 16) || undefined;
                 const laterCountdown = isTodayLater ? getDueCountdown(timePart, now, true) : null;
                 return (
-                <li key={`${item.quest.id}-${item.dateIso}`} className={`cs-later-item cs-quest-prio-${item.quest.priority}`} title={`Priority ${item.quest.priority}`}>
+                <li key={`${item.quest.id}-${item.dateIso}`} onFocus={onQuestFocus} className={`cs-later-item cs-quest-prio-${item.quest.priority}`} title={`Priority ${item.quest.priority}`}>
                   <button type="button" className="cs-later-row" onClick={() => onSelectQuest(item.quest.id)}>
                     <span className="cs-later-when">
                       {laterCountdown ? (
@@ -464,7 +499,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
                       )}
                     </span>
                     <span className="cs-later-title">
-                      {isStrengthQuest(item.quest) ? workoutDisplay.nextTitle : item.quest.title}
+                      {workoutDisplay.nextTitleFor(item.quest)}
                       {laterCountdown && timePart ? <small className="cs-later-time"> · {timePart}</small> : null}
                     </span>
                     {item.quest.kind === 'regular' && <QuestMiniStrip quest={item.quest} todayIso={todayIso} />}
@@ -479,9 +514,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
                       setQuestOutcome(item.quest.id, 'on_time', completionDate(item.quest, todayIso));
                       triggerSpark(item.quest.id);
                     }}
-                  >
-                    ✓
-                  </button>
+                  />
                 </li>
                 );
               })}
@@ -492,6 +525,7 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
                 {showAllLater ? 'Show top 3' : `Show ${split.upcoming.length - DEFAULT_VISIBLE} more`}
               </button>
             ) : null}
+            {elsewhereCount > 0 ? <button type="button" className="cs-link-action" onClick={onOpenDomain}>{elsewhereCount} with no date or further off</button> : null}
           </div>
         </div>
       ) : (
@@ -568,6 +602,8 @@ export function QuestBoard({ onOpenMainQuest, onSelectQuest, onOpenDomain }: Que
           >
             Cancel
           </button>
+          {!readWhen(undefined) ? null : <QuestSaid text={newTitle.trim()} asTyped={asTyped} onAsTyped={setAsTyped} sheet={sheet} todayIso={todayIso} />}
+          <ChatHelp said={[newTitle]} />
         </form>
       )}
     </section>

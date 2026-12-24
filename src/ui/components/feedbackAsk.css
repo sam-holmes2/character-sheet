@@ -1,0 +1,20 @@
+.cs-feedback-line { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; max-width: 600px; margin: 0.4rem auto; padding: 0 0.4rem 0 0.8rem; font-size: 1rem; color: var(--cs-ink); }
+.cs-feedback-line :is(a, .cs-feedback-link) { display: inline-block; padding: 0.6rem 0; color: inherit; text-decoration: underline; }
+.cs-feedback-line button:not(.cs-feedback-link) { min-width: 44px; min-height: 44px; border: 0; background: none; color: inherit; font-size: 1.1rem; cursor: pointer; }
+.cs-feedback-link { min-height: 44px; border: 0; background: none; font: inherit; cursor: pointer; }
+.cs-feedback-form { display: grid; gap: 0.9rem; margin-top: 0.8rem; font-size: 1rem; }
+.cs-feedback-form :is(p, dl, dd) { margin: 0; }
+.cs-feedback-form > label { display: grid; gap: 0.3rem; }
+.cs-feedback-form > label > :is(textarea, input) { width: 100%; min-height: 44px; font-size: 1rem; }
+.cs-feedback-form > label > textarea { min-height: 7rem; }
+.cs-feedback-form input[type='text'] { padding: 0.5rem 0.7rem; border: 1px solid var(--cs-brass); background: transparent; color: inherit; font-family: inherit; }
+.cs-feedback-form fieldset { display: grid; justify-items: start; gap: 0.6rem; min-width: 0; margin: 0; padding: 0.7rem 0.9rem 0.9rem; border: 1px solid currentColor; border-radius: 6px; }
+.cs-feedback-form img { display: block; max-width: 100%; max-height: 50vh; }
+.cs-feedback-form dt { margin-top: 0.7rem; font-weight: 700; }
+.cs-feedback-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cs-feedback-file { position: relative; display: inline-flex; align-items: center; min-height: 44px; }
+.cs-feedback-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.cs-feedback-file:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.cs-feedback-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; }
+.cs-feedback-actions .cs-btn { min-height: 44px; }
+.cs-backup-nudge a.cs-btn { display: inline-flex; align-items: center; text-decoration: none; }

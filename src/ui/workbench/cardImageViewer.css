@@ -13,8 +13,14 @@ dialog.cs-card-reader .cs-fullscreen-modal.cs-card-slot.is-fullscreen.is-viewing
 }
 dialog.cs-card-reader .cs-card-slot.is-fullscreen.is-viewing-image > div { width: 100%; min-width: 0; margin: 0; }
 .is-viewing-image .cs-card-slot-main > :is(
-  .cs-card-header, .cs-compass-refine, .cs-compass-labels, .cs-card-navigation, .cs-card-images
+  .cs-card-filter-panel, .cs-card-images
 ) { display: none; }
+/* Beside a big picture there is only room for the way back and on, and Close. */
+.is-viewing-image .cs-card-filter-toggle { display: none; }
+dialog.cs-card-reader .is-viewing-image .cs-card-header { gap: 8px; }
+.is-viewing-image .cs-compass-subject { display: none; }
+dialog.cs-card-reader .is-viewing-image .cs-card-header-end { flex: 0 0 auto; }
+.is-viewing-image .cs-card-navigation { order: 3; flex: 1 1 100%; justify-content: space-between; }
 dialog.cs-card-reader .cs-card-slot.is-fullscreen.is-viewing-image .cs-card-slot-main .cs-card-slot-answers {
   grid-template-columns: minmax(0, 1fr); padding-bottom: 24px;
 }

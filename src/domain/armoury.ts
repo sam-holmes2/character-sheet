@@ -66,7 +66,7 @@ const ARMOR: readonly Raw[] = [
   ['Cowl of Sleep', 'Good Sleep', 'A bedtime that leaves the next morning easier.'],
   ['Ring of Friendship', 'Friendship', 'Regular contact that does not need a big occasion.'],
   ['Satchel of Order', 'Useful Space', 'A home and desk that are easy to use.', 'satchel'],
-  ['Boots of Movement', 'Movement', 'Enough walking, stretching or training to feel at home in your body.'],
+  ['Boots of Movement', 'Movement', 'Enough walking, flexibility or training to feel at home in your body.'],
   ['Pack of Provisions', 'Good Food', 'Regular meals that leave you fuelled rather than sluggish.', 'satchel'],
   ['Potion of Rest', 'Rest', 'Real breaks during the day, not just the gap between tasks.', 'potion'],
   ['Purse of Plenty', 'Money Security', 'Enough slack that one surprise bill is not a crisis.', 'satchel'],

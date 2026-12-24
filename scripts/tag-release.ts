@@ -5,6 +5,8 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { missingRelease } from './latest-release.ts';
+import { releaseHold } from '../src/dev/releaseHold.ts';
 
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const tag = process.argv[2] ?? '';
@@ -12,6 +14,8 @@ const tag = process.argv[2] ?? '';
 if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error('Give a plain version such as v2.0.1');
 if (git('status', '--porcelain')) throw Error('Uncommitted files here. Run this in a clean checkout of main.');
 if (git('rev-parse', 'HEAD') !== git('rev-parse', 'origin/main')) throw Error('This is not the main that was pushed.');
+const missing = missingRelease() ?? releaseHold();
+if (missing) throw Error(missing);
 if (!existsSync('personal/samos-plugin') && !process.env.CS_LOCAL_DATA) throw Error('The private scan needs CS_LOCAL_DATA or the private overlay.');
 execFileSync('npm', ['run', 'build:android:assets'], { stdio: 'inherit' });
 if (git('status', '--porcelain')) throw Error('The build changed tracked files. Nothing was tagged.');

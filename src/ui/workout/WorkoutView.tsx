@@ -1,45 +1,68 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ACTIVITY_END_HOLD_MINS, WORKOUT_HOLD_MINS } from '../../domain/modeInference';
-import { makeId } from '../../domain/actions';
+import { ACTIVITY_END_HOLD_MINS, moveXpSince, WORKOUT_HOLD_MINS } from '../../domain/modeInference';
+import { makeId, type ActionResult } from '../../domain/actions';
 import type { SheetOperation } from '../../domain/types';
+import { logFields } from '../../domain/workoutFields';
 import {
-  isSport,
   workoutDayName,
   SECTION_META,
-  STRENGTH_RE,
   WORKOUT_DAYS,
   buildWorkoutPlan,
+  dayAsWorkout,
+  dayPatch,
+  finishedQuests,
+  isWorkoutDay,
   lastLogged,
-  openSession,
-  currentRoutines,
+  sessionToResume,
   newExerciseKey,
+  nextWorkout,
+  patchWorkoutPlan,
+  plannedWorkouts,
+  isStandalone,
+  isWorkoutDone,
   routineFor,
+  sectionOf,
+  routinesForSession,
+  savedExerciseKey,
+  savedWorkouts,
+  sessionName,
   startSession,
+  switchedDay,
   syncSessionToPlan,
   upsertSession,
+  withWorkout,
+  STANDALONE,
+  WORKOUT_SECTIONS,
+  type OpenWorkout,
+  type PlannedWorkout,
   type RoutineExercise,
-  type WorkoutRoutines,
+  type SavedWorkout,
+  type WorkoutPlan,
   type WorkoutDay,
   type WorkoutEntry,
-  type WorkoutSection,
+  type SessionListId,
+  type SessionRoutines,
   type WorkoutSession,
 } from '../../domain/workout';
+import { buildSparing, type BodyPart, type EquipmentId } from '../../domain/exerciseLibrary';
 import { useSheetStore } from '../../state/useSheetStore';
-import type { RoutineId } from '../../domain/workout';
 import { useEscapeClose } from '../components/useEscapeClose';
 import { movementSnippet, newBests } from '../../domain/trainingStats';
 import { getCapabilities } from '../capabilities';
 import { cancelRestTimerNotification, scheduleRestTimerNotification } from '../../adapters/nativeNotify';
 import { loadNativeNotifyPrefs } from '../../adapters/notify';
 import { isNativeApp } from '../../platform';
+import { joinOps, keepApartOps, separateOps } from '../../domain/splitWorkouts';
+import { earlierPieces, JoinedOriginals, JoinPreview, LeftoverWorkouts } from './SplitWorkouts';
+import { EquipmentPicker, WorkoutEditor } from './WorkoutBuilder';
 import './workout.css';
 
 const REST_OPTIONS = [60, 90, 120, 180] as const;
-const SECTIONS: WorkoutSection[] = ['warmup', 'main', 'cooldown'];
 
 function fmtClock(totalSecs: number): string {
   const s = Math.max(0, Math.round(totalSecs));
   const m = Math.floor(s / 60);
+  if (m >= 60) return `${Math.floor(m / 60)}h ${m % 60}m`;
   return `${m}:${String(s % 60).padStart(2, '0')}`;
 }
 
@@ -65,40 +88,68 @@ function beep(): void {
   }
 }
 
+/** What the builder is showing. `from` is the workout as it was opened, to tell whether anything would be lost. */
+type Building = { step: 'equipment' } | { step: 'edit'; workout: SavedWorkout; from: string; isNew: boolean; sore: readonly BodyPart[] };
+
 export interface WorkoutViewProps {
   open: boolean;
-  initialDay: WorkoutDay;
+  /** Open on the builder instead of the list. */
+  build?: OpenWorkout | null;
   onClose: () => void;
+  /** Says what a finished workout won. Without it, the notice beside Undo does. */
+  onFinished?: (name: string, won: ActionResult) => void;
 }
 
 /** CS-51 full-screen session: warm-up, the day's lift, cooldown. Big targets, readable from the floor. */
-export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
-  const { sheet, todayIso, applyOperations } = useSheetStore();
+export function WorkoutView({ open, build: opened, onClose, onFinished }: WorkoutViewProps) {
+  const { sheet, todayIso, applyOperations, syncModeXp, notify } = useSheetStore();
   const [session, setSession] = useState<WorkoutSession | null>(null);
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [adding, setAdding] = useState<RoutineId | null>(null);
+  const [detailed, setDetailed] = useState<readonly string[]>([]);
+  const [adding, setAdding] = useState<SessionListId | null>(null);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<WorkoutRoutines | null>(null);
+  const [draft, setDraft] = useState<SessionRoutines | null>(null);
   const [finishing, setFinishing] = useState(false);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  useEscapeClose(open, onClose);
+  const [building, setBuilding] = useState<Building | null>(null);
+  const [ordering, setOrdering] = useState(false);
+  /** Logs being looked at as one, and whether they changed since they were first shown. */
+  const [joining, setJoining] = useState<{ pieces: WorkoutSession[]; changed: boolean } | null>(null);
 
-  // Resume today's open session; otherwise show the picker (CS-68) and start nothing yet.
+  /** A joined workout whose original logs are being read. */
+  const [lookingAt, setLookingAt] = useState<WorkoutSession | null>(null);
+
+  const leaveBuilder = () => {
+    const unsaved = building?.step === 'edit' && JSON.stringify(building.workout) !== building.from;
+    if (unsaved && !window.confirm('Leave without saving? Your changes to this workout will be lost.')) return;
+    setBuilding(null);
+  };
+  /** Saves an exercise still being edited, then closes. Set below, once the workout is known. */
+  const saveEdits = useRef<() => void>(() => undefined);
+  saveEdits.current = () => undefined;
+  const close = () => {
+    saveEdits.current();
+    onClose();
+  };
+  useEscapeClose(open, lookingAt ? () => setLookingAt(null) : joining ? () => setJoining(null) : building ? leaveBuilder : close);
+
+  // Resume a session still going; otherwise show the picker (CS-68) and start nothing yet.
   useEffect(() => {
     if (!open) return;
     setDraft(null);
     setAdding(null);
     setExpanded(null);
+    setDetailed([]);
     setEditing(false);
     setFinishing(false);
-    // A session holding only a Brain dump (no exercises yet) still resumes, so the note is never orphaned (CS-273).
-    const existing =
-      openSession(sheet.workoutLog, todayIso) ??
-      [...(sheet.workoutLog ?? [])].reverse().find((s) => s.date === todayIso && !s.finishedAt && s.note?.trim()) ??
-      null;
+    setBuilding(opened ? { step: 'equipment' } : null);
+    setOrdering(false);
+    setJoining(null);
+    setLookingAt(null);
+    const existing = sessionToResume(sheet.workoutLog, todayIso);
     if (existing) {
       const synced = syncSessionToPlan(existing, sheet.quests, sheet.workoutPlan, sheet.workoutLog);
       setSession(synced);
@@ -112,11 +163,15 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  /** Starts a fresh session for the picked day and switches the header to Move. */
-  const begin = (day: WorkoutDay) => {
-    const fresh = startSession(sheet.quests, sheet.workoutPlan, sheet.workoutLog, day, todayIso, new Date(), makeId('workout'));
+  /** Opens a blank page for any other movement. Nothing is saved until something is written. */
+  const beginMisc = () => setSession(startSession(sheet.quests, sheet.workoutPlan, sheet.workoutLog, 'pull', todayIso, new Date(), makeId('workout'), STANDALONE.misc));
+
+  /** Starts a fresh session for the picked day or saved workout and switches the header to Move. */
+  const begin = (day: WorkoutDay, workoutId?: string, plan: WorkoutPlan | undefined = sheet.workoutPlan, before: SheetOperation[] = []) => {
+    const fresh = startSession(sheet.quests, plan, sheet.workoutLog, day, todayIso, new Date(), makeId('workout'), workoutId);
     setSession(fresh);
     applyOperations([
+      ...before,
       { type: 'saveWorkout', session: fresh },
       { type: 'logMode', entry: { mode: 'Move', startedAt: new Date().toISOString(), source: 'manual', holdMins: WORKOUT_HOLD_MINS } },
     ]);
@@ -160,37 +215,153 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
   };
 
   const persist = useCallback(
-    (next: WorkoutSession, extra: SheetOperation[] = []) => {
+    (next: WorkoutSession, extra: SheetOperation[] = []): ActionResult => {
       const update = extra.find((op) => op.type === 'setWorkoutPlan');
-      const workoutPlan = update ? { ...sheet.workoutPlan, ...update.patch } : sheet.workoutPlan;
+      const workoutPlan = update ? patchWorkoutPlan(sheet.workoutPlan, update.patch) : sheet.workoutPlan;
       setSession(next);
-      applyOperations([{ type: 'saveWorkout', session: next }, ...extra]);
+      const result = applyOperations([{ type: 'saveWorkout', session: next }, ...extra]);
       // Dev server only (loopback): mirror for the pt-review skill. Fails silently elsewhere.
       // Never from automated browsers (smoke, screenshots): their throwaway sessions would overwrite the local mirror.
       if (import.meta.env.DEV && !navigator.webdriver) {
         void getCapabilities().then((caps) => {
           if (!caps.workoutLog) return;
           return fetch('/__workout-log', {
+            signal: AbortSignal.timeout(20_000),
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ workoutLog: upsertSession(sheet.workoutLog, next), workoutPlan: workoutPlan ?? null }),
           });
         }).catch(() => {});
       }
+      return result;
     },
     [applyOperations, sheet.workoutLog, sheet.workoutPlan],
   );
 
   const planByKey = useMemo(() => {
-    const plan = session ? buildWorkoutPlan(sheet.quests, session.day, sheet.workoutPlan) : [];
+    const plan = session ? buildWorkoutPlan(sheet.quests, session.day, sheet.workoutPlan, session.workoutId) : [];
     return new Map(plan.map((p) => [p.key, p]));
-  }, [sheet.quests, sheet.workoutPlan, session?.day]);
+  }, [sheet.quests, sheet.workoutPlan, session?.day, session?.workoutId]);
 
   if (!open) return null;
 
+  const items = plannedWorkouts(sheet.quests, sheet.workoutPlan, sheet.workoutLog);
+
+  const edit = (workout: SavedWorkout, isNew: boolean, sore: readonly BodyPart[] = []) => setBuilding({ step: 'edit', workout, from: JSON.stringify(workout), isNew, sore });
+  const blank = (): SavedWorkout => ({ id: makeId('saved'), name: '', warmup: [], main: [], cooldown: [], updatedAt: '' });
+  const build = (equipment: EquipmentId[], sore: BodyPart[]) => {
+    const made = buildSparing(equipment, sore);
+    if (!made) return;
+    const names = new Set(items.map((w) => w.name));
+    let name = made.name;
+    for (let n = 2; names.has(name); n += 1) name = `${made.name} ${n}`;
+    edit({ ...blank(), ...made, name, equipment }, true, sore);
+  };
+
+  if (lookingAt) {
+    const separate = () => {
+      if (!window.confirm('Separate these logs again? Each goes back to how it was. Anything you changed since goes on the last one.')) return;
+      applyOperations(separateOps(lookingAt));
+      setLookingAt(null);
+    };
+    return (
+      <div className="cs-wo" role="dialog" aria-modal="true" aria-label="The original logs">
+        <JoinedOriginals session={lookingAt} plan={sheet.workoutPlan} onSeparate={separate} onBack={() => setLookingAt(null)} />
+      </div>
+    );
+  }
+
+  if (joining) {
+    const goingOn = !!session && joining.pieces.some((p) => p.id === session.id);
+    const confirm = (pieces: WorkoutSession[], joined: WorkoutSession) => {
+      const ops = joinOps(sheet.workoutLog, pieces, joined);
+      if (!ops) {
+        const now = joining.pieces.flatMap((p) => sheet.workoutLog?.find((s) => s.id === p.id) ?? []);
+        setJoining(now.length > 1 ? { pieces: now, changed: true } : null);
+        if (now.length < 2) notify('Those logs have already changed, so nothing was joined.', true);
+        return;
+      }
+      // Work from every piece counts, but a Quest one of them has ticked never pays again.
+      applyOperations([...ops, ...(joined.finishedAt ? finishedQuests(sheet, joined) : [])]);
+      if (goingOn && pieces.some((p) => p.id === session?.id)) setSession(joined);
+      setJoining(null);
+      notify(`Joined into one ${sessionName(sheet.workoutPlan, joined)} workout`);
+    };
+    return (
+      <div className="cs-wo" role="dialog" aria-modal="true" aria-label="Join workouts">
+        <JoinPreview key={JSON.stringify(joining.pieces)} pieces={joining.pieces} changed={joining.changed} plan={sheet.workoutPlan} goingOn={goingOn} onConfirm={confirm} onCancel={() => setJoining(null)} />
+      </div>
+    );
+  }
+
+  if (!session && building?.step === 'equipment') {
+    return (
+      <div className="cs-wo" role="dialog" aria-modal="true" aria-label="What do you have?">
+        <EquipmentPicker initial={opened?.equipment ?? sheet.workoutPlan?.equipment ?? []} initialSore={opened?.sore ?? []} onBuild={build} onBack={leaveBuilder} />
+      </div>
+    );
+  }
+
+  if (!session && building?.step === 'edit') {
+    const { workout, isNew } = building;
+    const planWith = (w: SavedWorkout): Partial<WorkoutPlan> => ({
+      workouts: withWorkout(sheet.workoutPlan, { ...w, updatedAt: new Date().toISOString() }),
+      ...(isNew && w.equipment ? { equipment: w.equipment } : {}),
+    });
+    const save = (start: boolean) => {
+      const named = (list: RoutineExercise[]) => list.filter((e) => e.name.trim());
+      const tidy = { ...workout, name: workout.name.trim(), warmup: named(workout.warmup), main: named(workout.main), cooldown: named(workout.cooldown) };
+      const day = isWorkoutDay(workout.id) ? workout.id : null;
+      const patch = day ? dayPatch(sheet.quests, sheet.workoutPlan, day, tidy) : planWith(tidy);
+      const op: SheetOperation = { type: 'setWorkoutPlan', patch };
+      setBuilding(null);
+      if (start) begin(day ?? 'pull', day ? undefined : workout.id, patchWorkoutPlan(sheet.workoutPlan, patch), [op]);
+      else applyOperations([op]);
+    };
+    const remove = () => {
+      const { id } = workout;
+      const saved = savedWorkouts(sheet.workoutPlan).find((w) => w.id === id);
+      const name = items.find((i) => i.id === id)?.name;
+      if (!name || !window.confirm(`Remove ${name}? Sessions you have logged with it stay.`)) return;
+      const patch = isWorkoutDay(id)
+        ? { removedDays: [...(sheet.workoutPlan?.removedDays ?? []).filter((d) => d !== id), id] }
+        : saved && planWith({ ...saved, removedAt: new Date().toISOString() });
+      if (patch) applyOperations([{ type: 'setWorkoutPlan', patch }]);
+      setBuilding(null);
+    };
+    return (
+      <div className="cs-wo" role="dialog" aria-modal="true" aria-label={isNew ? 'New workout' : 'Edit workout'}>
+        <WorkoutEditor
+          sore={building.sore}
+          workout={workout}
+          plan={sheet.workoutPlan}
+          isNew={isNew}
+          sharedWith={isWorkoutDay(workout.id) ? items.find((i) => i.id !== workout.id && !i.workoutId)?.name : undefined}
+          onChange={(next) => setBuilding({ ...building, workout: next })}
+          onSave={save}
+          onRemove={remove}
+          onBack={leaveBuilder}
+        />
+      </div>
+    );
+  }
+
   if (!session) {
-    const lastOf = (d: WorkoutDay) =>
-      [...(sheet.workoutLog ?? [])].filter((s) => s.day === d && s.finishedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]?.date;
+    const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const lastDone = (of: (s: WorkoutSession) => boolean) =>
+      [...(sheet.workoutLog ?? [])].filter((s) => of(s) && (isWorkoutDone(s) || (s.finishedAt && isStandalone(s.workoutId)))).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]?.date;
+    const meta = (count: number, last: string | undefined) =>
+      `${count ? `${count} exercise${count === 1 ? '' : 's'}` : 'Tap to add exercises'}${last ? ` · last done ${shortDay(last)}` : ''}`;
+    const next = nextWorkout(sheet.quests, sheet.workoutPlan, sheet.workoutLog);
+    const move = (i: number, dir: -1 | 1) => {
+      const order = items.map((w) => w.id);
+      [order[i], order[i + dir]] = [order[i + dir]!, order[i]!];
+      applyOperations([{ type: 'setWorkoutPlan', patch: { order } }]);
+    };
+    const change = (w: PlannedWorkout) => {
+      const saved = w.workoutId ? savedWorkouts(sheet.workoutPlan).find((x) => x.id === w.workoutId) : dayAsWorkout(sheet.quests, sheet.workoutPlan, w.day);
+      if (saved) edit(saved, false);
+    };
     return (
       <div className="cs-wo" role="dialog" aria-modal="true" aria-label="Pick a workout">
         <header className="cs-wo-top">
@@ -200,28 +371,68 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
           </button>
         </header>
         <div className="cs-wo-pick">
-          {WORKOUT_DAYS.map((d) => {
-            const last = lastOf(d);
-            const count = buildWorkoutPlan(sheet.quests, d, sheet.workoutPlan).length;
-            return (
-              <button key={d} type="button" className={`cs-wo-pick-btn ${d === initialDay ? 'is-next' : ''}`} onClick={() => begin(d)}>
-                <span className="cs-wo-pick-name">{workoutDayName(sheet.workoutPlan, d)}</span>
-                {d === initialDay && <span className="cs-wo-pick-badge">Up next</span>}
+          {items.map((w, i) => (
+            <div key={w.id} className={`cs-wo-pick-saved ${ordering ? 'is-ordering' : ''}`}>
+              <button type="button" className={`cs-wo-pick-btn ${w.id === next?.id ? 'is-next' : ''}`} onClick={() => begin(w.day, w.workoutId)}>
+                <span className="cs-wo-pick-name">{w.name}</span>
+                {w.id === next?.id && <span className="cs-wo-pick-badge">Up next</span>}
                 <span className="cs-wo-pick-meta">
-                  {count} exercises · {last ? `last ${last.slice(5)}` : 'not done yet'}
+                  {meta(w.exercises, lastDone((s) => (s.workoutId ?? s.day) === w.id))}
                 </span>
+              </button>
+              {ordering ? (
+                <div className="cs-wo-pick-move">
+                  <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${w.name} earlier`}>↑</button>
+                  <button type="button" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${w.name} later`}>↓</button>
+                </div>
+              ) : <button type="button" className="cs-wo-pick-edit" onClick={() => change(w)} aria-label={`Edit ${w.name}`}>Edit</button>}
+            </div>
+          ))}
+          {items.length > 1 && (
+            <button type="button" className="cs-wo-pick-order" aria-pressed={ordering} onClick={() => setOrdering(!ordering)}>{ordering ? 'Done' : 'Change order'}</button>
+          )}
+          {([['mobility', 'Mobility', 'Loosen up, pick what you fancy'], ['flexibility', 'Flexibility', 'Ease off, pick what you fancy'], ['misc', 'Misc', 'Write down any other movement, such as a hike']] as const).map(([id, name, hint]) => {
+            const last = lastDone((s) => s.workoutId === STANDALONE[id]);
+            return (
+              <button key={id} type="button" className="cs-wo-pick-btn" onClick={() => (id === 'misc' ? beginMisc() : begin('pull', STANDALONE[id]))}>
+                <span className="cs-wo-pick-name">{name}</span>
+                <span className="cs-wo-pick-meta">{hint}{last ? ` · last done ${shortDay(last)}` : ''}</span>
               </button>
             );
           })}
+          <button type="button" className="cs-wo-pick-btn is-add" onClick={() => setBuilding({ step: 'equipment' })}>
+            <span className="cs-wo-pick-name">Build me a workout</span>
+            <span className="cs-wo-pick-meta">Tick the equipment you have, or none</span>
+          </button>
+          <button type="button" className="cs-wo-pick-btn is-add" onClick={() => edit(blank(), true)}>
+            <span className="cs-wo-pick-name">Make my own</span>
+            <span className="cs-wo-pick-meta">Choose every exercise yourself</span>
+          </button>
         </div>
-        <MovementSnippetCard log={sheet.workoutLog} todayIso={todayIso} />
+        <LeftoverWorkouts
+          log={sheet.workoutLog}
+          plan={sheet.workoutPlan}
+          now={now}
+          onJoin={(pieces) => setJoining({ pieces, changed: false })}
+          onKeepApart={(pieces) => applyOperations(keepApartOps(pieces))}
+          onCarryOn={(s) => setSession(syncSessionToPlan(s, sheet.quests, sheet.workoutPlan, sheet.workoutLog))}
+          onFinish={(s) => {
+            const done = { ...s, finishedAt: new Date().toISOString() };
+            applyOperations([{ type: 'saveWorkout', session: done }, ...finishedQuests(sheet, done)]);
+          }}
+          onLookBack={setLookingAt}
+        />
+        {(items.length > 0 || !!sheet.workoutLog?.length) && <MovementSnippetCard log={sheet.workoutLog} todayIso={todayIso} />}
       </div>
     );
   }
 
   const entries = session.entries;
+  const standalone = isStandalone(session.workoutId);
+  // A finisher is optional, so it counts only once it is done.
+  const counted = entries.filter((e) => e.done || !e.finisher).length;
   const doneCount = entries.filter((e) => e.done).length;
-  const nextKey = entries.find((e) => !e.done)?.key ?? null;
+  const nextKey = entries.find((e) => !e.done && !e.finisher)?.key ?? null;
   const elapsed = (now - Date.parse(session.startedAt)) / 1000;
 
   const patchEntry = (key: string, patch: Partial<WorkoutEntry>, save: boolean) => {
@@ -245,13 +456,10 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
 
   const switchDay = (day: WorkoutDay) => {
     if (day === session.day) return;
-    const loggedLift = entries.some((e) => e.section === 'main' && (e.done || e.reps || e.note || e.weightEdited));
-    if (loggedLift && !window.confirm('Switch workout? This replaces today’s lifting entries. Warm-up and cooldown stay.')) return;
+    const loggedLift = entries.some((e) => sectionOf(e) === 'main' && (e.done || e.reps || e.note || e.weightEdited));
+    if (loggedLift && !window.confirm('Switch workout? This replaces today’s lifting entries. Warm-up, finisher and cooldown stay.')) return;
     const fresh = startSession(sheet.quests, sheet.workoutPlan, sheet.workoutLog, day, todayIso, new Date(), session.id);
-    // Keep warm-up and cooldown progress; only the lift changes.
-    const keep = new Map(entries.filter((e) => e.section !== 'main').map((e) => [e.key, e]));
-    // The Brain dump belongs to the session, not the day: carry it across (CS-273).
-    persist({ ...fresh, startedAt: session.startedAt, note: session.note, entries: fresh.entries.map((e) => keep.get(e.key) ?? e) });
+    persist(switchedDay(session, fresh));
   };
 
   /** Saves the Brain dump on every keystroke so a reload or crash keeps the latest draft (CS-273). */
@@ -265,36 +473,52 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
 
   const completeFinish = () => {
     const finished = { ...session, finishedAt: new Date().toISOString() };
-    const ops: SheetOperation[] = [];
-    const strength = sheet.quests.find((q) => q.kind === 'regular' && !isSport(q.title) && STRENGTH_RE.test(q.title));
-    const mobility = sheet.quests.find((q) => q.kind === 'regular' && /mobility/i.test(q.title));
-    if (strength && entries.some((e) => e.section === 'main' && e.done)) {
-      ops.push({ type: 'setQuestOutcome', questId: strength.id, outcome: 'on_time', dateIso: todayIso });
-    }
-    if (mobility && entries.some((e) => e.section !== 'main' && e.done)) {
-      ops.push({ type: 'setQuestOutcome', questId: mobility.id, outcome: 'on_time', dateIso: todayIso });
-    }
-    ops.push({ type: 'logMode', entry: { mode: 'Move', startedAt: new Date().toISOString(), source: 'manual', holdMins: ACTIVITY_END_HOLD_MINS } });
-    persist(finished, ops);
+    const quests = persist(finished, [
+      ...finishedQuests(sheet, session),
+      { type: 'logMode', entry: { mode: 'Move', startedAt: new Date().toISOString(), source: 'manual', holdMins: ACTIVITY_END_HOLD_MINS } },
+    ]);
+    // Time moving pays too, topped up each minute without a word. Pay the last of it now, and say it with the rest.
+    const at = new Date();
+    syncModeXp(todayIso, new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime(), at.getTime());
+    const won = { ...quests, xpGained: quests.xpGained + moveXpSince(quests.sheet.modeLog, Date.parse(session.startedAt), at.getTime()) };
+    // A day nobody has named has no name worth saying.
+    const name = session.workoutId || sheet.workoutPlan?.dayNames?.[session.day] ? sessionName(sheet.workoutPlan, session) : 'Workout';
+    if (onFinished) onFinished(name, won);
+    else notify(`Completed "${name}"${won.xpGained > 0 ? ` (+${won.xpGained} XP)` : ''}`);
     stopRestTimer();
     setFinishing(false);
     onClose();
   };
 
   // ---- Inline editing of the routines (names, default weight, cue, order) ----
-  const routines = draft ?? currentRoutines(sheet.quests, sheet.workoutPlan);
-  const commitRoutines = (next: WorkoutRoutines) => {
-    setDraft(null);
-    const plan = { ...sheet.workoutPlan, routines: next };
-    const synced = syncSessionToPlan(session, sheet.quests, plan, sheet.workoutLog);
-    persist(synced, [{ type: 'setWorkoutPlan', patch: { routines: next } }]);
+  const routines = draft ?? routinesForSession(sheet.quests, sheet.workoutPlan, session.workoutId);
+  const followed = session.workoutId ? sheet.workoutPlan?.workouts?.find((w) => w.id === session.workoutId) : undefined;
+  /** A saved workout's edits go back to that workout. They never touch the pull and push routines. */
+  const routinesPatch = ({ finisher, ...next }: SessionRoutines): Partial<WorkoutPlan> => {
+    const had = sheet.workoutPlan?.finishers;
+    const finishers = finisher === had || (!had && !finisher.length) ? {} : { finishers: finisher };
+    if (!session.workoutId) return { routines: next, ...finishers };
+    if (!followed) return {};
+    return {
+      workouts: withWorkout(sheet.workoutPlan, {
+        ...followed, warmup: next.warmup, main: next.pull, cooldown: next.cooldown, updatedAt: new Date().toISOString(),
+      }),
+      ...finishers,
+    };
   };
-  const patchDraft = (id: RoutineId, key: string, patch: Partial<RoutineExercise>) => {
+  const commitRoutines = (next: SessionRoutines) => {
+    setDraft(null);
+    const patch = routinesPatch(next);
+    const synced = syncSessionToPlan(session, sheet.quests, patchWorkoutPlan(sheet.workoutPlan, patch), sheet.workoutLog);
+    persist(synced, [{ type: 'setWorkoutPlan', patch }]);
+  };
+  saveEdits.current = () => { if (editing && draft) commitRoutines(draft); };
+  const patchDraft = (id: SessionListId, key: string, patch: Partial<RoutineExercise>) => {
     const updated = { ...routines, [id]: routines[id].map((x) => (x.key === key ? { ...x, ...patch } : x)) };
     setDraft(updated);
-    if (!editing) applyOperations([{ type: 'setWorkoutPlan', patch: { routines: updated } }]);
+    if (!editing) applyOperations([{ type: 'setWorkoutPlan', patch: routinesPatch(updated) }]);
   };
-  const moveEx = (id: RoutineId, key: string, dir: -1 | 1) => {
+  const moveEx = (id: SessionListId, key: string, dir: -1 | 1) => {
     const list = [...routines[id]];
     const i = list.findIndex((x) => x.key === key);
     const j = i + dir;
@@ -302,21 +526,59 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
     [list[i], list[j]] = [list[j]!, list[i]!];
     commitRoutines({ ...routines, [id]: list });
   };
-  const removeEx = (id: RoutineId, key: string) => {
+  const removeEx = (id: SessionListId, key: string) => {
     commitRoutines({ ...routines, [id]: routines[id].filter((x) => x.key !== key) });
   };
-  const addEx = (id: RoutineId, name = 'New exercise') => {
-    const key = newExerciseKey(routines, id, `${name}-${Date.now().toString(36)}`);
+  const addEx = (id: SessionListId, name = 'New exercise') => {
+    if (standalone) {
+      // It reads other workouts' lists, so an addition is for today.
+      const key = savedExerciseKey(sheet.workoutPlan, name, entries.map((e) => e.key));
+      persist({ ...session, entries: [...entries, { key, name, section: id === 'warmup' ? 'warmup' : 'cooldown', done: false }] });
+      return;
+    }
+    const key = session.workoutId && id !== 'finisher'
+      ? savedExerciseKey(sheet.workoutPlan, name, [...entries, ...routines.warmup, ...routines.pull, ...routines.cooldown].map((e) => e.key))
+      : newExerciseKey(routines, id, `${name}-${Date.now().toString(36)}`);
     commitRoutines({ ...routines, [id]: [...routines[id], { key, name }] });
   };
 
+  if (session.workoutId === STANDALONE.misc) {
+    const written = !!session.note?.trim();
+    const leave = (ops: SheetOperation[], said?: string) => {
+      if (ops.length) applyOperations(ops);
+      if (said) notify(said);
+      setSession(null);
+      onClose();
+    };
+    return (
+      <div className="cs-wo" role="dialog" aria-modal="true" aria-label="Misc">
+        <header className="cs-wo-top">
+          <h1 className="cs-wo-pick-title">Misc</h1>
+          <button type="button" className="cs-wo-close" onClick={onClose} aria-label="Close, keep what I wrote">✕</button>
+        </header>
+        <div className="cs-wo-body">
+          <label className="cs-wo-session-note">What did you do?
+            <textarea rows={5} autoFocus value={session.note ?? ''} placeholder="Such as a hike, a swim or dancing in the kitchen" onChange={(ev) => patchNote(ev.target.value)} />
+          </label>
+          <button type="button" className="cs-wo-finish is-bottom" disabled={!written} onClick={() => leave([{ type: 'saveWorkout', session: { ...session, finishedAt: new Date().toISOString() } }], 'Saved to your log')}>Save to log</button>
+          <button type="button" className="cs-wo-discard" onClick={() => {
+            if (written && !window.confirm('Discard this? What you wrote will be lost.')) return;
+            leave(sheet.workoutLog?.some((s) => s.id === session.id) ? [{ type: 'discardWorkout', sessionId: session.id }] : []);
+          }}>Discard</button>
+        </div>
+      </div>
+    );
+  }
+
   const review = sheet.workoutPlan?.reviewNote;
+  const earlier = earlierPieces(sheet.workoutLog, session);
+  const days = WORKOUT_DAYS.filter((d) => d === session.day || items.some((i) => i.id === d));
 
   return (
     <div className="cs-wo" role="dialog" aria-modal="true" aria-label="Workout">
       <header className="cs-wo-top">
-        <div className="cs-wo-days" role="group" aria-label="Workout day">
-          {WORKOUT_DAYS.map((d) => (
+        {session.workoutId || days.length < 2 ? <h1 className="cs-wo-pick-title">{sessionName(sheet.workoutPlan, session)}</h1> : <div className="cs-wo-days" role="group" aria-label="Workout day">
+          {days.map((d) => (
             <button
               key={d}
               type="button"
@@ -327,10 +589,10 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
               {workoutDayName(sheet.workoutPlan, d)}
             </button>
           ))}
-        </div>
+        </div>}
         <div className="cs-wo-clock" aria-label="Session time">{fmtClock(elapsed)}</div>
         <div className="cs-wo-count">
-          {doneCount}/{entries.length}
+          {doneCount}/{counted}
         </div>
         <div className="cs-wo-rest">
           {restLeft !== null ? (
@@ -345,7 +607,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
             ))
           )}
         </div>
-        <button
+        {!standalone && <button
           type="button"
           className={`cs-wo-editbtn ${editing ? 'is-on' : ''}`}
           onClick={() => {
@@ -355,29 +617,39 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
           aria-pressed={editing}
         >
           {editing ? 'Done' : 'Edit'}
-        </button>
+        </button>}
         <button type="button" className="cs-wo-finish" onClick={finish}>
           Finish
         </button>
-        <button type="button" className="cs-wo-close" onClick={onClose} aria-label="Close, keep session open">
+        <button type="button" className="cs-wo-close" onClick={close} aria-label="Close, keep session open">
           ✕
         </button>
       </header>
       <div className="cs-wo-progress" aria-hidden="true">
-        <span style={{ width: `${entries.length ? (doneCount / entries.length) * 100 : 0}%` }} />
+        <span style={{ width: `${counted ? (doneCount / counted) * 100 : 0}%` }} />
       </div>
 
       <div className="cs-wo-body">
-        {review && <p className="cs-wo-review">PT: {review}</p>}
+        {standalone && <p className="cs-wo-empty">These come from your workouts’ {session.workoutId === STANDALONE.mobility ? 'warm-ups' : 'cooldowns'}. Change them there.</p>}
+        {review && !standalone && <p className="cs-wo-review">PT: {review}</p>}
+        {earlier.length > 0 && (
+          <div className="cs-wo-leftover" role="group" aria-label="Logged earlier">
+            <p>You’ve already logged some of this workout. Is this the same one?</p>
+            <div className="cs-wo-edit-actions">
+              <button type="button" onClick={() => setJoining({ pieces: [...earlier, sheet.workoutLog?.find((s) => s.id === session.id) ?? session], changed: false })}>Join into one</button>
+              <button type="button" onClick={() => persist({ ...session, keptApart: true })}>Keep separate</button>
+            </div>
+          </div>
+        )}
         {entries.length === 0 && !editing && (
           <p className="cs-wo-empty">
             Use Add exercise below to start your routine.
           </p>
         )}
-        {SECTIONS.map((section) => {
-          const rows = entries.filter((e) => e.section === section);
+        {WORKOUT_SECTIONS.filter((s) => !standalone || s === (session.workoutId === STANDALONE.mobility ? 'warmup' : 'cooldown')).map((section) => {
+          const rows = entries.filter((e) => sectionOf(e) === section);
           const meta = SECTION_META[section];
-          const label = section === 'main' ? `${workoutDayName(sheet.workoutPlan, session.day)} ${meta.label.toLowerCase()}` : meta.label;
+          const label = section === 'main' && !session.workoutId ? `${workoutDayName(sheet.workoutPlan, session.day)} ${meta.label.toLowerCase()}` : standalone ? 'Pick what you fancy' : meta.label;
           const id = routineFor(section, session.day);
           if (editing) {
             const list = routines[id];
@@ -427,7 +699,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
             <section key={section} className={`cs-wo-section is-${section}`}>
               <h2 className="cs-wo-h">
                 {label}
-                <span>{meta.hint}</span>
+                {!standalone && <span>{meta.hint}</span>}
               </h2>
               {rows.map((e) => {
                 const plan = planByKey.get(e.key);
@@ -435,8 +707,15 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
                 const isNext = e.key === nextKey;
                 const isOpen = expanded === e.key;
                 const index = routines[id].findIndex((x) => x.key === e.key);
-                const exercise = routines[id][index];
-                const goal = exercise && [exercise.nextWeight, exercise.nextReps && exercise.nextReps + ' reps', exercise.nextNote].filter(Boolean).join(' · ');
+                const exercise = standalone ? undefined : routines[id][index];
+                const fields = logFields(e, exercise, last);
+                const unit = fields.amount.toLowerCase();
+                const allBoxes = detailed.includes(e.key) || fields.startsOpen;
+                const showDetails = () => setDetailed((d) => (d.includes(e.key) ? d : [...d, e.key]));
+                const showWeight = allBoxes || fields.showWeight;
+                const showAmount = allBoxes || fields.showAmount;
+                const hasLast = !!last && !!(last.weight || last.reps || last.note);
+                const goal = exercise && [exercise.nextWeight, exercise.nextReps && `${exercise.nextReps}${unit === 'distance' ? '' : ` ${unit}`}`, exercise.nextNote].filter(Boolean).join(' · ');
                 return (
                   <div
                     key={e.key}
@@ -457,40 +736,42 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
                     <div className="cs-wo-main">
                       <button type="button" className="cs-wo-name" onClick={() => setExpanded(isOpen ? null : e.key)}>
                         {e.name}
-                        {!exercise && <span className="cs-wo-weight">Today only</span>}
+                        {(standalone ? !plan : !exercise) && <span className="cs-wo-weight">Today only</span>}
                       </button>
                       {plan?.cue && <div className="cs-wo-cue">{plan.cue}</div>}
                       {plan?.target && <div className="cs-wo-target">Aim: {plan.target}</div>}
-                      <div className="cs-wo-compare">
+                      {(showAmount || hasLast) && <div className="cs-wo-compare">
                       <div className="cs-wo-lastcol" role="group" aria-label={`Last time for ${e.name}`}>
                         <div className="cs-wo-col-h">Last time{last ? ` · ${last.date.slice(5)}` : ''}</div>
-                        {last && (last.weight || last.reps || last.note) ? (
+                        {hasLast ? (
                           <dl>
                             {last.weight && <><dt>Weight</dt><dd>{last.weight}</dd></>}
-                            {last.reps && <><dt>Reps</dt><dd>{last.reps}</dd></>}
+                            {last.reps && <><dt>{fields.amount}</dt><dd>{last.reps}</dd></>}
                             {last.note && <><dt>Notes</dt><dd>{last.note}</dd></>}
                           </dl>
                         ) : <p className="cs-wo-snippet-empty">No earlier result</p>}
                       </div>
-                      <div className="cs-wo-todaycol">
+                      {showAmount && <div className="cs-wo-todaycol">
                       <div className="cs-wo-col-h">Today</div>
-                      <div className="cs-wo-fields cs-wo-set">
-                        <label>Weight<input aria-label={`Weight for ${e.name}`} value={e.weight ?? ''} placeholder="—"
-                          onChange={(ev) => patchEntry(e.key, { weight: ev.target.value, weightEdited: true }, false)} onBlur={() => persist(session)} /></label>
-                        <label className="cs-wo-inline-reps">Reps<input aria-label={`Reps for ${e.name}`} value={e.reps ?? ''} placeholder="—"
+                      {/* Open for good once used, so clearing a box never folds it away mid-edit. */}
+                      <div className={`cs-wo-fields cs-wo-set ${allBoxes ? '' : 'is-short'}`} onFocus={allBoxes ? showDetails : undefined}>
+                        {showWeight && <label>Weight<input aria-label={`Weight for ${e.name}`} value={e.weight ?? ''} placeholder="—"
+                          onChange={(ev) => patchEntry(e.key, { weight: ev.target.value, weightEdited: true }, false)} onBlur={() => persist(session)} /></label>}
+                        <label className="cs-wo-inline-reps">{fields.amount}<input aria-label={`${fields.amount} for ${e.name}`} value={e.reps ?? ''} placeholder="—"
                           onChange={(ev) => patchEntry(e.key, { reps: ev.target.value }, false)} onBlur={() => persist(session)} /></label>
-                        <label>Notes<textarea rows={1} aria-label={`Notes for ${e.name}`} value={e.note ?? ''} placeholder="How did it feel?"
-                          onChange={(ev) => patchEntry(e.key, { note: ev.target.value }, false)} onBlur={() => persist(session)} /></label>
+                        {allBoxes && <label>Notes<textarea rows={1} autoFocus={detailed.includes(e.key) && !fields.startsOpen} aria-label={`Notes for ${e.name}`} value={e.note ?? ''} placeholder="How did it feel?"
+                          onChange={(ev) => patchEntry(e.key, { note: ev.target.value }, false)} onBlur={() => persist(session)} /></label>}
                       </div>
-                      </div>
-                      </div>
+                      </div>}
+                      </div>}
+                      {!allBoxes && <button type="button" className="cs-wo-details" aria-label={`Add details for ${e.name}`} onClick={showDetails}>Add details</button>}
                       {exercise && <>
                         <button type="button" className="cs-wo-plan-toggle" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : e.key)}>
                           {isOpen ? '▾' : '▸'} Next time & order{goal && !isOpen ? ' · ' + goal : ''}
                         </button>
                         {isOpen && <div className="cs-wo-plan">
                           <div className="cs-wo-fields cs-wo-set">
-                            {([['nextWeight', 'Weight'], ['nextReps', 'Reps'], ['nextNote', 'Note']] as const).map(([field, title]) => (
+                            {([['nextWeight', 'Weight'], ['nextReps', fields.amount], ['nextNote', 'Note']] as const).map(([field, title]) => (
                               <label key={field}>Next {title.toLowerCase()}
                                 <input aria-label={`Next ${title.toLowerCase()} for ${e.name}`} value={exercise[field] ?? ''}
                                   placeholder={field === 'nextWeight' ? e.weight || '—' : '—'}
@@ -558,7 +839,7 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
           <div className="cs-wo-finish-panel" role="dialog" aria-label="Finish workout">
             <h2>How did it go?</h2>
             <p className="cs-wo-finish-sum">
-              {doneCount}/{entries.length} done · {fmtClock(elapsed)}
+              {doneCount}/{counted} done · {fmtClock(elapsed)}
             </p>
             {bests.length > 0 && (
               <ul className="cs-wo-bests" aria-label="New personal bests">
@@ -593,21 +874,23 @@ export function WorkoutView({ open, initialDay, onClose }: WorkoutViewProps) {
   );
 }
 
-/** CS-90: recent lift trend and this week's Pull/Push, where a workout starts. Positive signals only. */
+/** CS-90: recent lift trend and this week's workouts, where a workout starts. Positive signals only. */
 function MovementSnippetCard({ log, todayIso }: { log: readonly WorkoutSession[] | undefined; todayIso: string }) {
   const snip = useMemo(() => movementSnippet(log, todayIso), [log, todayIso]);
-  const maxWeek = Math.max(1, ...snip.weeks.map((w) => w.pull + w.push));
+  const total = (w: { pull: number; push: number; other: number }) => w.pull + w.push + w.other;
+  const maxWeek = Math.max(1, ...snip.weeks.map(total));
+  const count = total(snip.thisWeek);
   const fmt = (v: number, metric: 'load' | 'reps') => (metric === 'load' ? `${v}kg` : `${v} reps`);
   return (
     <section className="cs-wo-snippet" aria-label="Movement progress">
       <div className="cs-wo-snippet-week">
         <span className="cs-wo-snippet-label">This week</span>
         <span className="cs-wo-snippet-count">
-          Pull {snip.thisWeek.pull} · Push {snip.thisWeek.push}
+          {`${count} workout${count === 1 ? '' : 's'}`}
         </span>
         <span className="cs-wo-snippet-bars" aria-hidden="true">
           {snip.weeks.map((w) => (
-            <span key={w.weekStart} className="cs-wo-snippet-bar" style={{ height: `${Math.max(8, ((w.pull + w.push) / maxWeek) * 100)}%` }} title={`w/c ${w.weekStart.slice(5)}: ${w.pull + w.push}`} />
+            <span key={w.weekStart} className="cs-wo-snippet-bar" style={{ height: `${Math.max(8, (total(w) / maxWeek) * 100)}%` }} title={`w/c ${w.weekStart.slice(5)}: ${total(w)}`} />
           ))}
         </span>
       </div>

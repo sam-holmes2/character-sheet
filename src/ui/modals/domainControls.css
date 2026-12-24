@@ -1,0 +1,56 @@
+/*
+ * CS-479: Skills and Enemies pop-out controls read at 16px with 44px targets (CS-478 compact trial).
+ * Scoped to the two domain dialogs by exact label and their direct modal child, so Camp, Compass,
+ * card readers and the CS-431 quadrant charts keep their own styles. Portrait and chart sizes are
+ * untouched. !important beats the views' inline font sizes. Labels may wrap when text is enlarged.
+ */
+div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal > .cs-fullscreen-head {
+  flex-wrap: wrap;
+}
+
+div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal > .cs-fullscreen-head > div:last-child {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal
+  > :is(.cs-fullscreen-head, .cs-fullscreen-toolbar) :is(.csm-esc, p, .cs-sort-toggles > span) {
+  font-size: 1rem !important;
+}
+
+div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal
+  > :is(.cs-fullscreen-head, .cs-fullscreen-toolbar) .cs-btn,
+div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal
+  > div > .cs-btn-gold {
+  font-size: 1rem;
+  min-width: 44px;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Compact spacing keeps the card grid as high on phones as before the larger targets. */
+@media (max-width: 600px) {
+  div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal {
+    gap: 8px;
+  }
+  div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal
+    > .cs-fullscreen-head + div:has(> .cs-btn-gold) {
+    margin-bottom: 0 !important;
+  }
+  div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal > .cs-fullscreen-toolbar {
+    gap: 5px;
+  }
+  div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal > .cs-fullscreen-toolbar .cs-btn {
+    padding: 4px;
+  }
+  div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal > .cs-fullscreen-toolbar .cs-sort-toggles {
+    width: 100%;
+    margin: 0;
+    flex-wrap: nowrap;
+  }
+  div.cs-backdrop-fullscreen[role="dialog"]:is([aria-label="Skills"], [aria-label="Enemies"]):where(:not(.cs-card-reader)) > .cs-fullscreen-modal > .cs-fullscreen-toolbar .cs-sort-toggles button {
+    flex: 1;
+    line-height: 1.15;
+  }
+}

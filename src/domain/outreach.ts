@@ -2,11 +2,13 @@
  * CS-164: the sheet messaging first. It writes its next few messages while the app is open and the phone
  * shows them later, so nothing runs in the background and no server is needed. Everything here is pure.
  */
+import { dayOf, localDay } from './localDay';
 import { isTender } from './recall';
 import { isQuestDone, remindsFor } from './questSchedule';
 import { shiftOutOfQuietHours } from './notificationPlan';
 import { parseHHMM } from './activityMenu';
-import { SAFETY, type Companion } from './companion';
+import { coachRules, SAFETY, type Companion } from './companion';
+import { modeOf, voiceOf } from './modes';
 import { sheetForAI } from './egress';
 import type { SheetV2 } from './types';
 
@@ -89,12 +91,6 @@ export interface Outreach {
 export const NEW_OUTREACH: Outreach = { prefs: DEFAULT_OUTREACH, asked: false, paused: false, planned: [], startedMs: 0, lastSentMs: 0, writtenMs: 0, triedMs: 0, talkedMs: 0, followed: [], tapped: false };
 
 const HOUR = 3_600_000;
-const pad = (n: number) => String(n).padStart(2, '0');
-export const localDay = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
-
 /** The subject of a recap. Its words come from the chat, so Google is never asked to write one. */
 export const RECAP = 'recap';
 const RECAP_MAX = 240;
@@ -108,18 +104,19 @@ const RECAP_GAP = 6.5 * 24 * HOUR;
 /** What it may write about right now. Hidden, finished and switched-off things are never on the list. */
 export function subjects(sheet: SheetV2, companion: Companion, about: OutreachPrefs['about'], dayIso: string): Map<string, string> {
   const out = new Map<string, string>();
+  const { mainQuest, quests } = sheetForAI(sheet);
   if (about.talks) out.set('open', 'Nothing in particular: a simple open question about their day or week');
   if (about.quests) {
-    if (sheet.mainQuest.title) out.set('main', `Main quest: ${sheet.mainQuest.title}${sheet.mainQuest.nextStep ? `. Next step: ${sheet.mainQuest.nextStep}` : ''}`);
-    for (const q of sheet.quests) {
+    if (mainQuest.title) out.set('main', `Main quest: ${mainQuest.title}${mainQuest.nextStep ? `. Next step: ${mainQuest.nextStep}` : ''}`);
+    for (const q of quests) {
       // One with its own reminder is left to that, so nothing arrives twice.
-      if (!q.sensitive && !isQuestDone(q, dayIso) && !(remindsFor(q) && (q.dueTime || q.dueTimeByWeekday))) out.set(`quest:${q.id}`, `Quest: ${q.title}${q.nextStep ? `. Next step: ${q.nextStep}` : ''}`);
+      if (!isQuestDone(q, dayIso) && !(remindsFor(q) && (q.dueTime || q.dueTimeByWeekday))) out.set(`quest:${q.id}`, `Quest: ${q.title}${q.nextStep ? `. Next step: ${q.nextStep}` : ''}`);
     }
   }
   const { recap } = companion;
   if (about.recaps && recap?.text.trim() && Date.parse(`${dayIso}T00:00:00`) - Date.parse(recap.at) < RECAP_KEEPS) out.set(RECAP, recap.text.trim().slice(0, RECAP_MAX));
   // Things they asked it not to raise, or only to remember, are never a reason to message.
-  if (about.talks) for (const f of companion.facts) if (!isTender(f) && !(f.sensitive && !f.day)) out.set(`fact:${f.id}`, `They told you on ${f.at.slice(0, 10)}: ${f.text}`);
+  if (about.talks) for (const f of companion.facts) if (!isTender(f) && !(f.sensitive && !f.day)) out.set(`fact:${f.id}`, `They told you on ${dayOf(f.at)}: ${f.text}`);
   return out;
 }
 
@@ -355,7 +352,9 @@ export function buildOutreachPrompt(sheet: SheetV2, companion: Companion, prefs:
   const listed = [...allowed].filter(([id]) => settled.has(id) || !dated(companion, id));
   return [
     `You are ${sheet.name || 'the player'}'s Character Sheet. Write the messages you will send them first, as phone notifications, at these times:\n${slots.map((s, i) => `${i + 1}. ${new Date(s.atMs).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}${s.about ? `: ask how this went earlier that day: ${s.about}` : ''}`).join('\n')}\nIt is now ${new Date(nowMs).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' })}.`,
-    `HOW THEY WANT YOU TO BE\n${companion.style.trim() || 'Plain, friendly and quiet.'}`,
+    `HOW THEY WANT YOU TO BE\n${companion.style.trim() || 'Nothing of their own yet. Go by WHO YOU ARE NOW.'}`,
+    voiceOf(modeOf(companion, { at: new Date(nowMs).toISOString() })),
+    ...(coachRules(companion) ? [coachRules(companion)] : []),
     SAFETY,
     `THE MESSAGES
 - One or two short sentences each, under 140 characters, in plain British English, that are easy to answer. Speak as "I".
@@ -439,5 +438,8 @@ export function applyAsk(state: Outreach, ask: OutreachAsk, nowMs: number): Outr
 export function withPrefs(state: Outreach, prefs: OutreachPrefs, nowMs: number): Outreach {
   return { ...takeOff(state, (m) => m.atMs <= nowMs), prefs, asked: true, paused: false, startedMs: state.prefs.on && state.startedMs ? state.startedMs : nowMs, writtenMs: 0, triedMs: 0 };
 }
+
+/** Its messages as they stand, for the chat to say after a change. */
+export const messagesNow = ({ on, everyDays, from, to }: OutreachPrefs) => (on ? `I message you: ${howOften(everyDays)}, between ${from} and ${to}` : 'I no longer message you first');
 
 export const howOften = (days: number) => (HOW_OFTEN.find((h) => h.days === days)?.label ?? `Every ${days} days`).toLowerCase();

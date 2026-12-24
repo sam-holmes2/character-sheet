@@ -11,7 +11,7 @@ html:is([data-cs-backdrop=forest],:not([data-cs-backdrop])) main.cs-app:has(.cs-
 }
 html:is([data-cs-backdrop=forest],:not([data-cs-backdrop])) main.cs-app:has(.cs-skin-scene,.csm-header)::before {
   content:""; pointer-events:none; position:fixed; inset:0; z-index:-1;
-  background:linear-gradient(#0a1019ad,#0b0e14c4 32%,#110f11ef 88%),var(--vista) center / cover;
+  background:linear-gradient(#0a1019a3,#0b0e14b3 32%,#110f11d4 88%),var(--vista) center / cover; /* CS-505: the scene stays visible to the foot of the Sheet */
 }
 main.cs-app :is(.cs-hud-header,.csm-header):where(.cs-skin-scene,.csm-header) {
   --sky:14%;
@@ -73,6 +73,14 @@ main.cs-app :is(.cs-hud-header,.csm-header):is([data-mode=Friends],[data-mode=Fa
   .cs-app .cs-hud-header.cs-skin-scene .cs-identity-block { padding-bottom:24px }
   .cs-app .cs-hud-header.cs-skin-scene:has(.cs-avatar) .cs-xp-row { position:absolute; bottom:16px; left:calc(var(--hero) + 19px); width:26%; }
 }
+/* Room for a pinned name such as Beholder on one line at the web's text size. */
+@media(min-width:1000px) and (max-width:1439px) {
+  .cs-app .cs-hud-header.cs-skin-scene .cs-header-top { grid-template-columns:var(--hero) minmax(0,1fr) minmax(0,max(26%,345px)) minmax(0,max(17%,190px)) }
+  .cs-app .cs-hud-header.cs-skin-scene .cs-header-slot-name { letter-spacing:0; padding-inline:2px!important }
+  .cs-app .cs-hud-header .cs-avatar-skill { font-size:16px }
+  /* A shorter picture pays for the larger words under it, so the header stays as tall as before. */
+  .cs-app .cs-hud-header.cs-skin-scene .cs-avatar .cs-header-slot-art { height:calc(var(--hero) * .64)!important }
+}
 @media(max-width:999px) {
   .cs-app .cs-hud-header.cs-skin-scene .cs-header-top { grid-template-columns:var(--hero) minmax(0,1fr) 29% 19%; gap:4px!important }
   .cs-app .cs-hud-header.cs-skin-scene { --hero:clamp(72px,12vw,110px); --pins:clamp(43px,7vw,64px) }
@@ -91,10 +99,11 @@ main.cs-app :is(.cs-hud-header,.csm-header):is([data-mode=Friends],[data-mode=Fa
 .cs-app.is-phone .csm-header .cs-avatar-frame .cs-skin-hero { object-fit:contain }
 /* Reserve enough space for the pin names and the two activity buttons. */
 @media(min-width:601px) and (max-width:920px) {
-  .cs-app .cs-hud-header.cs-skin-scene .cs-header-top { grid-template-columns:var(--hero) minmax(0,1fr) minmax(212px,31%) minmax(140px,20%) }
+  .cs-app .cs-hud-header.cs-skin-scene { padding-block:8px 4px!important }
+  .cs-app .cs-hud-header.cs-skin-scene .cs-header-top { grid-template-columns:var(--hero) minmax(0,1fr) minmax(212px,37%) minmax(140px,20%) }
   .cs-app .cs-hud-header.cs-skin-scene :is(.cs-header-slot-name,.cs-ring-icon-caption) {
     font-size:.6rem!important; letter-spacing:0; padding:1px!important; border:0!important;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block;
+    text-transform:none; white-space:normal; overflow-wrap:normal; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
   }
   .cs-app .cs-hud-header.cs-skin-scene .cs-header-right .cs-ring-icon-caption { white-space:normal; overflow-wrap:normal }
   .cs-app .cs-hud-header.cs-skin-scene .cs-header-slot-plate { max-width:100% }
@@ -115,11 +124,28 @@ main.cs-app :is(.cs-hud-header,.csm-header):is([data-mode=Friends],[data-mode=Fa
   color:#ffe38b; font-weight:800; text-shadow:0 1px 3px #000;
 }
 .cs-app .cs-checkin-due-halo { border:2px solid #ffd36b; background:#f7c35d26 }
-.cs-app.is-phone .csm-checkin.is-due {
-  animation:none; border:2px solid #ffca64; background:linear-gradient(105deg,#271b14,#714115);
-  color:#fff1c8; font-weight:700; box-shadow:0 2px 10px #f5aa342e;
-}
 @media(min-width:1100px) {
   .cs-app .cs-header-top .cs-avatar .cs-skin-hero { transform:none; object-position:70% bottom }
   .cs-app .cs-hud-header.cs-skin-scene .cs-header-slots { padding:12px }
+}
+
+/* CS-505: the Camp scene shows through the header. Pins, clock, Check-in and the mode caption sit on
+   the painting with no filled frame, tile, glow or pill in any state. Labels carry their own local
+   shading and full-opacity ink; timer rings and keyboard outlines stay. */
+.cs-app .cs-hud-header.cs-skin-scene :is(.cs-header-slots,.cs-header-right > .cs-clock-row,.cs-ring-icon,.cs-ring-icon.is-checkin.is-due,.cs-header-slot,.cs-header-slot-plate,.cs-ring-icon-caption,.cs-header-slot-name),
+.cs-app.is-phone .csm-header :is(.csm-pins .cs-header-slot,.cs-header-slot-plate,.cs-header-slot-name) {
+  background:none!important; border-color:transparent!important; box-shadow:none!important;
+}
+.cs-app .cs-hud-header.cs-skin-scene :is(.cs-header-slots,.cs-header-right > .cs-clock-row) { border:0!important }
+.cs-app .cs-hud-header.cs-skin-scene .cs-checkin-due-halo { display:none }
+.cs-app .cs-hud-header.cs-skin-scene .cs-ring-icon .cs-ring-icon-disc,
+.cs-app .cs-hud-header.cs-skin-scene .cs-ring-icon .cs-ring-icon-disc img { animation:none!important; filter:none!important }
+.cs-app :is(.cs-hud-header.cs-skin-scene,.csm-header) :is(.cs-header-slot-name,.cs-ring-icon-caption,.cs-big-time,.cs-big-date,.cs-char-name,.cs-featured-title-btn,.cs-identity-title-label,.cs-header-level-text,.csm-title,.csm-sync,.csm-pins .cs-header-slot) {
+  opacity:1; color:#fff3da;
+  text-shadow:0 0 2px #000,0 0 3px #000,0 1px 4px #000,0 0 9px #000e!important;
+}
+.cs-app .cs-hud-header.cs-skin-scene .cs-ring-icon.is-checkin.is-due .cs-ring-icon-caption { color:#ffe38b }
+.cs-app .cs-hud-header.cs-skin-scene .cs-ring-icon.is-late .cs-ring-icon-caption { color:#ffc66b!important }
+.cs-app :is(.cs-hud-header.cs-skin-scene,.csm-header) :is(.cs-header-slot,.cs-ring-icon,.cs-featured-title-btn):focus-visible {
+  outline:2px solid #ffe7b0!important; outline-offset:2px;
 }

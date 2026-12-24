@@ -1,7 +1,9 @@
+import { textSize } from '../textSize';
 import { useEffect, useState } from 'react';
 import type { ModelReadResponse, ModelReadSection } from '../../domain/storyBridge';
 import { MarkdownText } from './MarkdownText';
 import { useCapabilities } from '../capabilities';
+import { useOneAtATime } from '../components/useOneAtATime';
 
 /**
  * CS-34 Zero-Drift: exactly what a fresh chat reads about the user, with a Flag on every section
@@ -17,7 +19,7 @@ export function WhatAiKnows() {
       return;
     }
     let live = true;
-    fetch('/__story-sources/model-read', { cache: 'no-store' })
+    fetch('/__story-sources/model-read', { cache: 'no-store', signal: AbortSignal.timeout(30_000) })
       .then((r) => (r.ok ? (r.json() as Promise<ModelReadResponse>) : null))
       .then((d) => live && setData(d?.ok ? d : 'off'))
       .catch(() => live && setData('off'));
@@ -38,7 +40,7 @@ export function WhatAiKnows() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }} data-testid="what-ai-knows">
-      <p className="cs-muted" style={{ margin: 0, fontSize: '0.8rem' }}>
+      <p className="cs-muted" style={{ margin: 0, fontSize: textSize('0.8rem') }}>
         This is what a fresh chat sees. If anything is off, Flag it: a card goes to your queue naming the exact file and section, and the fix
         is made there.
       </p>
@@ -48,16 +50,16 @@ export function WhatAiKnows() {
           <section key={g.path}>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'baseline', flexWrap: 'wrap' }}>
               <h3 style={{ margin: 0, color: 'var(--cs-quest-gold)' }}>{g.title ?? g.path}</h3>
-              <code className="cs-muted" style={{ fontSize: '0.72rem' }}>
+              <code className="cs-muted" style={{ fontSize: textSize('0.72rem') }}>
                 {g.path}
               </code>
               {g.modifiedAt && (
-                <span className="cs-muted" style={{ fontSize: '0.72rem' }}>
+                <span className="cs-muted" style={{ fontSize: textSize('0.72rem') }}>
                   updated {new Date(g.modifiedAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                 </span>
               )}
             </div>
-            <div className="cs-muted" style={{ fontSize: '0.74rem', marginBottom: '0.35rem' }}>
+            <div className="cs-muted" style={{ fontSize: textSize('0.74rem'), marginBottom: '0.35rem' }}>
               {g.blurb}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
@@ -77,18 +79,23 @@ function KnownSection({ section }: { section: ModelReadSection }) {
   const [open, setOpen] = useState(section.highlight);
   const [flagging, setFlagging] = useState(false);
   const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const once = useOneAtATime();
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   const send = async () => {
     if (!note.trim() || !caps.cards) return;
     setStatus(null);
+    setSending(true);
     const res = await fetch('/__cards', {
+      signal: AbortSignal.timeout(30_000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'flag', path: section.path, heading: section.heading, note }),
     })
       .then((r) => r.json() as Promise<{ ok: boolean; id?: string; result?: string }>)
       .catch(() => null);
+    setSending(false);
     if (res?.ok) {
       setStatus({ ok: true, text: res.result === 'refreshed' ? 'Updated your open flag card.' : 'Flag card raised in your queue.' });
       setFlagging(false);
@@ -112,7 +119,7 @@ function KnownSection({ section }: { section: ModelReadSection }) {
         >
           {open ? '▾' : '▸'} {section.heading}
         </button>
-        <button type="button" className="cs-btn" style={{ fontSize: '0.72rem' }} onClick={() => setFlagging((v) => !v)} data-testid="flag-section">
+        <button type="button" className="cs-btn" style={{ fontSize: textSize('0.72rem') }} onClick={() => setFlagging((v) => !v)} data-testid="flag-section">
           {flagging ? 'Cancel' : 'Flag / Correct'}
         </button>
       </div>
@@ -131,13 +138,13 @@ function KnownSection({ section }: { section: ModelReadSection }) {
             onChange={(e) => setNote(e.target.value)}
             data-testid="flag-note"
           />
-          <button type="button" className="cs-btn cs-btn-gold" style={{ alignSelf: 'flex-end' }} disabled={!note.trim()} onClick={() => void send()} data-testid="flag-send">
-            Send flag
+          <button type="button" className="cs-btn cs-btn-gold" style={{ alignSelf: 'flex-end' }} disabled={!note.trim() || sending} onClick={() => void once(send)} data-testid="flag-send">
+            {sending ? 'Sending…' : 'Send flag'}
           </button>
         </div>
       )}
       {status && (
-        <div style={{ fontSize: '0.76rem', color: status.ok ? '#7fc26b' : '#f08b78', marginTop: '0.25rem' }} data-testid="flag-status">
+        <div style={{ fontSize: textSize('0.76rem'), color: status.ok ? '#7fc26b' : '#f08b78', marginTop: '0.25rem' }} data-testid="flag-status">
           {status.text}
         </div>
       )}

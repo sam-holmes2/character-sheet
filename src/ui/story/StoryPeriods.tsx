@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useEffect, useMemo, useState } from 'react';
 import { formatMinutes, periodActivity, type PeriodActivity } from '../../domain/periodActivity';
 import {
@@ -13,6 +14,7 @@ import { useSheetStore } from '../../state/useSheetStore';
 import { parsePeriodChapter } from './journalPeriods';
 import { MarkdownText } from './MarkdownText';
 import { getCapabilities, useCapabilities } from '../capabilities';
+import { useOneAtATime } from '../components/useOneAtATime';
 
 /** Loopback bridge state: `off` on the public build or phone, where local plugin sources are not reachable. */
 type Bridge = { state: 'loading' } | { state: 'off' } | { state: 'ok'; data: StorySummaryResponse };
@@ -21,10 +23,15 @@ let summaryCache: Promise<StorySummaryResponse | null> | null = null;
 
 export function fetchStorySummary(force = false): Promise<StorySummaryResponse | null> {
   if (!summaryCache || force) {
-    summaryCache = fetch('/__story-sources/summary?limit=200&indexLimit=0', { cache: 'no-store' })
+    const asked = fetch('/__story-sources/summary?limit=200&indexLimit=0', { cache: 'no-store', signal: AbortSignal.timeout(30_000) })
       .then((r) => (r.ok ? (r.json() as Promise<StorySummaryResponse>) : null))
       .then((d) => (d && d.ok && Array.isArray(d.periods) ? d : null))
       .catch(() => null);
+    summaryCache = asked;
+    // A failure is not kept, so the next look asks again.
+    void asked.then((d) => {
+      if (!d && summaryCache === asked) summaryCache = null;
+    });
   }
   return summaryCache;
 }
@@ -116,11 +123,11 @@ export function StoryPeriods({ granularity }: { granularity: PeriodGranularity }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }} data-testid="story-periods">
       {caps.storySources && bridge.state === 'off' && (
-        <div className="cs-muted" style={{ fontSize: '0.78rem' }}>
+        <div className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
           Drafts did not load. Showing confirmed summaries only.
         </div>
       )}
-      {bridge.state === 'loading' && <div className="cs-muted" style={{ fontSize: '0.78rem' }}>Loading period accounts…</div>}
+      {bridge.state === 'loading' && <div className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>Loading period accounts…</div>}
       {periods.length === 0 && bridge.state !== 'loading' && (
         <div className="cs-panel" style={{ textAlign: 'center', padding: '1.5rem' }}>
           <p className="cs-muted" style={{ margin: 0 }}>
@@ -174,13 +181,13 @@ function PeriodCard({ period }: { period: PeriodView }) {
         <StatusBadge status={period.status} />
         {b?.origin === 'story-draft' && <span className="cs-chip">hand-written draft</span>}
         {b?.coverage && (
-          <button type="button" className="cs-btn" style={{ fontSize: '0.72rem', padding: '0.05rem 0.45rem' }} onClick={() => setCoverageOpen((v) => !v)}>
+          <button type="button" className="cs-btn" style={{ fontSize: textSize('0.72rem'), padding: '0.05rem 0.45rem' }} onClick={() => setCoverageOpen((v) => !v)}>
             {coverageOpen ? 'Hide coverage' : 'Coverage'}
           </button>
         )}
       </header>
       {coverageOpen && b?.coverage && (
-        <p className="cs-muted" style={{ fontSize: '0.76rem', margin: '0 0 0.4rem' }}>
+        <p className="cs-muted" style={{ fontSize: textSize('0.76rem'), margin: '0 0 0.4rem' }}>
           {b.coverage}
         </p>
       )}
@@ -189,7 +196,7 @@ function PeriodCard({ period }: { period: PeriodView }) {
       {b && (!period.narrative || b.paragraphs.length > 0) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: period.narrative ? '0.5rem' : 0 }}>
           {period.narrative && b.paragraphs.length > 0 && (
-            <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#e8c468', fontWeight: 700 }}>
+            <div style={{ fontSize: textSize('0.7rem'), textTransform: 'uppercase', letterSpacing: '0.07em', color: '#e8c468', fontWeight: 700 }}>
               Local journal account (draft, attributed)
             </div>
           )}
@@ -222,6 +229,8 @@ function MibQuoteView({ quote }: { quote: MibQuote }) {
   const [open, setOpen] = useState(false);
   const [snippet, setSnippet] = useState<StorySnippetResponse | null>(null);
   const [full, setFull] = useState<{ lines: string[]; next: number | null; total: number } | null>(null);
+  const once = useOneAtATime();
+  const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
 
   const load = async () => {
     if (open) {
@@ -229,7 +238,8 @@ function MibQuoteView({ quote }: { quote: MibQuote }) {
       return;
     }
     setOpen(true);
-    if (snippet) return;
+    if (snippet?.ok) return;
+    setSnippet(null);
     if (!(await getCapabilities()).storySources) {
       setSnippet({ ok: false, error: 'Source not reachable from here' });
       return;
@@ -237,14 +247,16 @@ function MibQuoteView({ quote }: { quote: MibQuote }) {
     const q = new URLSearchParams({ path: quote.path, quote: quote.quote, context: '12' });
     if (quote.turnId) q.set('turn', quote.turnId);
     if (quote.line) q.set('line', String(quote.line));
-    const res = await fetch(`/__story-sources/snippet?${q}`).then((r) => r.json() as Promise<StorySnippetResponse>).catch(() => null);
+    const res = await fetch(`/__story-sources/snippet?${q}`, { signal: AbortSignal.timeout(30_000) }).then((r) => r.json() as Promise<StorySnippetResponse>).catch(() => null);
     setSnippet(res ?? { ok: false, error: 'Source not reachable from here' });
   };
 
   const loadFull = async (offset: number) => {
     if (!(await getCapabilities()).storySources) return;
+    setMore('loading');
     const q = new URLSearchParams({ path: quote.path, full: '1', offset: String(offset), limit: '200' });
-    const res = await fetch(`/__story-sources/snippet?${q}`).then((r) => r.json() as Promise<StorySnippetResponse>).catch(() => null);
+    const res = await fetch(`/__story-sources/snippet?${q}`, { signal: AbortSignal.timeout(30_000) }).then((r) => r.json() as Promise<StorySnippetResponse>).catch(() => null);
+    setMore(res?.ok && res.lines ? 'idle' : 'failed');
     if (!res?.ok || !res.lines) return;
     setFull((cur) => ({ lines: [...(offset > 1 ? (cur?.lines ?? []) : []), ...res.lines!], next: res.nextOffset ?? null, total: res.totalLines ?? 0 }));
   };
@@ -259,14 +271,14 @@ function MibQuoteView({ quote }: { quote: MibQuote }) {
         title="Show the surrounding conversation"
       >
         <span data-sensitive="" style={{ fontStyle: 'italic' }}>“{quote.quote}”</span>{' '}
-        <span className="cs-chip" style={{ fontSize: '0.68rem' }}>
+        <span className="cs-chip" style={{ fontSize: textSize('0.68rem') }}>
           {quote.date} · {quote.path.split('/')[1] ?? 'source'}
         </span>
       </button>
       {open && (
         <div style={{ marginTop: '0.3rem' }} data-testid="mib-snippet">
-          {!snippet && <div className="cs-muted" style={{ fontSize: '0.75rem' }}>Loading source…</div>}
-          {snippet && !snippet.ok && <div className="cs-muted" style={{ fontSize: '0.75rem' }}>{snippet.error}</div>}
+          {!snippet && <div className="cs-muted" style={{ fontSize: textSize('0.75rem') }}>Loading source…</div>}
+          {snippet && !snippet.ok && <div className="cs-muted" style={{ fontSize: textSize('0.75rem') }}>{snippet.error}</div>}
           {snippet?.ok && snippet.lines && !full && (
             <SourceLines lines={snippet.lines} startLine={snippet.startLine ?? 1} matchLine={snippet.matchLine ?? null} />
           )}
@@ -274,22 +286,23 @@ function MibQuoteView({ quote }: { quote: MibQuote }) {
           {snippet?.ok && (
             <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.3rem', alignItems: 'center', flexWrap: 'wrap' }}>
               {!full ? (
-                <button type="button" className="cs-btn" style={{ fontSize: '0.72rem' }} onClick={() => void loadFull(1)}>
-                  Open full source
+                <button type="button" className="cs-btn" style={{ fontSize: textSize('0.72rem') }} disabled={more === 'loading'} onClick={() => void once(() => loadFull(1))}>
+                  {more === 'loading' ? 'Loading…' : 'Open full source'}
                 </button>
               ) : (
                 <>
                   {full.next && (
-                    <button type="button" className="cs-btn" style={{ fontSize: '0.72rem' }} onClick={() => void loadFull(full.next!)}>
-                      Load more ({full.lines.length} of {full.total} lines)
+                    <button type="button" className="cs-btn" style={{ fontSize: textSize('0.72rem') }} disabled={more === 'loading'} onClick={() => void once(() => loadFull(full.next!))}>
+                      {more === 'loading' ? 'Loading…' : `Load more (${full.lines.length} of ${full.total} lines)`}
                     </button>
                   )}
-                  <button type="button" className="cs-btn" style={{ fontSize: '0.72rem' }} onClick={() => setFull(null)}>
+                  <button type="button" className="cs-btn" style={{ fontSize: textSize('0.72rem') }} onClick={() => setFull(null)}>
                     Back to quote
                   </button>
                 </>
               )}
-              <code className="cs-muted" style={{ fontSize: '0.68rem' }}>
+              {more === 'failed' && <span role="alert">That did not load. Try again.</span>}
+              <code className="cs-muted" style={{ fontSize: textSize('0.68rem') }}>
                 {quote.path}
               </code>
             </div>
@@ -309,7 +322,7 @@ function SourceLines({ lines, startLine, matchLine, tall }: { lines: string[]; s
         maxHeight: tall ? 420 : 260,
         overflow: 'auto',
         whiteSpace: 'pre-wrap',
-        fontSize: '0.74rem',
+        fontSize: textSize('0.74rem'),
         lineHeight: 1.45,
         background: 'rgba(0,0,0,0.25)',
         borderRadius: 6,
@@ -338,11 +351,11 @@ export function ObjectiveSubjective({ activity }: { activity: PeriodActivity }) 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem', marginTop: '0.6rem' }} data-testid="objective-subjective">
       <section>
-        <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#d4a948', fontWeight: 700 }}>Objective</div>
+        <div style={{ fontSize: textSize('0.7rem'), textTransform: 'uppercase', letterSpacing: '0.07em', color: '#d4a948', fontWeight: 700 }}>Objective</div>
         {!hasObjective ? (
-          <div className="cs-muted" style={{ fontSize: '0.76rem' }}>Nothing tracked in CS for these dates.</div>
+          <div className="cs-muted" style={{ fontSize: textSize('0.76rem') }}>Nothing tracked in CS for these dates.</div>
         ) : (
-          <ul style={{ margin: '0.2rem 0 0', paddingLeft: '1rem', fontSize: '0.8rem', lineHeight: 1.5 }}>
+          <ul style={{ margin: '0.2rem 0 0', paddingLeft: '1rem', fontSize: textSize('0.8rem'), lineHeight: 1.5 }}>
             {o.modeMinutes.length > 0 && (
               <li>
                 Time: {o.modeMinutes.slice(0, 5).map((m) => `${m.mode} ${formatMinutes(m.minutes)}`).join(' · ')}
@@ -366,22 +379,22 @@ export function ObjectiveSubjective({ activity }: { activity: PeriodActivity }) 
         )}
       </section>
       <section>
-        <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#9ecae8', fontWeight: 700 }}>
+        <div style={{ fontSize: textSize('0.7rem'), textTransform: 'uppercase', letterSpacing: '0.07em', color: '#9ecae8', fontWeight: 700 }}>
           Subjective{s.checkIns ? ` · ${s.checkIns} Check-in${s.checkIns === 1 ? '' : 's'}` : ''}
         </div>
         {s.checkIns === 0 ? (
-          <div className="cs-muted" style={{ fontSize: '0.76rem' }}>No Check-ins in these dates.</div>
+          <div className="cs-muted" style={{ fontSize: textSize('0.76rem') }}>No Check-ins in these dates.</div>
         ) : (
           <>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
               {s.elements.map((el) => (
-                <span key={el.id} style={{ fontSize: '0.8rem' }}>
+                <span key={el.id} style={{ fontSize: textSize('0.8rem') }}>
                   <span style={{ color: el.color, fontWeight: 700 }}>{el.label}</span> {el.mean ?? '—'}
                 </span>
               ))}
             </div>
             {s.notes.slice(0, 3).map((n) => (
-              <div key={n.date + n.note.slice(0, 12)} className="cs-muted" style={{ fontSize: '0.76rem', marginTop: '0.2rem' }} data-sensitive="">
+              <div key={n.date + n.note.slice(0, 12)} className="cs-muted" style={{ fontSize: textSize('0.76rem'), marginTop: '0.2rem' }} data-sensitive="">
                 {n.date}: {n.note}
               </div>
             ))}
@@ -402,7 +415,7 @@ export function StoryDay() {
     <div style={CARD_STYLE} data-testid="story-day">
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <strong style={{ color: 'var(--cs-ink)' }}>{day === todayIso ? 'Today' : day}</strong>
-        <input type="date" className="cs-input" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ padding: '0.2rem 0.4rem', fontSize: '0.8rem' }} />
+        <input type="date" className="cs-input" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ padding: '0.2rem 0.4rem', fontSize: textSize('0.8rem') }} />
         {day !== todayIso && (
           <button type="button" className="cs-btn" onClick={() => setDay(todayIso)}>
             Today

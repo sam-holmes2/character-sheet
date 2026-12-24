@@ -3,15 +3,12 @@
  * Its answer comes back as a sheet importV1.ts can read. Class and creature lists come from the shared catalogue.
  * Never put a real person's details here; every example value is a placeholder.
  */
+import allyPaintings from '../assets/allyPaintings.json';
 import { PlainError } from './plainError';
 import { CORE_BESTIARY, CORE_CLASSES } from './catalogue';
 
-export const ALLY_PICTURES = [
-  'WomanAdult', 'WomanYoungSquare', 'WomanOlderSquare', 'ManAdultSquare', 'ManYoungSquare', 'ManOlder', 'SeatedListener',
-  'DogGolden', 'border-collie', 'greyhound', 'shiba-inu', 'tabby', 'tuxedo', 'black-cat', 'Rabbit', 'Hamster', 'GuineaPig',
-  'Budgie', 'hedgehog', 'otter', 'red-panda', 'capybara', 'axolotl', 'FoxRed', 'OwlSnowy', 'miniature-gryphon',
-  'legacy-book', 'legacy-guitar', 'legacy-plant', 'legacy-walking-boots', 'legacy-lantern',
-] as const;
+/** Exactly the paintings the app can show. A name without one appeared as a lantern: an otter, an owl, a hedgehog. */
+export const ALLY_PICTURES: readonly string[] = Object.keys(allyPaintings);
 
 export const classLines = CORE_CLASSES.map((c) => `${c.className}: ${c.role}, ${c.name.toLowerCase()}.`).join(' ');
 export const creatureLines = CORE_BESTIARY.map((e) => `${e.creatureKey}: ${e.element}, ${e.name.toLowerCase()}.`).join(' ');
@@ -64,7 +61,7 @@ Write my sheet as valid JSON in one code block, in exactly this shape. Replace t
 {
   "name": "Name",
   "subtitle": "A playful title, such as the Curious",
-  "level": 1, "xp": 0, "xpToNext": 100,
+  "level": 1, "xp": 0, "xpToNext": 500,
   "mainQuest": { "title": "", "description": "", "whyItMatters": "", "doneWhen": "", "nextStep": "", "progress": 0, "xpReward": 100 },
   "skills": [ { "id": "skill-1", "name": "Short skill name", "className": "Bard", "role": "Support", "mastery": 20, "importance": 90, "description": "", "benefits": [""], "dangers": [""] } ],
   "enemies": { "bosses": [ { "id": "enemy-1", "name": "Short name for the pattern", "creatureKey": "wraith", "element": "fire", "rank": 3, "hp": 70, "priority": 5, "desc": "", "counter": "One small thing that helps", "counterSkillIds": ["skill-1"] } ] },

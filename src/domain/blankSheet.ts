@@ -1,4 +1,4 @@
-import { DEFAULT_ACTIVITY_MENUS } from './activityMenu';
+import { BASE_LEVEL_XP } from './belts';
 import { createDefaultCheckIn, DEFAULT_HEADER_CONFIG, type SheetV2 } from './types';
 
 /** Clean blank-slate starter sheet for new installs before Drive sync or JSON import. */
@@ -9,7 +9,7 @@ export function createBlankSheet(_todayIso?: string): SheetV2 {
     title: '',
     level: 1,
     xpTotal: 0,
-    xpToNext: 100,
+    xpToNext: BASE_LEVEL_XP,
     mainQuest: {
       title: '',
       description: '',
@@ -38,7 +38,7 @@ export function createBlankSheet(_todayIso?: string): SheetV2 {
       timelineEvents: [],
       lifePeriods: [],
     },
-    activityMenus: structuredClone(DEFAULT_ACTIVITY_MENUS),
+    activityMenus: [],
   };
 }
 
@@ -54,6 +54,7 @@ export function isUntouchedBlankSheet(s: SheetV2): boolean {
     !s.mainQuest.description?.trim() &&
     !s.mainQuest.nextStep?.trim() &&
     s.checkInHistory.length === 0 &&
+    !s.retiredSkills?.length &&
     s.skills.length === 0 &&
     s.enemies.length === 0 &&
     s.quests.length === 0 &&
@@ -66,9 +67,11 @@ export function isUntouchedBlankSheet(s: SheetV2): boolean {
     s.story.journal.length === 0 &&
     s.story.timelineEvents.length === 0 &&
     s.story.lifePeriods.length === 0 &&
-    !(s.modeLog?.length) &&
+    // At night the app logs Sleep by itself, which is nothing they did.
+    !s.modeLog?.some((m) => m.source === 'manual') &&
     !(s.restLog?.length) &&
     !(s.workoutLog?.length) &&
+    !(s.workoutPlan?.workouts?.length) &&
     Object.values(s.checkIn).every((v) => v === 50)
   );
 }

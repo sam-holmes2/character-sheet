@@ -6,6 +6,7 @@ import { MODE_ART } from '../modeArt';
 import { useSheetStore } from '../../state/useSheetStore';
 import { useCurrentMode } from '../useCurrentMode';
 import { useEscapeClose } from '../components/useEscapeClose';
+import { ActivityIdeas } from './ActivityIdeas';
 import { ModeDonut, formatMins } from '../components/ModeDonut';
 
 export interface ActivityMenuModalProps {
@@ -26,7 +27,7 @@ export function ActivityMenuModal({ open, initialWindowId, onClose }: ActivityMe
   const mode = useCurrentMode(now);
   const [moveOpen, setMoveOpen] = useState(false);
 
-  // A time window (e.g. evening ideas) only adds its few suggestions; editing windows lives in data.
+  // A time window (e.g. evening ideas) only adds its few suggestions.
   const active = getActiveActivityWindows(sheet.activityMenus, now);
   const window = active.find((m) => m.id === initialWindowId) ?? active[0];
   const close = () => onClose(window?.id);
@@ -70,27 +71,11 @@ export function ActivityMenuModal({ open, initialWindowId, onClose }: ActivityMe
           ×
         </button>
 
-        {window && window.activities.length > 0 && (
-          <section aria-label="Recommended now">
-            <h2 className="cs-activity-title">Recommended now</h2>
-            <div className="cs-activity-ideas">
-              {window.activities.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  className="cs-am-rec-btn"
-                  onClick={() => {
-                    logActivityChoice(window.id, a.title, todayIso);
-                    close();
-                  }}
-                >
-                  {a.title}
-                  {a.durationMins ? <span className="cs-am-rec-mins">{a.durationMins}m</span> : null}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+        <ActivityIdeas menus={window ? [window, ...active.filter((m) => m !== window)] : []}
+          onStart={(menuId, title) => {
+            logActivityChoice(menuId, title, todayIso);
+            close();
+          }} />
 
         <section className="cs-activity-day" aria-label="Your typical day">
           <ModeDonut

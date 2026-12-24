@@ -5,7 +5,8 @@ import type { SafetyCopy } from '../adapters/deviceBackup';
 export const copyLabel = (copy: SafetyCopy): string => {
   const name = (copy.sheet as { name?: unknown } | null)?.name;
   const when = new Date(copy.savedAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  return typeof name === 'string' && name ? `${when} (${name})` : when;
+  const about = [typeof name === 'string' ? name : '', copy.from ? 'from your other devices' : ''].filter(Boolean).join(', ');
+  return about ? `${when} (${about})` : when;
 };
 
 interface SheetRecoveryProps {

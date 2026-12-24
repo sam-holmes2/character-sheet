@@ -1,16 +1,63 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addQuest } from '../domain/actions';
 import { toSyncPayload } from '../domain/egress';
 import { createStarterSheet } from '../domain/seedSheet';
 import type { SheetV2 } from '../domain/types';
 import { FakeDriveHttp } from '../dev/fakeDriveHttp';
-import { GoogleDriveOpTransport } from './driveOpTransport';
+import { GoogleDriveOpTransport, timeLimit } from './driveOpTransport';
+import { driveWords } from './driveWords';
 import { MemoryOpSyncStore, OpSyncEngine } from './opSync';
 
 const DAY = '2026-12-14';
 const baseline = (): SheetV2 =>
   addQuest(createStarterSheet(DAY), { id: 'q-bins', kind: 'regular', title: 'Put the bins out', xpReward: 20 }).sheet;
 const payload = (s: SheetV2): unknown => JSON.parse(JSON.stringify(toSyncPayload(s)));
+
+it('ends a stalled request, says so, and can sync again', async () => {
+  const http = new FakeDriveHttp();
+  let stalled = true;
+  const real = AbortSignal.timeout;
+  AbortSignal.timeout = () => real.call(AbortSignal, 20);
+  try {
+    const fetchImpl: typeof fetch = (input, init) => (stalled ? new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(init.signal!.reason))) : http.fetch(input, init));
+    const engine = await OpSyncEngine.open(new MemoryOpSyncStore(), new GoogleDriveOpTransport({ getToken: () => 'tok', fetchImpl }), baseline());
+    const first = await engine.sync(baseline());
+    expect(first.status).toBe('saved-locally');
+    expect(driveWords(first.error, true, true)).toContain('could not reach');
+    stalled = false;
+    expect((await engine.sync(baseline())).status).toBe('synced');
+  } finally {
+    AbortSignal.timeout = real;
+  }
+});
+
+it('ends a sign-in that never answers, and leaves the request its own time', async () => {
+  vi.useFakeTimers();
+  const real = AbortSignal.timeout;
+  let started = 0;
+  AbortSignal.timeout = (ms) => { started += 1; return real.call(AbortSignal, ms); };
+  try {
+    const http = new FakeDriveHttp();
+    let answer: (() => string | Promise<string>) = () => new Promise<string>(() => undefined);
+    const drive = new GoogleDriveOpTransport({ getToken: () => answer(), fetchImpl: http.fetch });
+    const stuck = expect(drive.readCheckpoint()).rejects.toThrow(/timed out/);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await stuck;
+    expect(started).toBe(0);
+    answer = () => 'tok';
+    await expect(drive.readCheckpoint()).resolves.toBeNull();
+  } finally {
+    AbortSignal.timeout = real;
+    vi.useRealTimers();
+  }
+});
+
+it('gives a large sheet time on a weak signal', () => {
+  const upload = 'https://www.googleapis.com/upload/drive/v3/files/x?uploadType=media';
+  expect(timeLimit(upload, 'x'.repeat(2_000_000))).toBeGreaterThan(200_000);
+  expect(timeLimit('https://www.googleapis.com/drive/v3/files/x?alt=media')).toBeGreaterThanOrEqual(120_000);
+  expect(timeLimit('https://www.googleapis.com/drive/v3/files?q=x')).toBeLessThanOrEqual(30_000);
+});
 
 describe('GoogleDriveOpTransport', () => {
   let http: FakeDriveHttp;

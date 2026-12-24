@@ -21,14 +21,23 @@ async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
+/** A place to go: secure links open with a tap, and anything else (a menu path, a plain http link) stays text. */
+function withLinks(where: string) {
+  return where.split(/(https:\/\/[^\s<>"]*[^\s<>".,;:)\]])/i).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const safe = URL.canParse(part) && !new URL(part).username;
+    return safe ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part;
+  });
+}
+
 /** Ops card steps: numbered, one command per step with its own Copy button, and the result to expect. */
 export function CardSteps({ steps }: { steps: readonly CardStep[] }) {
-  const [copied, setCopied] = useState<number | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  const copy = async (i: number, command: string) => {
-    if (!(await writeClipboard(command))) return;
-    setCopied(i);
-    setTimeout(() => setCopied((c) => (c === i ? null : c)), 1500);
+  const copy = async (id: string, text: string) => {
+    if (!(await writeClipboard(text))) return;
+    setCopied(id);
+    setTimeout(() => setCopied((c) => (c === id ? null : c)), 1500);
   };
 
   return (
@@ -38,15 +47,27 @@ export function CardSteps({ steps }: { steps: readonly CardStep[] }) {
           <span className="cs-card-step-num" aria-hidden="true">{i + 1}</span>
           <div className="cs-card-step-body">
             <p className="cs-card-step-title">{step.title}</p>
+            {step.where ? (
+              <div className="cs-card-step-where">
+                <span>{withLinks(step.where)}</span>
+                <button
+                  type="button"
+                  onClick={() => void copy(`w${i}`, step.where!)}
+                  aria-label={`Copy place for step ${i + 1}`}
+                >
+                  {copied === `w${i}` ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            ) : null}
             {step.command ? (
               <div className="cs-card-step-command">
                 <code>{step.command}</code>
                 <button
                   type="button"
-                  onClick={() => void copy(i, step.command!)}
+                  onClick={() => void copy(`c${i}`, step.command!)}
                   aria-label={`Copy command for step ${i + 1}`}
                 >
-                  {copied === i ? 'Copied' : 'Copy'}
+                  {copied === `c${i}` ? 'Copied' : 'Copy'}
                 </button>
               </div>
             ) : null}

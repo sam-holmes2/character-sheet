@@ -176,7 +176,7 @@ test.describe('Default verification coverage', () => {
       // Each launcher runs a click, a layout check and an axe pass (~1-3s on a loaded machine),
       // so the budget scales with the work instead of one fixed 30s for the whole crawl.
       const toVisit = candidates.slice(0, maxPerRoute);
-      test.info().setTimeout(test.info().timeout + toVisit.length * 4_000);
+      test.info().setTimeout(test.info().timeout + toVisit.length * 8_000);
 
       for (const item of toVisit) {
         const loc = page.locator(`[data-verify-crawl-id="${item.id}"]`);
@@ -184,7 +184,7 @@ test.describe('Default verification coverage', () => {
 
         const visibleDialogs = page.locator('[role="dialog"]:visible, dialog[open]:visible');
         const hadDialog = (await visibleDialogs.count()) > 0;
-        await loc.first().click({ timeout: 3000 });
+        await loc.first().click({ timeout: 10_000 }); // A slow computer needs more than a moment. One that is covered still fails.
         // Chat and other parts load on first use, so give their window a moment before deciding there is none.
         const opensHere = item.isDisclosure || (await loc.first().getAttribute('aria-current').catch(() => null)) !== null;
         if (!hadDialog && !opensHere) await visibleDialogs.first().waitFor({ state: 'visible', timeout: 1500 }).catch(() => undefined);
@@ -211,7 +211,7 @@ test.describe('Default verification coverage', () => {
             return el.getAttribute('aria-expanded') === 'true';
           });
           if (expanded) {
-            await loc.first().click({ timeout: 3000 });
+            await loc.first().click({ timeout: 10_000 });
           }
         }
       }
@@ -386,19 +386,15 @@ test.describe('Default verification coverage', () => {
     await page.goto(routeUrl(firstRoute, baseURL), { waitUntil: 'load' });
     await settlePage(page);
 
-    const hasSw = await page.evaluate(async () => {
-      if (!('serviceWorker' in navigator)) return false;
-      const regs = await navigator.serviceWorker.getRegistrations();
-      return regs.length > 0 || Boolean(navigator.serviceWorker.controller);
-    });
-    if (!hasSw && !config.expectServiceWorkerOffline) {
-      test.skip(true, 'no service worker registered');
-      return;
-    }
-
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
-    });
+    // The app registers its worker a moment after it opens, so wait for it: looking straight away finds none.
+    const ready = await page.evaluate(() => Promise.race([
+      'serviceWorker' in navigator ? navigator.serviceWorker.ready.then(() => true) : false,
+      new Promise<boolean>((done) => setTimeout(() => done(false), 15_000)),
+    ]));
+    // Only the built app has one. A dev server, which --dev tests, does not.
+    const dev = await page.locator('script[src="/@vite/client"]').count();
+    test.skip(!ready && dev > 0, 'a dev server has no service worker');
+    expect(ready, 'the service worker is ready within 15 seconds').toBe(true);
     const titleBefore = await page.title();
     await context.setOffline(true);
     await page.reload({ waitUntil: 'domcontentloaded' });

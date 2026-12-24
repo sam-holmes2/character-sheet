@@ -1,0 +1,22 @@
+/* CS-386: the one Undo after a changed existing editor saves on close. Above open views, clear of the phone dock. */
+.cs-close-save-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(5.75rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.35rem 0.4rem 0.35rem 0.9rem;
+  font-size: 1rem;
+  color: var(--cs-ink);
+  background: var(--cs-surface-3, #2a1f16);
+  border: 1px solid var(--cs-border-strong, var(--cs-border));
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+.cs-close-save-toast span { min-width: 0; overflow-wrap: anywhere; }
+.cs-close-save-toast .cs-btn { min-height: 44px; min-width: 44px; font-size: 1rem; color: var(--cs-quest-gold); }

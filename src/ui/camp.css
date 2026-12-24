@@ -109,7 +109,7 @@
   background:linear-gradient(90deg,#c79b62,#76583d66 75%,transparent) center/100% 1px no-repeat;
 }
 .cs-app .cs-panel-title > :first-child,.cs-fullscreen-head > :first-child { order:-2 }
-.cs-app .cs-btn:not(.cs-btn-gold):not(:disabled) {
+.cs-app .cs-btn:not(.cs-btn-gold, .cs-btn-active):not(:disabled) {
   background:linear-gradient(#42362a,#231e1a); border-color:#94734b; color:#f7e4c5;
   box-shadow:inset 0 0 0 2px #140f0b66;
 }
@@ -153,24 +153,6 @@ html { scroll-padding-bottom:160px }
   .cs-backdrop :is(.cs-modal,.cs-fullscreen-modal) { max-height:96dvh }
 }
 
-/* Small, equally weighted reminders with full touch targets. */
-.cs-due-actions {
-  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(100%,22rem);
-  margin:-6px auto; align-self:center;
-}
-.cs-app .cs-due-actions > button,
-.cs-app.is-phone .cs-due-actions .csm-checkin.is-due {
-  display:flex; align-items:center; justify-content:center; min-height:44px; gap:6px;
-  border:0; border-radius:5px; background:none; padding:2px;
-  overflow-wrap:anywhere; color:var(--cue); font:600 1rem/1.2 var(--cs-font-body); box-shadow:none; cursor:pointer;
-}
-.cs-due-actions > button:first-child { --cue:#ffcf85 }
-.cs-due-actions > button:last-child { --cue:#ffa48e }
-.cs-due-actions > button::before { flex:none; content:''; width:6px; height:6px; border-radius:50%; background:currentColor }
-.cs-due-actions > button:is(:hover,:focus-visible) { outline:1px solid var(--cue); outline-offset:-3px }
-.cs-app .cs-due-actions .csm-checkin-label { max-width:none; font:inherit; color:inherit }
-.cs-due-actions .csm-checkin-bars,.cs-due-actions .csm-checkin-label img { display:none }
-
 .cs-app.is-phone { padding-bottom:calc(8rem + env(safe-area-inset-bottom)) }
 /* Phone status row: usage batteries over sync, stuck just above the bar and clear of the + button. */
 .cs-app.is-phone .csm-status {
@@ -202,3 +184,47 @@ html:has(.cs-app.is-phone) { scroll-padding-bottom:calc(16rem + env(safe-area-in
 .cs-ai-usage.is-compact .cs-ai-usage-item.is-stale { opacity:1; border-style:dashed }
 .cs-ai-usage.is-compact .cs-ai-usage-item.is-stale > span:last-child { color:#ffcf85; font-weight:700 }
 .cs-ai-usage-batt.is-unknown { border-style:dotted }
+
+/* CS-485, desktop: one bottom stack, a row per subscription, Sync in the lowest safe right corner.
+   Status text is 1rem (16px by default, and it grows with enlarged type); batteries size with their text. */
+.cs-app .cs-floating-status .cs-ai-usage { font-size:1rem; line-height:1.25; flex-direction:column; flex-wrap:nowrap; align-items:flex-start; gap:4px }
+.cs-app .cs-floating-status .cs-ai-usage-item {
+  flex-wrap:wrap; max-width:100%; min-height:44px; gap:2px 6px; padding:2px 6px; border-radius:6px; opacity:1;
+}
+.cs-app .cs-floating-status .cs-ai-usage-label { text-transform:none; letter-spacing:normal }
+.cs-app .cs-floating-status .cs-ai-usage-item.is-stale { border-style:dashed }
+.cs-app .cs-floating-status .cs-ai-usage-item.is-stale > span:last-child { color:#ffcf85; font-weight:700 }
+.cs-app .cs-floating-status .cs-ai-usage-cell { gap:3px; margin-left:0 }
+.cs-app .cs-floating-status :is(.cs-ai-usage-window,.cs-ai-usage-reset,.cs-ai-usage-reset-label) { font-size:1rem; color:#e6d6ba }
+.cs-app .cs-floating-status .cs-ai-usage-batt { font-size:1rem; width:calc(2.9em * var(--batt-scale)); min-width:2.9em; height:1.375em }
+.cs-app .cs-floating-status .cs-ai-usage-batt { margin-right:6px }
+.cs-app .cs-floating-status [data-testid=credit-battery] .cs-ai-usage-batt { width:5.5em!important }
+.cs-app .cs-floating-status .cs-ai-usage-batt > b { font-size:1em; line-height:calc(1.375em - 2px) }
+
+/* Desktop: notices on top, then the stack (Undo under it, bottom left) with Sync at the right,
+   both above the dock on narrow screens and beside it where everything fits. */
+.cs-app .cs-dock-stack {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:5px 8px;
+  grid-template-areas:"notice notice" "usage sync" "dock dock";
+}
+.cs-app .cs-dock-stack:has(.cs-floating-undo) { grid-template-areas:"notice notice" "usage ." "undo sync" "dock dock" }
+.cs-app .cs-dock-stack > .cs-notice-rail { grid-area:notice; justify-self:start }
+.cs-app .cs-dock-stack > .cs-floating-dock { grid-area:dock; justify-self:center }
+.cs-app .cs-floating-status { display:contents }
+.cs-app .cs-floating-status .cs-ai-usage { grid-area:usage; justify-self:start; order:0; flex-basis:auto; max-width:100% }
+.cs-app .cs-floating-status .cs-floating-undo { grid-area:undo; justify-self:start; position:static; min-height:44px; font-size:1rem }
+.cs-app .cs-floating-status .cs-floating-drive {
+  grid-area:sync; justify-self:end; min-height:44px; min-width:44px; padding:6px 14px; font-size:1rem; line-height:1.25; white-space:nowrap;
+}
+@media (min-width:1100px) {
+  .cs-app .cs-dock-stack { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); grid-template-areas:"notice notice notice" "usage dock sync" }
+  .cs-app .cs-dock-stack:has(.cs-floating-undo) { grid-template-areas:"notice notice notice" "usage . ." "undo dock sync" }
+}
+.cs-app:not(.is-phone):has(.cs-ai-usage) { padding-bottom:calc(96px + 8rem) }
+html:has(.cs-app:not(.is-phone) .cs-ai-usage) { scroll-padding-bottom:calc(96px + 8rem) }
+
+/* Short screens: the stack scrolls inside itself so the last Quest and the dock stay usable. */
+@media (max-height:30em) {
+  .cs-app .cs-floating-status .cs-ai-usage { max-height:34dvh; overflow-y:auto; overscroll-behavior:contain }
+}
+html:has(.cs-app:not(.is-phone) .cs-ai-usage) { scroll-padding-bottom:min(calc(96px + 8rem), 55dvh) }

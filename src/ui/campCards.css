@@ -103,8 +103,6 @@ dialog.cs-card-reader:not([open]) { display:none }
 .cs-card-slot.is-fullscreen .cs-card-own .cs-btn { min-height:44px; align-self:stretch }
 .cs-card-slot.is-fullscreen .cs-card-filters button { min-height:34px }
 
-.cs-card-slot .cs-card-navigation { margin-block:10px; align-items:center; gap:8px; flex-wrap:wrap }
-.cs-card-slot .cs-card-navigation button { min-height:36px }
 
 .cs-card-reader .cs-card-slot.is-fullscreen:has(.cs-card-images) { width:min(76rem,94vw) }
 .cs-sheet-backdrop { height:100dvh; overflow:hidden; pointer-events:none }
@@ -145,26 +143,6 @@ dialog.cs-card-reader:not([open]) { display:none }
   .cs-compass-refine button { min-height:44px }
 }
 
-/* Keep the question in view when many categories are active. Only the
-   category list pans, leaving Close and the question navigation in place. */
-@media (max-width: 800px), (max-height: 480px) {
-  .cs-card-slot.is-fullscreen .cs-card-header .cs-card-filters {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    padding: 5px;
-    scroll-padding-inline: 5px;
-    scrollbar-width: thin;
-    scrollbar-color: #b38d56 transparent;
-  }
-  .cs-card-slot.is-fullscreen .cs-card-header .cs-card-filters button {
-    flex: none;
-    min-height: 40px;
-    padding-inline: 8px;
-  }
-}
-
-
 @media (max-width: 360px) {
   .cs-compass-refine { gap: 3px }
   .cs-compass-refine select { flex-basis: 31%; padding-inline: 0 }
@@ -180,3 +158,13 @@ dialog.cs-card-reader:not([open]) { display:none }
 .cs-card-filters button.is-urgent { border-color:#c0392b; color:#fff; background:#a93226 }
 .cs-card-filters button.is-urgent .cs-card-filter-count { background:#fff; color:#a93226 }
 .cs-card-urgent { display:inline-flex; gap:.4em; align-items:baseline; margin:.25rem 0; padding:.2rem .55rem; border-radius:6px; background:#a93226; color:#fff; font-size:1rem }
+
+/* Desktop reading size: a question is read from arm's length, so it uses the shared reading sizes. */
+@media(min-width:900px) {
+  .cs-card-reader .cs-card-slot.is-fullscreen .cs-card-slot-main h2.cs-card-slot-title { font-size:var(--cs-read-question); line-height:1.25; max-width:44ch }
+  .cs-card-reader .cs-card-slot.is-fullscreen .cs-card-slot-main .cs-card-slot-why,
+  .cs-card-reader .cs-card-slot.is-fullscreen .cs-card-slot-main .cs-card-slot-why :is(p,li) { font-size:var(--cs-read-body); line-height:var(--cs-read-line) }
+  .cs-card-reader .cs-card-slot.is-fullscreen .cs-card-slot-main .cs-card-slot-why { max-width:var(--cs-read-width) }
+  .cs-card-reader .cs-card-slot.is-fullscreen textarea { font-size:var(--cs-read-body); line-height:1.42 }
+  .cs-card-reader .cs-card-slot.is-fullscreen :is(button,summary,select,.cs-card-follows,.cs-card-navigation) { font-size:var(--cs-read-small) }
+}

@@ -13,3 +13,12 @@ describe('mergeChat', () => {
     expect(mergeChat(merged, { ...chat(), startedAt: 'later' })).toEqual(merged);
   });
 });
+
+it('learns that a card was tapped, or undone, without touching the words', () => {
+  const at = '2026-12-22T09:00:00.000Z';
+  const log = (text: string, tapped?: boolean): LoggedChat => ({ id: 'c', source: 'app', startedAt: at, messages: [{ id: 'm', from: 'ai', text, at, ...(tapped === undefined ? {} : { tapped }) }] });
+  const tapped = mergeChat(log('Shall I?'), log('other', true));
+  expect(tapped.messages).toEqual([expect.objectContaining({ text: 'Shall I?', tapped: true })]);
+  expect(mergeChat(tapped, log('other', false)).messages[0].tapped).toBe(false);
+  expect(mergeChat(tapped, log('other')).messages[0].tapped).toBe(true);
+});

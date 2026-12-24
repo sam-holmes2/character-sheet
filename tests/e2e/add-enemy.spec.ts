@@ -1,4 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
+import { startBlank } from './sections';
 
 /** CS-169: a visitor adds Enemies where Home says they can, from Enemies and from the Inbox. Fictional data only. */
 test.use({ welcomeSeen: false });
@@ -7,7 +8,7 @@ type Page = import('@playwright/test').Page;
 
 async function startOwnSheet(page: Page) {
   await page.goto('/', { waitUntil: 'load' });
-  await page.getByRole('button', { name: 'Start my own sheet' }).click();
+  await startBlank(page);
   await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
 }
 

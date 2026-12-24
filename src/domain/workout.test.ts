@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Quest } from './types';
+import { applySheetOperations } from './actions';
+import { createBlankSheet } from './blankSheet';
+import type { Quest, SheetV2 } from './types';
 import {
   buildWorkoutPlan,
+  finishedQuests,
   lastLogged,
-  nextWorkoutDay,
+  isStrengthQuest,
+  nextWorkout,
   parseRoutineStep,
   startSession,
   trainingNudge,
@@ -67,10 +71,15 @@ describe('sessions', () => {
       finishedAt: '2026-12-13T17:00:00Z',
       entries: first.entries.map((e) => (e.key === 'pull:cable-lift' ? { ...e, done: true, weight: '17kg' } : e)),
     };
-    expect(nextWorkoutDay([done])).toBe('push');
+    expect(nextWorkout(QUESTS, undefined, [done])?.id).toBe('push');
     const second = startSession(QUESTS, undefined, [done], 'pull', '2026-12-17', new Date('2026-12-17T16:00:00Z'), 's2');
     expect(second.entries.find((e) => e.key === 'pull:cable-lift')!.weight).toBe('17kg');
   });
+});
+
+it('knows a workout Quest from other uses of push and pull', () => {
+  for (const t of ['Push and pull session', 'Strength training', 'Push', 'Lift weights', 'Home workout']) expect(isStrengthQuest(quest('q', t, [])), t).toBe(true);
+  for (const t of ['Push the report over the line', 'Review the pull request', 'Do 20 push-ups', 'Mobility workout']) expect(isStrengthQuest(quest('q', t, [])), t).toBe(false);
 });
 
 describe('trainingNudge', () => {
@@ -87,8 +96,8 @@ describe('trainingNudge', () => {
 
   it('counts the week and stops nudging at target', () => {
     const log: WorkoutSession[] = [
-      { id: 'a', day: 'pull', date: '2026-12-14', startedAt: '2026-12-14T10:00:00Z', finishedAt: 'x', entries: [] },
-      { id: 'b', day: 'push', date: '2026-12-16', startedAt: '2026-12-16T10:00:00Z', finishedAt: 'x', entries: [] },
+      { id: 'a', day: 'pull', date: '2026-12-14', startedAt: '2026-12-14T10:00:00Z', finishedAt: 'x', entries: [{ key: 'main:demo', name: 'Example lift', section: 'main', done: true }] },
+      { id: 'b', day: 'push', date: '2026-12-16', startedAt: '2026-12-16T10:00:00Z', finishedAt: 'x', entries: [{ key: 'main:demo', name: 'Example lift', section: 'main', done: true }] },
     ];
     const fri = trainingNudge(QUESTS, log, undefined, '2026-12-18');
     expect(fri.liftsDone).toBe(2);
@@ -159,5 +168,64 @@ describe('lastLogged (CS-270)', () => {
     expect(s.entries.find((e) => e.key === 'band-pull')?.weight).toBe('15kg');
     expect(lastLogged([...log, s], 'band-pull')).toMatchObject({ weight: '13kg', reps: '8' });
     expect(JSON.stringify(plan)).toBe(planBefore);
+  });
+});
+
+describe('the reward for finishing a workout', () => {
+  const DAY = '2026-12-13';
+  const sheetWith = (quests: Quest[]): SheetV2 => ({ ...createBlankSheet(), quests });
+  const lift = quest('push', 'Strength workout', ['pull workout: Cable lift 15'], { xpReward: 20 });
+  const mobility = quest('mob', 'Do a mobility session', ['mobility routine: Ankle circles'], { xpReward: 5 });
+  const session = (sheet: SheetV2, ticked: boolean | 'main' = true, id = 's1'): WorkoutSession => {
+    const s = startSession(sheet.quests, undefined, [], 'pull', DAY, new Date(`${DAY}T16:00:00Z`), id);
+    return { ...s, entries: s.entries.map((e) => ({ ...e, done: ticked === 'main' ? e.section === 'main' : ticked })) };
+  };
+  const finish = (sheet: SheetV2, s: WorkoutSession, today = DAY) =>
+    applySheetOperations(sheet, [{ type: 'saveWorkout', session: { ...s, finishedAt: `${today}T17:00:00Z` } }, ...finishedQuests(sheet, s)], today);
+
+  it('is what the workout Quests are worth, for the parts that were done', () => {
+    const sheet = sheetWith([lift, mobility]);
+    expect(finish(sheet, session(sheet)).xpGained).toBe(25);
+    expect(finish(sheet, session(sheet, 'main')).xpGained).toBe(20);
+    expect(finish(sheet, session(sheet, false)).xpGained).toBe(0);
+  });
+
+  it('is nothing with no workout Quest, as no amount was ever set', () => {
+    const sheet = sheetWith([lift]);
+    const s = session(sheet);
+    const won = finish(sheetWith([]), s);
+    expect(won.xpGained).toBe(0);
+    expect(won.sheet.workoutLog).toHaveLength(1);
+  });
+
+  it('is paid once when a session is finished twice, opened again on another day, or followed by a second one', () => {
+    const start = sheetWith([lift]);
+    const s = session(start);
+    const once = finish(start, s).sheet;
+    expect(once.xpTotal - start.xpTotal).toBe(20);
+    expect(finish(once, s).xpGained).toBe(0);
+    expect(finish(once, s, '2026-12-14').xpGained).toBe(0);
+    expect(finish(once, session(start, true, 's2')).xpGained).toBe(0);
+    // Two quick taps both start from the sheet as it was.
+    const both = applySheetOperations(start, [...finishedQuests(start, s), ...finishedQuests(start, s)], DAY);
+    expect(both.xpGained).toBe(20);
+  });
+
+  it('is not paid again when the Quest was ticked first, late, ahead of its day, or ticked and cleared', () => {
+    const start = sheetWith([lift]);
+    const tick = (dateIso: string, outcome: 'on_time' | 'late' | 'clear', from = start) =>
+      applySheetOperations(from, [{ type: 'setQuestOutcome', questId: 'push', dateIso, outcome }], DAY).sheet;
+    for (const paid of [tick(DAY, 'on_time'), tick(DAY, 'late'), tick('2026-12-15', 'on_time')]) {
+      const after = finish(paid, session(start));
+      expect(after.xpGained).toBe(0);
+      expect(after.sheet.quests).toEqual(paid.quests);
+    }
+    for (const day of [DAY, '2026-12-15']) expect(finish(tick(day, 'clear', tick(day, 'on_time')), session(start)).xpGained).toBe(0);
+  });
+
+  it('belongs to the day the session began, so passing midnight never pays for a second day', () => {
+    const start = sheetWith([lift]);
+    const paid = applySheetOperations(start, [{ type: 'setQuestOutcome', questId: 'push', dateIso: DAY, outcome: 'on_time' }], DAY).sheet;
+    expect(finish(paid, session(start), '2026-12-14').xpGained).toBe(0);
   });
 });

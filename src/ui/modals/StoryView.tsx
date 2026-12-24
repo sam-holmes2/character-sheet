@@ -1,7 +1,13 @@
+import { textSize } from '../textSize';
+import { dayOf } from '../../domain/localDay';
+import { addDays } from '../../domain/recurrence';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { lastDay } from '../../domain/lifeTimeline';
 import { minutesByMode, modeSegments } from '../../domain/modeInference';
 import { formatMinutes } from '../../domain/periodActivity';
 import type { PeriodGranularity } from '../../domain/storyBridge';
+import { hasSomething } from '../../domain/splitWorkouts';
+import { isRecordedEntry, sessionName } from '../../domain/workout';
 import type { JournalEntry, LifePeriod, TimelineCategory } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
 import { LifeTimeline } from '../story/LifeTimeline';
@@ -10,6 +16,7 @@ import { groupJournal, onThisDay, parsePeriodChapter } from '../story/journalPer
 import { StoryDay, StoryPeriods } from '../story/StoryPeriods';
 import { WhatAiKnows } from '../story/WhatAiKnows';
 import { useCapabilities } from '../capabilities';
+import { dropDraft, hasDraft, useKeptDraft } from '../useKeptDraft';
 
 type StorySubView = 'journal' | 'timeline' | 'activity' | 'known';
 type JournalMode = 'entries' | 'day' | PeriodGranularity;
@@ -82,7 +89,7 @@ function periodOverlapsMonth(period: LifePeriod, ym: string, todayIso: string): 
   const monthStart = `${ym}-01`;
   const monthEnd = `${ym}-31`;
   const pStart = period.startDate.slice(0, 10);
-  const pEnd = (period.endDate ?? todayIso).slice(0, 10);
+  const pEnd = lastDay(period.endDate ?? todayIso);
   return pStart <= monthEnd && pEnd >= monthStart;
 }
 
@@ -126,7 +133,11 @@ export function StoryView() {
 }
 
 function JournalView() {
-  const [mode, setMode] = useState<JournalMode>('week');
+  const { sheet } = useSheetStore();
+  const caps = useCapabilities();
+  const [picked, setMode] = useState<JournalMode | null>(null);
+  // Weeks open first only where there are summaries to read; otherwise the entries themselves.
+  const mode: JournalMode = picked ?? (caps.storySources || sheet.story.journal.some(parsePeriodChapter) ? 'week' : 'entries');
   const [composeOnOpen, setComposeOnOpen] = useState(false);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
@@ -181,7 +192,7 @@ const INDEX_LINK_STYLE: React.CSSProperties = { width: '100%', gap: '0.5rem' };
 function PeriodSummaryCard({ label, entry }: { label: string; entry: JournalEntry }) {
   return (
     <div style={SUMMARY_STYLE}>
-      <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#9ecae8', fontWeight: 700 }}>
+      <div style={{ fontSize: textSize('0.72rem'), textTransform: 'uppercase', letterSpacing: '0.07em', color: '#9ecae8', fontWeight: 700 }}>
         {label}
       </div>
       <MarkdownText className="cs-story-entry-prose" text={entry.text} />
@@ -203,10 +214,8 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
 
   const [jumpDate, setJumpDate] = useState(todayIso);
   const [composerOpen, setComposerOpen] = useState(startComposing);
-  const [newDate, setNewDate] = useState(todayIso);
-  const [newKind, setNewKind] = useState<JournalEntry['kind']>('experience');
-  const [newChapter, setNewChapter] = useState('');
-  const [newText, setNewText] = useState('');
+  const blankEntry = { date: todayIso, kind: 'experience' as JournalEntry['kind'], chapter: '', text: '' };
+  const [fresh, setFresh] = useKeptDraft('journal:new', blankEntry);
   const [revisitIdx, setRevisitIdx] = useState(0);
 
   const topRef = useRef<HTMLDivElement | null>(null);
@@ -274,18 +283,18 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
 
   const handleSaveEntry = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = newText.trim();
+    const trimmed = fresh.text.trim();
     if (!trimmed) return;
     addJournalEntry({
-      date: newDate || todayIso,
-      kind: newKind,
+      date: fresh.date || todayIso,
+      kind: fresh.kind,
       text: trimmed,
-      chapter: newChapter.trim() || undefined,
+      chapter: fresh.chapter.trim() || undefined,
     });
-    setNewText('');
-    setNewChapter('');
+    setFresh(blankEntry);
+    dropDraft('journal:new');
     setComposerOpen(false);
-    setScope({ kind: 'month', ym: (newDate || todayIso).slice(0, 7) });
+    setScope({ kind: 'month', ym: (fresh.date || todayIso).slice(0, 7) });
   };
 
   const handleRandomiseRevisit = () => {
@@ -301,8 +310,8 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
   return (
     <div ref={topRef} className="cs-story-journal-wrap">
       <div className="cs-story-topbar">
-        <div className="cs-story-jump">
-          <label className="cs-muted" htmlFor="cs-story-jump-date" style={{ fontSize: '0.78rem' }}>
+        <div className="cs-story-jump" style={years.length ? undefined : { display: 'none' }}>
+          <label className="cs-muted" htmlFor="cs-story-jump-date" style={{ fontSize: textSize('0.78rem') }}>
             Jump to
           </label>
           <input
@@ -311,7 +320,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
             className="cs-input"
             value={jumpDate}
             onChange={(e) => setJumpDate(e.target.value)}
-            style={{ padding: '0.22rem 0.45rem', fontSize: '0.82rem' }}
+            style={{ padding: '0.22rem 0.45rem', fontSize: textSize('0.82rem') }}
           />
           <button type="button" className="cs-btn" onClick={handleJump}>
             Go
@@ -326,7 +335,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
           >
             Now
           </button>
-          <span className="cs-muted" style={{ fontSize: '0.78rem' }}>
+          <span className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
             Showing {scopeLabel}
             {jumpedTo && scope.kind === 'month' && scope.ym === jumpedTo.slice(0, 7) ? ` · nearest entry ${jumpedTo}` : ''}
           </span>
@@ -344,38 +353,38 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
       {composerOpen && (
         <form className="cs-story-composer" onSubmit={handleSaveEntry}>
           <div className="cs-story-composer-row">
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: '0.78rem' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: textSize('0.78rem') }}>
               <span className="cs-muted">Date</span>
-              <input type="date" className="cs-input" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
+              <input type="date" className="cs-input" value={fresh.date} onChange={(e) => setFresh({ date: e.target.value })} />
             </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: '0.78rem' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: textSize('0.78rem') }}>
               <span className="cs-muted">Kind</span>
               <select
                 className="cs-select"
-                value={newKind}
-                onChange={(e) => setNewKind(e.target.value as JournalEntry['kind'])}
+                value={fresh.kind}
+                onChange={(e) => setFresh({ kind: e.target.value as JournalEntry['kind'] })}
               >
                 <option value="experience">Experience</option>
                 <option value="reflection">Reflection</option>
               </select>
             </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: '0.78rem', flex: '1 1 160px' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: textSize('0.78rem'), flex: '1 1 160px' }}>
               <span className="cs-muted">Chapter (optional)</span>
               <input
                 type="text"
                 className="cs-input"
-                placeholder="e.g. Spring Reset or month:2026-03"
-                value={newChapter}
-                onChange={(e) => setNewChapter(e.target.value)}
+                placeholder="e.g. Spring Reset"
+                value={fresh.chapter}
+                onChange={(e) => setFresh({ chapter: e.target.value })}
               />
             </label>
           </div>
           <textarea
             className="cs-textarea"
             rows={3}
-            placeholder="Record an experience, reflection, or field note..."
-            value={newText}
-            onChange={(e) => setNewText(e.target.value)}
+            placeholder="What happened, or what are you thinking?"
+            value={fresh.text}
+            onChange={(e) => setFresh({ text: e.target.value })}
             required
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
@@ -393,7 +402,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
         <div className="cs-story-revisit">
           {anniversaries.map(({ entry, yearsAgo }) => (
             <div key={entry.id} style={{ display: 'flex', gap: '0.6rem', alignItems: 'baseline', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.76rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--cs-quest-gold)', fontWeight: 700 }}>
+              <span style={{ fontSize: textSize('0.76rem'), textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--cs-quest-gold)', fontWeight: 700 }}>
                 ✦ {yearsAgo} {yearsAgo === 1 ? 'year' : 'years'} ago today
               </span>
               <MarkdownText className="cs-story-revisit-text" text={entry.text} />
@@ -408,7 +417,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
       {revisitEntry && (
         <div className="cs-story-revisit">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.76rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--cs-quest-gold)', fontWeight: 700 }}>
+            <span style={{ fontSize: textSize('0.76rem'), textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--cs-quest-gold)', fontWeight: 700 }}>
               ✦ Revisit · {revisitEntry.date} ({formatRelativeAge(revisitEntry.date, todayIso)})
             </span>
             <div style={{ display: 'flex', gap: '0.35rem' }}>
@@ -425,10 +434,10 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
       )}
 
       <div className="cs-story-rail">
-        <aside className="cs-story-index" aria-label="Journal index">
+        <aside className="cs-story-index" aria-label="Journal index" style={years.length ? undefined : { display: 'none' }}>
           <div className="cs-story-context-card">
             <div className="cs-story-context-title">Month in context</div>
-            <div style={{ fontWeight: 700, color: 'var(--cs-ink)', fontSize: '0.92rem' }}>
+            <div style={{ fontWeight: 700, color: 'var(--cs-ink)', fontSize: textSize('0.92rem') }}>
               {formatMonthHeading(activeYm)}
             </div>
             {activePeriods.length > 0 ? (
@@ -436,9 +445,9 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
                 {activePeriods.map((p) => {
                   const cat = CATEGORY_META[p.category];
                   return (
-                    <div key={p.id} style={{ borderLeft: `2px solid ${cat.color}`, paddingLeft: '0.4rem', fontSize: '0.78rem' }}>
+                    <div key={p.id} style={{ borderLeft: `2px solid ${cat.color}`, paddingLeft: '0.4rem', fontSize: textSize('0.78rem') }}>
                       <div style={{ fontWeight: 600, color: 'var(--cs-ink)' }}>{p.name}</div>
-                      <div className="cs-muted" style={{ fontSize: '0.72rem' }}>
+                      <div className="cs-muted" style={{ fontSize: textSize('0.72rem') }}>
                         {cat.label}
                       </div>
                     </div>
@@ -446,7 +455,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
                 })}
               </div>
             ) : (
-              <div className="cs-muted" style={{ fontSize: '0.74rem', marginTop: '0.25rem' }}>
+              <div className="cs-muted" style={{ fontSize: textSize('0.74rem'), marginTop: '0.25rem' }}>
                 No overlapping life period recorded.
               </div>
             )}
@@ -460,10 +469,10 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
               style={INDEX_LINK_STYLE}
             >
               <span>All years</span>
-              <span className="cs-muted" style={{ fontSize: '0.72rem' }}>· {ordinary.length}</span>
+              <span className="cs-muted" style={{ fontSize: textSize('0.72rem') }}>· {ordinary.length}</span>
             </button>
             {years.length === 0 ? (
-              <div className="cs-muted" style={{ fontSize: '0.76rem', padding: '0.25rem' }}>
+              <div className="cs-muted" style={{ fontSize: textSize('0.76rem'), padding: '0.25rem' }}>
                 No entries yet
               </div>
             ) : (
@@ -482,7 +491,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
                       {y.year}
                       {y.summary ? ' ✦' : ''}
                     </span>
-                    <span className="cs-muted" style={{ fontSize: '0.72rem' }}>· {y.entryCount}</span>
+                    <span className="cs-muted" style={{ fontSize: textSize('0.72rem') }}>· {y.entryCount}</span>
                   </button>
                   {y.year === activeYear && scope.kind !== 'all' &&
                     y.months.map((m) => (
@@ -500,7 +509,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
                           {formatMonthHeading(m.ym)}
                           {m.summary ? ' ✦' : ''}
                         </span>
-                        <span className="cs-muted" style={{ fontSize: '0.72rem' }}>· {m.entries.length}</span>
+                        <span className="cs-muted" style={{ fontSize: textSize('0.72rem') }}>· {m.entries.length}</span>
                       </button>
                     ))}
                 </div>
@@ -513,7 +522,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
           {years.length === 0 ? (
             <div className="cs-panel" style={{ textAlign: 'center', padding: '2rem 1rem' }}>
               <p className="cs-muted" style={{ margin: 0 }}>
-                Your journal rail is empty. Click <strong>+ Record</strong> above to log your first entry.
+                Nothing here yet. Tap <strong>+ Record</strong> to write your first entry.
               </p>
             </div>
           ) : (
@@ -524,7 +533,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
                   onClick={() => setScope({ kind: 'year', year: y.year })}
                 >
                   {y.year}
-                  <span className="cs-muted" style={{ fontSize: '0.78rem', fontWeight: 400, marginLeft: '0.5rem' }}>
+                  <span className="cs-muted" style={{ fontSize: textSize('0.78rem'), fontWeight: 400, marginLeft: '0.5rem' }}>
                     {y.entryCount} {y.entryCount === 1 ? 'entry' : 'entries'}
                   </span>
                 </h3>
@@ -536,7 +545,7 @@ function JournalReadingRail({ startComposing = false }: { startComposing?: boole
                       onClick={() => setScope({ kind: 'month', ym: m.ym })}
                     >
                       {formatMonthHeading(m.ym)}
-                      <span className="cs-muted" style={{ fontSize: '0.76rem', fontWeight: 400, marginLeft: '0.5rem' }}>
+                      <span className="cs-muted" style={{ fontSize: textSize('0.76rem'), fontWeight: 400, marginLeft: '0.5rem' }}>
                         {formatRelativeAge(`${m.ym}-01`, todayIso)}
                       </span>
                     </h4>
@@ -568,8 +577,13 @@ function JournalEntryRow({
   const period = parsePeriodChapter(entry);
   const meta = kindMeta(entry.kind);
   const manual = isManualEntry(entry);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState({ date: entry.date, text: entry.text, chapter: entry.chapter ?? '', kind: entry.kind });
+  const draftKey = `journal:${entry.id}`;
+  const [editing, setEditing] = useState(() => hasDraft(draftKey));
+  const [draft, setDraft] = useKeptDraft(draftKey, { date: entry.date, text: entry.text, chapter: entry.chapter ?? '', kind: entry.kind });
+  const stopEdit = () => {
+    dropDraft(draftKey);
+    setEditing(false);
+  };
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const startEdit = () => {
@@ -582,7 +596,7 @@ function JournalEntryRow({
     applyOperations([
       { type: 'upsertJournalEntry', entry: { ...entry, date: draft.date || entry.date, text: draft.text, kind: draft.kind, chapter: draft.chapter.trim() || undefined } },
     ]);
-    setEditing(false);
+    stopEdit();
   };
 
   return (
@@ -599,7 +613,7 @@ function JournalEntryRow({
           {entry.chapter && !period && <span className="cs-chip">{entry.chapter}</span>}
           {manual && !editing && (
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: '0.25rem' }}>
-              <button type="button" className="cs-btn" style={{ fontSize: '0.7rem', padding: '0.05rem 0.45rem' }} onClick={startEdit} data-testid="journal-edit">
+              <button type="button" className="cs-btn" style={{ fontSize: textSize('0.7rem'), padding: '0.05rem 0.45rem' }} onClick={startEdit} data-testid="journal-edit">
                 Edit
               </button>
               {confirmDelete ? (
@@ -607,18 +621,18 @@ function JournalEntryRow({
                   <button
                     type="button"
                     className="cs-btn"
-                    style={{ fontSize: '0.7rem', padding: '0.05rem 0.45rem', color: '#f08b78' }}
+                    style={{ fontSize: textSize('0.7rem'), padding: '0.05rem 0.45rem', color: '#f08b78' }}
                     onClick={() => applyOperations([{ type: 'removeJournalEntry', entryId: entry.id }])}
                     data-testid="journal-delete-confirm"
                   >
                     Delete (undo-able)
                   </button>
-                  <button type="button" className="cs-btn" style={{ fontSize: '0.7rem', padding: '0.05rem 0.45rem' }} onClick={() => setConfirmDelete(false)}>
+                  <button type="button" className="cs-btn" style={{ fontSize: textSize('0.7rem'), padding: '0.05rem 0.45rem' }} onClick={() => setConfirmDelete(false)}>
                     Keep
                   </button>
                 </>
               ) : (
-                <button type="button" className="cs-btn" style={{ fontSize: '0.7rem', padding: '0.05rem 0.45rem' }} onClick={() => setConfirmDelete(true)} data-testid="journal-delete">
+                <button type="button" className="cs-btn" style={{ fontSize: textSize('0.7rem'), padding: '0.05rem 0.45rem' }} onClick={() => setConfirmDelete(true)} data-testid="journal-delete">
                   Delete
                 </button>
               )}
@@ -628,16 +642,16 @@ function JournalEntryRow({
         {editing ? (
           <form onSubmit={save} style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-              <input type="date" className="cs-input" value={draft.date} onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))} />
-              <select className="cs-select" value={draft.kind === 'combat-log' ? 'experience' : draft.kind} onChange={(e) => setDraft((d) => ({ ...d, kind: e.target.value as JournalEntry['kind'] }))}>
+              <input type="date" className="cs-input" value={draft.date} onChange={(e) => setDraft({ date: e.target.value })} />
+              <select className="cs-select" value={draft.kind === 'combat-log' ? 'experience' : draft.kind} onChange={(e) => setDraft({ kind: e.target.value as JournalEntry['kind'] })}>
                 <option value="experience">Experience</option>
                 <option value="reflection">Reflection</option>
               </select>
-              <input type="text" className="cs-input" placeholder="Chapter (optional)" value={draft.chapter} onChange={(e) => setDraft((d) => ({ ...d, chapter: e.target.value }))} />
+              <input type="text" className="cs-input" placeholder="Chapter (optional)" value={draft.chapter} onChange={(e) => setDraft({ chapter: e.target.value })} />
             </div>
-            <textarea className="cs-textarea" rows={4} value={draft.text} onChange={(e) => setDraft((d) => ({ ...d, text: e.target.value }))} data-testid="journal-edit-text" />
+            <textarea className="cs-textarea" rows={4} value={draft.text} onChange={(e) => setDraft({ text: e.target.value })} data-testid="journal-edit-text" />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.35rem' }}>
-              <button type="button" className="cs-btn" onClick={() => setEditing(false)}>
+              <button type="button" className="cs-btn" onClick={stopEdit}>
                 Cancel
               </button>
               <button type="submit" className="cs-btn cs-btn-gold" data-testid="journal-edit-save">
@@ -697,7 +711,7 @@ function StoryActivityFeed() {
     }
 
     for (const raw of sheet.rawLog) {
-      const date = raw.at.slice(0, 10);
+      const date = dayOf(raw.at);
       items.push({
         id: `raw-${raw.id}`,
         date,
@@ -710,14 +724,15 @@ function StoryActivityFeed() {
     }
 
     for (const w of sheet.workoutLog ?? []) {
-      const sets = w.entries.length;
+      if (!hasSomething(w)) continue;
+      const sets = w.entries.filter(isRecordedEntry).length;
       items.push({
         id: `wo-${w.id}`,
         date: w.date,
         sortKey: w.startedAt,
         badge: 'Workout',
         color: '#e2563c',
-        title: `${w.day.charAt(0).toUpperCase()}${w.day.slice(1)} workout`,
+        title: w.workoutId ? sessionName(sheet.workoutPlan, w) : `${sessionName(sheet.workoutPlan, w)} workout`,
         detail: [sets ? `${sets} exercise${sets === 1 ? '' : 's'}` : '', w.note ?? ''].filter(Boolean).join(' · ') || undefined,
       });
     }
@@ -727,7 +742,7 @@ function StoryActivityFeed() {
       if (!(mins > 0)) continue;
       items.push({
         id: `rest-${r.startedAt}`,
-        date: r.startedAt.slice(0, 10),
+        date: dayOf(r.startedAt),
         sortKey: r.startedAt,
         badge: 'Rest',
         color: '#8fa3c4',
@@ -755,10 +770,10 @@ function StoryActivityFeed() {
     // Mode time: one compact line per day (Sleep left out), never the raw transitions.
     const modeLog = sheet.modeLog ?? [];
     if (modeLog.length) {
-      const days = new Set(modeLog.map((m) => m.startedAt.slice(0, 10)));
+      const days = new Set(modeLog.map((m) => dayOf(m.startedAt)));
       for (const date of days) {
         const from = new Date(`${date}T00:00:00`).getTime();
-        const mins = minutesByMode(modeSegments(modeLog, from, Math.min(Date.now(), from + 86_400_000)));
+        const mins = minutesByMode(modeSegments(modeLog, from, Math.min(Date.now(), new Date(`${addDays(date, 1)}T00:00:00`).getTime())));
         const top = Object.entries(mins)
           .filter(([mode, m]) => mode !== 'Sleep' && (m ?? 0) >= 10)
           .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
@@ -798,7 +813,7 @@ function StoryActivityFeed() {
       else groups.set(item.date, [item]);
     }
     return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a));
-  }, [sheet.xpLog, sheet.checkInHistory, sheet.rawLog, sheet.story.journal, sheet.workoutLog, sheet.restLog, sheet.quests, sheet.modeLog]);
+  }, [sheet.xpLog, sheet.checkInHistory, sheet.rawLog, sheet.story.journal, sheet.workoutLog, sheet.workoutPlan, sheet.restLog, sheet.quests, sheet.modeLog]);
 
   const [daysShown, setDaysShown] = useState(30);
 
@@ -818,7 +833,7 @@ function StoryActivityFeed() {
         <section key={date} className="cs-story-activity-day">
           <div className="cs-story-activity-day-head">
             <span style={{ fontWeight: 700, color: 'var(--cs-ink)' }}>{date}</span>
-            <span className="cs-muted" style={{ fontSize: '0.78rem' }}>
+            <span className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
               {formatRelativeAge(date, todayIso)} · {dayItems.length}{' '}
               {dayItems.length === 1 ? 'item' : 'items'}
             </span>
@@ -837,9 +852,9 @@ function StoryActivityFeed() {
                   {item.badge}
                 </span>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ color: 'var(--cs-ink)', fontSize: '0.9rem' }}>{item.title}</div>
+                  <div style={{ color: 'var(--cs-ink)', fontSize: textSize('0.9rem') }}>{item.title}</div>
                   {item.detail && (
-                    <div className="cs-muted" style={{ fontSize: '0.76rem' }}>
+                    <div className="cs-muted" style={{ fontSize: textSize('0.76rem') }}>
                       {item.detail}
                     </div>
                   )}

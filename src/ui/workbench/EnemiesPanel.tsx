@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import { ClassCard } from '../components/ClassCard';
 import { sortEnemiesByThreatPriority } from '../../domain/belts';
@@ -61,7 +62,7 @@ export function EnemiesPanel({ onSelectEnemy, onOpenDomain }: EnemiesPanelProps)
                     {enemy.desc}
                   </div>
                 )}
-                <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: '0.74rem' }}>
+                <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: textSize('0.74rem') }}>
                   Click to view Counter skills &amp; strike HP
                 </div>
               </div>
@@ -77,7 +78,7 @@ export function EnemiesPanel({ onSelectEnemy, onOpenDomain }: EnemiesPanelProps)
                   rank={{ tier: enemy.rank, label: `Rank ${roman} of V` }}
                   badge={
                     <span className="cs-chip" style={{ borderColor: elColor, color: elColor, fontWeight: 700, whiteSpace: 'nowrap', background: 'rgba(12,8,5,.75)' }}>
-                      {roman} · {enemy.hp}%
+                      {roman} · {enemy.hp} HP
                     </span>
                   }
                   corner={enemy.pinned ? <span className="cs-pin-badge">Pinned</span> : null}

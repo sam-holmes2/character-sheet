@@ -5,6 +5,12 @@ import { CORE_ARMOURY, coreItemFor, coreItemsOfKind, gearArtFor, withCoreItemTex
 import steve from './demo/steve.json';
 
 describe('core armoury', () => {
+  it('says flexibility, never stretching, for the Move item', () => {
+    const boots = coreItemFor('essential', 'Boots of Movement');
+    expect(JSON.stringify(boots)).toMatch(/flexibility/);
+    expect(JSON.stringify(boots)).not.toMatch(/stretch/i);
+  });
+
   it('has weapons and armor with unique names and real descriptions', () => {
     expect(coreItemsOfKind('loot').length).toBeGreaterThanOrEqual(12);
     expect(coreItemsOfKind('essential').length).toBeGreaterThanOrEqual(12);

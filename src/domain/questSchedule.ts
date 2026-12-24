@@ -17,12 +17,18 @@ export function isCs28QuestScheduledOn(quest: Quest, dateIso: string): boolean |
     }
     return occursOn(quest.recurrence, dateIso);
   }
-  if (quest.dueDate !== undefined || quest.importBatch) {
+  if ((quest.dueDate ?? undefined) !== undefined || quest.importBatch) {
     const doneBefore = quest.completedDates.some((d) => d < dateIso);
     if (doneBefore) return false;
     return !quest.dueDate || dateIso >= quest.dueDate || quest.completedDates.includes(dateIso);
   }
   return undefined;
+}
+
+/** Times that differ by day, in words: "Mon 07:00, Fri 18:00, other days 09:00". */
+export function timesByDay(quest: Pick<Quest, 'dueTime' | 'dueTimeByWeekday'>): string {
+  const own = [1, 2, 3, 4, 5, 6, 0].flatMap((d) => (quest.dueTimeByWeekday?.[d] ? [`${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]} ${quest.dueTimeByWeekday[d]}`] : []));
+  return [...own, ...(quest.dueTime && own.length < 7 ? [`other days ${quest.dueTime}`] : [])].join(', ');
 }
 
 /** Effective `HH:MM` due time for a quest on `dateIso`, checking `dueTimeByWeekday` before `dueTime`. */
@@ -35,7 +41,7 @@ export function dueTimeForDate(
     const override = quest.dueTimeByWeekday[weekday];
     if (override) return override;
   }
-  return quest.dueTime;
+  return quest.dueTime || undefined; // a cleared time is stored as empty
 }
 
 /** Claude's default lead time: 90 min for timed quests, from midnight otherwise. */
@@ -57,9 +63,23 @@ export function showFromFor(quest: Quest, dateIso: string): string {
   return `${day}T${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 }
 
+/** When a listed Quest is due: `YYYY-MM-DDTHH:MM`, or just the day. What people are told, never the earlier show-from point. */
+export function dueAt({ quest, dateIso }: Pick<QuestBoardItem, 'quest' | 'dateIso'>): string {
+  const time = dueTimeForDate(quest, dateIso);
+  return dateIso && time ? `${dateIso}T${time}` : (dateIso ?? '');
+}
+
 /** True once local time `nowLocal` (`YYYY-MM-DDTHH:MM`) reaches the show-from point. */
 export function isShowing(quest: Quest, dateIso: string, nowLocal: string): boolean {
   return nowLocal.slice(0, 16) >= showFromFor(quest, dateIso);
+}
+
+/** Whether one time moved or skipped decides this day: on where it was moved to, off where it was. Undefined leaves it to the usual days. */
+export function movedOnto(quest: Pick<Quest, 'dateOverrides'>, dateIso: string): boolean | undefined {
+  const moves = quest.dateOverrides;
+  if (!moves) return undefined;
+  if (Object.values(moves).includes(dateIso)) return true;
+  return moves[dateIso] ? false : undefined;
 }
 
 /**
@@ -67,13 +87,15 @@ export function isShowing(quest: Quest, dateIso: string, nowLocal: string): bool
  * from today. Today's open occurrence does not break the streak.
  */
 export function questStreak(quest: Quest, todayIso: string): number {
-  if (!quest.recurrence) return 0;
+  const { recurrence: rule } = quest;
+  if (!rule) return 0;
+  if (rule.afterCompletion) return afterDoneStreak(quest, todayIso);
   const done = new Set(quest.completedDates);
   let streak = 0;
   let cursor = todayIso;
   for (let i = 0; i < 3660; i += 1) {
-    if (cursor < quest.recurrence.anchor) break;
-    const scheduled = quest.recurrence.afterCompletion ? done.has(cursor) : occursOn(quest.recurrence, cursor);
+    if (cursor < rule.anchor) break;
+    const scheduled = movedOnto(quest, cursor) ?? occursOn(rule, cursor);
     if (scheduled) {
       if (done.has(cursor)) streak += 1;
       else if (cursor !== todayIso) break;
@@ -83,10 +105,65 @@ export function questStreak(quest: Quest, todayIso: string): number {
   return streak;
 }
 
+/** One that repeats after it is done has no fixed days: each time has to come by when the last one said, or on the day it was moved to. */
+function afterDoneStreak(quest: Quest, todayIso: string): number {
+  const inTime = (done: string, next: string) => {
+    const due = nextDueAfterCompletion(quest.recurrence!, done, done);
+    return !due || next <= due || !!quest.dateOverrides?.[due];
+  };
+  const done = [...new Set(quest.completedDates)].sort();
+  if (!done.length || !inTime(done.at(-1)!, todayIso)) return 0;
+  let streak = 1;
+  while (streak < done.length && inTime(done.at(-streak - 1)!, done.at(-streak)!)) streak += 1;
+  return streak;
+}
+
+/** Days times were moved to and are still to do. A time moved away from a day it was already done on is over. */
+function movedIn(quest: Quest): string[] {
+  const done = quest.completedDates;
+  return Object.entries(quest.dateOverrides ?? {}).flatMap(([from, to]) => (to === 'skip' || done.includes(from) || done.includes(to) ? [] : [to]));
+}
+
+/** The first time a repeat is open, none before `earliest`. `day` is where its own days carry on from; moved ones count wherever they came from. */
+export function firstOpenFrom(quest: Quest, day: string | undefined, earliest: string): string | undefined {
+  const { recurrence: rule, dateOverrides = {} } = quest;
+  const isOpen = (on: string) => on >= earliest && !quest.completedDates.includes(on);
+  let own = day;
+  while (rule && own && (dateOverrides[own] || !isOpen(own))) own = nextOccurrence(rule, addDays(own, 1));
+  // One that repeats after it is done has a single time to do, never one moved and one not.
+  const moved = rule?.afterCompletion ? [] : movedIn(quest).filter(isOpen);
+  return [...moved, ...(own ? [own] : [])].sort()[0];
+}
+
+/** One time of a repeat moved to another day, or skipped. Every other time stays where it was. */
+export function withTimeMoved(quest: Quest, from: string, to: string | 'skip', todayIso: string): Quest {
+  const { recurrence: rule, nextDue } = quest;
+  const overrides = { ...(quest.dateOverrides ?? {}) };
+  const ownDay = (day: string) => (rule ? occursOn(rule, day) : !!quest.daysOfWeek?.includes(new Date(`${day}T12:00:00Z`).getUTCDay()));
+  const cameHere = (day: string) => Object.keys(overrides).filter((k) => overrides[k] === day);
+  // Asked on a day it is not on, they mean the next one. With none to come, nothing moves.
+  const astray = !ownDay(from) && !cameHere(from).length;
+  const day = !astray ? from : rule ? (nextDue ?? from) : quest.daysOfWeek?.length ? openDates(quest, todayIso, 14)[0] : from;
+  if (!day) return quest;
+  const moving = cameHere(day);
+  // Two can meet on one day. Before it comes, the one that was moved there moves on. On the day itself, both leave it.
+  const own = !moving.length || (day === todayIso && ownDay(day) && !overrides[day]);
+  for (const k of [...moving, ...(own ? [day] : [])]) {
+    if (k === to) delete overrides[k];
+    else overrides[k] = to;
+  }
+  const moved: Quest = { ...quest, dateOverrides: Object.keys(overrides).length ? overrides : undefined };
+  if (!rule) return moved;
+  if (rule.afterCompletion && to !== 'skip') return { ...moved, nextDue: to };
+  const left = nextDue && nextDue !== day ? nextDue : firstOpenFrom(moved, ownDay(day) ? day : nextOccurrence(rule, addDays(day, 1)), day < todayIso ? todayIso : day);
+  const first = [...(left ? [left] : []), ...(to === 'skip' ? [] : [to])].sort()[0];
+  return { ...moved, nextDue: (first && firstOpenFrom(moved, first, first)) ?? nextDue };
+}
+
 /** Advance a recurring quest after its occurrence on `dateIso` is completed. */
 export function advanceAfterCompletion(quest: Quest, dateIso: string): Quest {
   if (!quest.recurrence || !quest.nextDue || dateIso < quest.nextDue) return quest;
-  const nextDue = nextDueAfterCompletion(quest.recurrence, quest.nextDue, dateIso);
+  const nextDue = firstOpenFrom(quest, nextDueAfterCompletion(quest.recurrence, quest.nextDue, dateIso), addDays(dateIso, 1));
   return {
     ...quest,
     nextDue: nextDue ?? quest.nextDue,
@@ -106,7 +183,7 @@ export function rollForwardMissedQuests(
   const quests = sheet.quests.map((q) => {
     if (!q.recurrence || !q.nextDue || q.nextDue >= todayIso) return q;
     if (q.completedDates.includes(q.nextDue)) return advanceAfterCompletion(q, q.nextDue);
-    const next = q.recurrence.afterCompletion ? todayIso : nextOccurrence(q.recurrence, todayIso);
+    const next = q.recurrence.afterCompletion ? todayIso : firstOpenFrom(q, nextOccurrence(q.recurrence, todayIso), todayIso);
     rolled.push(q.id);
     return {
       ...q,
@@ -134,7 +211,8 @@ export interface QuestBoardItem {
 /** A one-off counts as done once it has any completion; a recurring quest only for the date asked. */
 export function isQuestDone(quest: Pick<Quest, 'recurrence' | 'nextDue' | 'completedDates'> & Partial<Pick<Quest, 'kind' | 'daysOfWeek' | 'dueDate'>>, todayIso: string): boolean {
   if (isWeekdayHabit(quest)) return quest.completedDates.includes(todayIso);
-  return quest.recurrence ? quest.completedDates.includes(completionDate(quest, todayIso)) : quest.completedDates.length > 0;
+  // Doing one moves it on to its next day, so look for today or a day done ahead, not at that next day.
+  return quest.recurrence ? quest.completedDates.some((d) => d >= todayIso) : quest.completedDates.length > 0;
 }
 
 /** A habit set by weekday alone: each day is its own, so one done day never finishes it. */
@@ -142,7 +220,7 @@ const isWeekdayHabit = (q: Partial<Quest>): boolean => !q.recurrence && !q.dueDa
 
 /** The date a tick on a done quest clears: its occurrence, or a one-off's latest completion. */
 export function uncompletionDate(quest: Pick<Quest, 'recurrence' | 'nextDue' | 'completedDates'>, todayIso: string): string {
-  return quest.recurrence ? completionDate(quest, todayIso) : (quest.completedDates.at(-1) ?? todayIso);
+  return quest.recurrence && !isQuestDone(quest, todayIso) ? todayIso : ([...quest.completedDates].sort().at(-1) ?? todayIso);
 }
 
 export function completionDate(quest: Pick<Quest, 'recurrence' | 'nextDue'>, todayIso: string): string {
@@ -164,9 +242,9 @@ export function isFrequentHabit(quest: Pick<Quest, 'kind' | 'recurrence' | 'days
   return quest.kind === 'regular' && (quest.daysOfWeek?.length ?? 0) > 1;
 }
 
-/** CS-97: the Later list as both Quest Boards show it (frequent habits left out). */
-export function laterItems<T extends { quest: Pick<Quest, 'kind' | 'recurrence' | 'daysOfWeek'> }>(upcoming: readonly T[]): T[] {
-  return upcoming.filter((i) => !isFrequentHabit(i.quest));
+/** CS-97: the Later list as both Quest Boards show it (frequent habits left out, unless this one was moved here). */
+export function laterItems<T extends { quest: Pick<Quest, 'kind' | 'recurrence' | 'daysOfWeek' | 'dateOverrides'>; dateIso?: string }>(upcoming: readonly T[]): T[] {
+  return upcoming.filter((i) => !isFrequentHabit(i.quest) || (!!i.dateIso && Object.values(i.quest.dateOverrides ?? {}).includes(i.dateIso)));
 }
 
 /**
@@ -187,16 +265,12 @@ export function splitDoNowUpcoming(
 
   for (const quest of quests) {
     if (quest.parentId) continue;
-    const legacyToday =
-      !quest.recurrence && !quest.dueDate && quest.kind === 'regular' && quest.daysOfWeek?.length &&
-      quest.daysOfWeek.includes(new Date(`${today}T12:00:00Z`).getUTCDay())
-        ? today
-        : undefined;
+    const legacyToday = isWeekdayHabit(quest) && openDates(quest, today, 7).includes(today) ? today : undefined;
     const date = quest.recurrence ? quest.nextDue : (quest.dueDate ?? legacyToday);
     if (!quest.recurrence && quest.completedDates.length && (quest.dueDate || quest.importBatch)) continue;
     if (!date) {
       // Undated P1 one-offs only; main quests have their own slot and unscheduled habits stay off Do now.
-      if (quest.kind === 'side' && quest.priority === 1 && !quest.completedDates.includes(today)) {
+      if (quest.kind === 'side' && quest.priority === 1 && !isQuestDone(quest, today)) {
         undatedP1.push({ quest, overdue: false });
       }
       continue;
@@ -211,8 +285,28 @@ export function splitDoNowUpcoming(
   const due = (i: QuestBoardItem) => `${i.dateIso}T${dueTimeForDate(i.quest, i.dateIso) ?? '99:99'}`;
   doNow.sort((a, b) => due(a).localeCompare(due(b)) || a.quest.priority - b.quest.priority);
   undatedP1.sort((a, b) => a.quest.title.localeCompare(b.quest.title));
-  upcoming.sort((a, b) => (a.showFrom ?? '').localeCompare(b.showFrom ?? '') || a.quest.priority - b.quest.priority);
+  upcoming.sort((a, b) => dueAt(a).localeCompare(dueAt(b)) || a.quest.priority - b.quest.priority);
   return { doNow: [...doNow, ...undatedP1], upcoming };
+}
+
+/**
+ * Every open Quest the phone shows nowhere else, so nothing added to the sheet can be lost: `anyTime` holds one-offs with
+ * no date, newest first within a priority, and `others` holds the rest, such as far-off dates and habits on another day.
+ * A step stays inside its parent while that is open. The Main Quest has its own place at the top.
+ */
+export function questsElsewhere(quests: readonly Quest[], shownIds: ReadonlySet<string>, todayIso: string): { anyTime: Quest[]; others: QuestBoardItem[] } {
+  const isOpen = (q: Quest) => !(q.kind === 'regular' || q.recurrence ? q.completedDates.includes(todayIso) : isQuestDone(q, todayIso));
+  const openParents = new Set(quests.filter(isOpen).map((q) => q.id));
+  const anyTime: Quest[] = [];
+  const others: QuestBoardItem[] = [];
+  for (const quest of [...quests].reverse()) {
+    if (shownIds.has(quest.id) || !isOpen(quest) || quest.id === 'main-quest' || (quest.parentId && openParents.has(quest.parentId))) continue;
+    if (!quest.recurrence && !quest.dueDate && quest.kind !== 'regular') anyTime.push(quest);
+    else others.push({ quest, dateIso: quest.recurrence ? quest.nextDue : (quest.dueDate ?? openDates(quest, todayIso, 7)[0]), overdue: false });
+  }
+  anyTime.sort((a, b) => a.priority - b.priority);
+  others.sort((a, b) => (a.dateIso ?? '9999').localeCompare(b.dateIso ?? '9999') || a.quest.title.localeCompare(b.quest.title));
+  return { anyTime, others };
 }
 
 /** The days a quest is open from today, up to `days` ahead, with moved and skipped days applied. */
@@ -230,12 +324,15 @@ export function openDates(quest: Quest, todayIso: string, days: number): string[
   // Start a little early: a day that has passed may have been moved to one still to come.
   for (let day = addDays(todayIso, -days); day <= last; day = addDays(day, 1)) {
     if (!planned(day) || quest.completedDates.includes(day)) continue;
-    let on = day;
-    for (let hops = 0; dateOverrides[on] && hops < 30; hops += 1) on = dateOverrides[on];
+    const on = dateOverrides[day] ?? day;
     if (on !== 'skip' && on >= todayIso && on <= last && !quest.completedDates.includes(on)) out.add(on);
   }
+  if (repeats) for (const on of movedIn(quest)) if (on >= todayIso && on <= last) out.add(on);
   return [...out].sort();
 }
+
+/** The day a tick on a row in Now is for: today, or its own day when one due just after midnight shows the evening before. */
+export const tickDay = (occurrenceIso: string | undefined, todayIso: string): string => (occurrenceIso && occurrenceIso > todayIso ? occurrenceIso : todayIso);
 
 /** Timed Quests remind by default; only an explicit mute turns it off (CS-108). */
 export const remindsFor = (q: { notifyReminder?: boolean }): boolean => q.notifyReminder !== false;

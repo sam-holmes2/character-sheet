@@ -4,3 +4,10 @@
 .cs-saved-chat { display: block; width: 100%; margin-bottom: 0.4rem; text-align: left; overflow-wrap: anywhere; }
 .cs-saved-chat-line { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cs-saved-chats label { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.8rem 0 0.5rem; }
+.cs-chat-list label { display: grid; gap: 0.3rem; margin-bottom: 0.8rem; }
+.cs-chat-list input { min-height: 44px; width: 100%; padding: 0.5rem; font: inherit; font-size: 1rem; color: var(--cs-ink); background: var(--cs-bg-deep); border: 1px solid var(--cs-border-strong); border-radius: 6px; }
+.cs-chat-list .cs-saved-chat { padding: 0.5rem 0.7rem; font-weight: 400; }
+.cs-chat-list .cs-saved-chat[aria-current] { border-color: var(--cs-quest-gold); }
+.cs-chat-last { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cs-journal-msg.is-found { outline: 2px solid var(--cs-quest-gold); }
+.cs-saved-chat-app { display: block; font-size: 1rem; font-weight: 600; }

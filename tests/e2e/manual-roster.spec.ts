@@ -1,5 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
-import { addToRoster, closeAll, openCard, openRoster, rosterList } from './sections';
+import { addToRoster, closeAll, openCard, openRoster, rosterCard, startBlank } from './sections';
 
 /**
  * CS-244: on a blank visitor sheet, add a Skill and an Enemy from scratch, rename and describe them,
@@ -15,7 +15,7 @@ type Saved = { skills: SavedSkill[]; enemies: SavedEnemy[] };
 
 async function startOwnSheet(page: Page) {
   await page.goto('/', { waitUntil: 'load' });
-  await page.getByRole('button', { name: 'Start my own sheet' }).click();
+  await startBlank(page);
   await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
 }
 
@@ -51,7 +51,7 @@ test.describe('Manual Skills and Enemies (CS-244)', () => {
       name: 'Lantern Craft',
       beforeAdd: async () => expect(await savedSheetJson(page)).not.toContain('Lantern Craft'),
     });
-    await expect(rosterList(skills, phone)).toContainText('Lantern Craft');
+    await expect(rosterCard(skills, phone, 'Lantern Craft')).toBeVisible();
     await expect.poll(() => savedSheetJson(page)).toContain('Lantern Craft');
     await undoOnce(page);
     await expect.poll(() => savedSheetJson(page)).not.toContain('Lantern Craft');
@@ -153,14 +153,14 @@ test.describe('Manual Skills and Enemies (CS-244)', () => {
     await page.reload({ waitUntil: 'load' });
     await expect(page.getByRole('dialog')).toHaveCount(0);
     view = await openRoster(page, 'enemy', phone);
-    await expect(rosterList(view, phone)).toContainText('Paper Moth');
+    await expect(rosterCard(view, phone, 'Paper Moth')).toBeVisible();
     pop = await openCard(page, view, 'Paper Moth', 'enemy', phone);
     await expect(pop.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Paper Moth');
     await expect(pop.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue('Flutters at the edge of sleep.');
     await expect(pop.getByRole('slider', { name: 'Enemy rank' })).toHaveValue('3');
     await closeAll(page);
     view = await openRoster(page, 'skill', phone);
-    await expect(rosterList(view, phone)).toContainText('Lantern Weaving');
+    await expect(rosterCard(view, phone, 'Lantern Weaving')).toBeVisible();
     pop = await openCard(page, view, 'Lantern Weaving', 'skill', phone);
     await expect(pop.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue('Mends light by hand.');
     await closeAll(page);

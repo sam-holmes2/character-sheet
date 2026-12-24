@@ -1,5 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
-import { addToRoster, openCard, openRoster } from './sections';
+import { addToRoster, openCard, openRoster, startBlank } from './sections';
 
 /**
  * CS-233: a Skill's mastery fine-tune opens as a pop-out from its editor, not a native details.
@@ -14,7 +14,7 @@ type Saved = { skills: (SavedRow & { mastery: number })[]; enemies: (SavedRow & 
 
 async function startOwnSheet(page: Page) {
   await page.goto('/', { waitUntil: 'load' });
-  await page.getByRole('button', { name: 'Start my own sheet' }).click();
+  await startBlank(page);
   await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
 }
 
@@ -43,6 +43,13 @@ test.describe('Mastery pop-out (CS-233)', () => {
 
     const pop = await openCard(page, skills, 'Lantern Craft', 'skill', phone);
     const fine = pop.getByRole('button', { name: /Fine-tune mastery/ });
+    if (phone) {
+      // Exact percent stays on the computer; the tier slider sets mastery here.
+      await pop.getByRole('slider', { name: 'Skill tier' }).fill('3');
+      await expect.poll(async () => (await saved(page)).skills.find((s) => s.name === 'Lantern Craft')!.mastery).toBe(45);
+      await expect(fine).toHaveCount(0);
+      return;
+    }
     await expect(fine).toHaveAttribute('aria-expanded', 'false');
     // No native details anywhere in the tier picker.
     await expect(pop.locator('.cs-tier-picker details')).toHaveCount(0);

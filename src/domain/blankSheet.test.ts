@@ -1,3 +1,4 @@
+import { BASE_LEVEL_XP } from './belts';
 import { describe, expect, it } from 'vitest';
 import { createBlankSheet, isUntouchedBlankSheet } from './blankSheet';
 import { normalizeV2 } from './importV1';
@@ -10,7 +11,7 @@ describe('blank starter sheet (CS-121)', () => {
     expect(sheet.title).toBe('');
     expect(sheet.level).toBe(1);
     expect(sheet.xpTotal).toBe(0);
-    expect(sheet.xpToNext).toBe(100);
+    expect(sheet.xpToNext).toBe(BASE_LEVEL_XP);
     expect(sheet.mainQuest).toEqual({
       title: '',
       description: '',
@@ -34,12 +35,19 @@ describe('blank starter sheet (CS-121)', () => {
     expect(sheet.allies).toEqual([]);
     expect(sheet.inventory).toEqual([]);
     expect(sheet.story).toEqual({ journal: [], timelineEvents: [], lifePeriods: [] });
-    expect(sheet.activityMenus.length).toBeGreaterThan(0);
+    expect(sheet.activityMenus).toEqual([]);
 
     const normalized = normalizeV2(sheet as unknown as Record<string, unknown>);
     expect(normalized.name).toBe('Adventurer');
     expect(normalized.xpTotal).toBe(0);
     expect(isUntouchedBlankSheet(normalized)).toBe(true);
+  });
+
+  it('is still untouched when the app itself has logged Sleep, as it does on a first visit at night', () => {
+    const base = createBlankSheet('2026-12-20');
+    const startedAt = '2026-12-20T03:30:00.000Z';
+    expect(isUntouchedBlankSheet({ ...base, modeLog: [{ mode: 'Sleep', startedAt, source: 'auto' }] })).toBe(true);
+    expect(isUntouchedBlankSheet({ ...base, modeLog: [{ mode: 'Rest', startedAt, source: 'manual' }] })).toBe(false);
   });
 
   it('recognizes any user edit so demo boot never overwrites an edited sheet', () => {

@@ -21,10 +21,12 @@ interface VerifyConfigShape {
 }
 
 const args = process.argv.slice(2);
-let full = false;
+// Playwright's files read this too, so setting it by hand has to mean what it says.
+let full = process.env.VERIFY_FULL === '1';
 let dev = false;
 let proof = false;
 let json = false;
+let buildOnly = false;
 let filter = '';
 
 for (let i = 0; i < args.length; i += 1) {
@@ -34,6 +36,7 @@ for (let i = 0; i < args.length; i += 1) {
   else if (a === '--dev') dev = true;
   else if (a === '--proof') proof = true;
   else if (a === '--json') json = true;
+  else if (a === '--build-only') buildOnly = true;
   else if (a === '--filter') {
     const parts: string[] = [];
     while (i + 1 < args.length && !args[i + 1]!.startsWith('--')) parts.push(args[++i]!);
@@ -123,6 +126,8 @@ if (dev) {
     process.exit(1);
   }
 }
+
+if (buildOnly) process.exit(0);
 
 const pwBin = resolve(root, 'node_modules', '.bin', 'playwright');
 if (!existsSync(pwBin)) {

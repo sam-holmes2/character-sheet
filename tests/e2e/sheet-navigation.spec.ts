@@ -35,10 +35,10 @@ test('all sections stay visible without a More button on portrait screens', asyn
       await page.keyboard.press('Escape');
       await expect(page.locator('section[aria-label="Quests"]').getByTestId('main-quest-bar')).toBeVisible();
     } else {
-      await expect(page.locator('.csm-bar button:visible')).toHaveCount(5);
+      await expect(page.locator('.csm-bar button:visible')).toHaveCount(6);
       await page.locator('.csm-bar [data-tab="sheet"]').click();
       await expect(page.locator('.csf-tiles button:visible')).toHaveCount(6);
-      await expect(page.locator('.csf-more button:visible')).toHaveCount(5);
+      await expect(page.locator('.csf-more button:visible')).toHaveCount(4);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await page.locator('.csm-bar [data-tab="quests"]').click();
     }
@@ -49,12 +49,37 @@ test('all sections stay visible without a More button on portrait screens', asyn
   }
 });
 
+test('phone tabs show one Chat button and Settings at the top right', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone layout');
+  await page.goto('/');
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const tab of ['sheet', 'quests', 'skills', 'enemies']) {
+      await page.locator(`.csm-bar [data-tab="${tab}"]`).click();
+      await expect(page.locator('main').getByRole('button', { name: 'Chat', exact: true })).toHaveCount(1);
+      const settings = page.locator('main').getByRole('button', { name: 'Settings', exact: true });
+      await expect(settings).toHaveCount(1);
+      const box = (await settings.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(width - box.x - box.width, `${tab} right edge`).toBeLessThan(40);
+      expect(box.y, `${tab} top`).toBeLessThan(60);
+      await settings.tap();
+      const dialog = page.getByRole('dialog', { name: /settings/i });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    }
+  }
+});
+
 for (const blank of [true, false]) {
   test(`sheet overview opens each destination on a ${blank ? 'blank' : 'populated'} sheet`, async ({ page, isMobile }) => {
     if (blank) await page.addInitScript(() => localStorage.setItem('cs-own-sheet', '1'));
     await page.goto('/');
     const launcher = page.getByRole('button', { name: 'Open Character Sheet', exact: true });
     const overview = page.getByRole('dialog', { name: 'Character Sheet', exact: true });
+    // A new phone sheet opens on its first-steps page, which has no tabs.
+    if (isMobile && blank) await page.getByRole('region', { name: 'Start your sheet' }).getByRole('button', { name: 'Start blank' }).click();
     if (isMobile) await page.locator('.csm-bar [data-tab="quests"]').click();
     for (const [link, destination] of [
       ['Main Quest', 'Quests'], ['Vitals', 'Stats'], ['Strongest skills', 'Skills'], ['Enemy', 'Enemies'],

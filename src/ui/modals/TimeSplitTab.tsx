@@ -103,9 +103,11 @@ export function TimeSplitTab() {
         </ul>
       </div>
 
-      <p className="cs-time-xp-line">
-        <strong>+{xp.total} XP</strong>
-      </p>
+      {xp.total > 0 ? (
+        <p className="cs-time-xp-line">
+          <strong>+{xp.total} XP</strong>
+        </p>
+      ) : null}
 
       <div className="cs-time-strip" aria-hidden="true">
         {segments.map((s) => (
@@ -120,7 +122,7 @@ export function TimeSplitTab() {
 
       {unloggedMins > 0 ? (
         <p className="cs-time-unlogged-line">
-          <strong>{dur(unloggedMins)} unlogged</strong> between 07:00 and 23:00. Say what filled it so the split stays honest.
+          <strong>{dur(unloggedMins)} unlogged.</strong> What were you doing?
         </p>
       ) : null}
 

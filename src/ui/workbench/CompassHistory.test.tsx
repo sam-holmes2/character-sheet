@@ -1,6 +1,6 @@
 import { renderToStaticMarkup as render } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import { CompassHistory, ReceiptView, type CompassReceipt } from './CompassHistory';
+import { CompassHistory, ReceiptView, whatCame, type CompassReceipt } from './CompassHistory';
 
 const sample: CompassReceipt = {
   id: 'example', title: 'Pick a colour?', response: 'pending', relayed: false,
@@ -16,6 +16,19 @@ it('separates past actions, active holds, review and partial matches', () => {
   for (const text of ['Actually green', 'Before your update', 'Saved blue', 'Waiting for action',
     'D-1 · waiting', 'Awaiting review', '1 of 3 targets match', 'confirm delivery']) expect(html).toContain(text);
   expect(compare).toHaveBeenCalledWith('paint');
+});
+
+it('says when an answer has only made a plan, and stops once it is built', () => {
+  const view = (planned?: string[]) => render(<ReceiptView item={{ ...sample, response: 'recorded', planned }} compare={() => null} />);
+  expect(view(['D-1', 'D-2'])).toContain('Planned, not built yet</strong><br/>D-1 · D-2');
+  for (const done of [[], undefined]) expect(view(done)).not.toContain('Planned');
+});
+
+it('sums up the latest answer in one line, and never credits it with what an older answer did', () => {
+  const did = (reported: string[], previous = false, reason?: string) => ({ previous, reported, reason, followups: [] });
+  expect(whatCame({ ...sample, outcomes: [did(['Old plan'], true)] })).toBeNull();
+  expect(whatCame({ ...sample, outcomes: [did(['First try']), did(['Painted it blue', 'Told the painter'])] })).toBe('Painted it blue (and 1 more)');
+  expect(whatCame({ ...sample, outcomes: [did([], false, 'Already blue')] })).toBe('Already blue');
 });
 
 it('keeps feedback independent of an answer and escapes free text', () => {
@@ -82,8 +95,9 @@ it('uses separate named dialogs for original wording and references', () => {
   const html = render(<ReceiptView item={{ ...sample, ownerReferences: ['Route guide'],
     feedback: [{ question: { title: 'Which path?', options: [] } }] }} compare={() => null} />);
   expect(html).not.toContain('<details');
-  expect(html.match(/aria-haspopup="dialog"/g)).toHaveLength(2);
-  expect(html.match(/<dialog /g)).toHaveLength(2);
+  expect(html.match(/aria-haspopup="dialog"/g)).toHaveLength(3);
+  expect(html.match(/<dialog /g)).toHaveLength(3);
+  expect(html).toContain('aria-label="Details"');
   expect(html).toContain('aria-label="At the time · Which path?"');
   expect(html).toContain('aria-label="References"');
   expect(html).toContain('Route guide');

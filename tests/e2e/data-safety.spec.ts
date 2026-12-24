@@ -38,7 +38,7 @@ async function seed(page: Page, entries: Record<string, unknown>) {
 
 const stopped = (page: Page) => page.getByRole('heading', { name: 'Your sheet did not open' });
 const openSettings = (page: Page) =>
-  page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csf-more button:has(img[src*="uiSettings"]):visible').first().click();
+  page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csm-settings:visible').first().click();
 
 test('a sheet that will not open is never replaced by a blank one', async ({ page }) => {
   const broken = { ...mira, quests: 'broken' };
@@ -140,8 +140,10 @@ test('a build 13 device opens in this build with its sheet and AI key intact', a
   expect(await get(page, 'settings')).toEqual(settings);
   await openSettings(page);
   await expect(page.locator('.cs-modal').getByRole('button', { name: /AI key/ })).toContainText('Added');
-  await page.locator('.cs-modal').getByRole('button', { name: 'Advanced' }).click();
-  await expect(page.locator('.cs-modal input[type="password"]').first()).toHaveValue('fictional-key-1');
+  // Someone who added a key long ago can still read what Google may do with what is sent.
+  await page.locator('.cs-modal').getByRole('button', { name: /AI key/ }).click();
+  await expect(page.locator('.cs-modal').getByText('Your Gemini key is on this device')).toBeVisible();
+  await expect(page.locator('.cs-modal').getByText('With a free key, Google may use them')).toBeVisible();
 });
 
 test('a file that is not a sheet is refused, and the sheet stays', async ({ page }) => {

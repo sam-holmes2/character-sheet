@@ -173,8 +173,8 @@ export const HabitHeatmapTab = memo(function HabitHeatmapTab() {
   }, [collapsedGroups]);
 
   const model = useMemo(
-    () => buildHabitHeatmap(sheet.quests, todayIso, range, sheet.workoutLog),
-    [sheet.quests, todayIso, range, sheet.workoutLog],
+    () => buildHabitHeatmap(sheet.quests, todayIso, range, sheet.workoutLog, sheet.workoutPlan),
+    [sheet.quests, todayIso, range, sheet.workoutLog, sheet.workoutPlan],
   );
   const ticks = useMemo(() => buildDateTicks(model.dates, range), [model.dates, range]);
   const tickSet = useMemo(() => new Map(ticks.map((t) => [t.index, t.label])), [ticks]);

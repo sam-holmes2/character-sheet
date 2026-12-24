@@ -1,5 +1,5 @@
 import { expect, savedSheetJson, test } from './fixtures';
-import { addToRoster, closeAll, openRoster, openSection } from './sections';
+import { addToRoster, closeAll, openRoster, openSection, startBlank } from './sections';
 
 /**
  * CS-235: the Ally editor's Artwork and the Inventory editor's linked Skills, Enemies & Quests open
@@ -25,7 +25,7 @@ async function saved(page: Page): Promise<Saved> {
 async function startOwnSheet(page: Page) {
   page.setDefaultTimeout(8000);
   await page.goto('/', { waitUntil: 'load' });
-  await page.getByRole('button', { name: 'Start my own sheet' }).click();
+  await startBlank(page);
   await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
 }
 

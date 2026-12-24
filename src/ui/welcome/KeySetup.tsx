@@ -1,8 +1,14 @@
 import { useState } from 'react';
 import { checkGeminiKey, GeminiError, GEMINI_KEY_PAGE, GEMINI_TERMS_PAGE } from '../../adapters/gemini';
 
+/** What Google does with what is sent. Settings says it too, for someone who already has a key. */
+export const GOOGLE_USE = {
+  free: 'With a free key, Google may use them to improve its products, and people there may read them. It says it does not in the UK, EEA and Switzerland. Leave out anything you would hate to share.',
+  paid: 'With a paid key, Google says it does not use them to improve its products, but keeps them for a limited time to check for misuse.',
+};
+
 /** CS-164: connects the player's own Gemini key: a free one first, a paid or shared one beside it. */
-export function KeySetup({ onReady, onSkip }: { onReady: (key: string) => Promise<void>; onSkip: () => void }) {
+export function KeySetup({ onReady, onSkip, onQuickPicks }: { onReady: (key: string) => Promise<void>; onSkip: () => void; onQuickPicks?: () => void }) {
   const [kind, setKind] = useState<'free' | 'paid'>('free');
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,6 +30,7 @@ export function KeySetup({ onReady, onSkip }: { onReady: (key: string) => Promis
   return (
     <section className="cs-key-setup" aria-label="Set up chat">
       <p>I think with Google’s Gemini, so I need a key from Google. It works like a password, and you only do this once.</p>
+      {onQuickPicks ? <button type="button" className="cs-btn cs-key-none" onClick={onQuickPicks}>No key? Use quick picks</button> : null}
       <div className="cs-key-kinds" role="group" aria-label="Which key">
         <button type="button" className={`cs-btn ${kind === 'free' ? 'cs-btn-gold' : ''}`} aria-pressed={kind === 'free'} onClick={() => setKind('free')}>
           Free key
@@ -58,11 +65,11 @@ export function KeySetup({ onReady, onSkip }: { onReady: (key: string) => Promis
       {problem ? <p role="alert" className="cs-card-error">{problem}</p> : null}
       <div className="cs-key-note">
         <strong>Before you start</strong>
-        <p>Your messages, sheet, my notes about you and summaries of past chats go to Google each time we talk. Anything marked sensitive is left out.</p>
+        <p>Your messages, sheet, my notes about you, summaries of past chats and any matching journal or Check-in notes go to Google each time we talk. Skills, enemies and Quests marked sensitive are left out, but anything you type here is sent.</p>
         <p>
           {kind === 'free'
-            ? 'With a free key, Google may use them to improve its products, and people there may read them. It says it does not in the UK, EEA and Switzerland. Leave out anything you would hate to share.'
-            : 'With a paid key, Google says it does not use them to improve its products, but keeps them for a limited time to check for misuse.'}
+            ? GOOGLE_USE.free
+            : GOOGLE_USE.paid}
         </p>
         <p>
           Google’s rules: you must be 18 or over, and keys are for professional or business use.

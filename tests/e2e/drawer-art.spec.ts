@@ -4,8 +4,8 @@ import { closeAll, openCard, openRoster, openSection } from './sections';
 /**
  * CS-185: Skill, Enemy, Quest, Ally and Item pop-outs lead with the object's art. On a 390x844 phone the
  * art box is at least 60% of the pop-out's full width; at 1440x900 it is at least 240px tall. Skill and
- * Enemy pop-outs show all five rank paintings, and tapping the portrait enlarges it and closes again
- * without saving anything. Measures the loaded art, not just the box. Fictional Steve sheet only.
+ * Enemy pop-outs show all five rank paintings, and tapping any of them (or the web's portrait) shows it
+ * large and closes again without saving anything. On the phone the five are the only pictures. Measures the loaded art, not just the box. Fictional Steve sheet only.
  */
 test.use({ actionTimeout: 8_000 });
 
@@ -42,7 +42,7 @@ async function expectLeadArt(panel: Locator, img: Locator, phone: boolean, label
   return box;
 }
 
-/** Five loaded rank thumbnails, large enough to read, then the portrait enlarges and closes without saving. */
+/** Five loaded rank thumbnails, large enough to read, then each picture enlarges and closes without saving. */
 async function expectRankArt(page: Page, drawer: Locator, phone: boolean, label: string) {
   const thumbs = drawer.locator('.cs-tier-gallery .cs-tier-choice img');
   await expect(thumbs).toHaveCount(5);
@@ -52,21 +52,28 @@ async function expectRankArt(page: Page, drawer: Locator, phone: boolean, label:
     expect(box.width, `${label} rank ${i + 1} thumbnail`).toBeGreaterThanOrEqual(phone ? 48 : 120);
   }
 
-  const portrait = drawer.locator('.cs-tier-portrait');
-  const small = await portrait.boundingBox();
-  await portrait.scrollIntoViewIfNeeded();
-  await portrait.click();
   const big = page.getByRole('dialog', { name: / artwork$/ });
-  await expect(big).toBeVisible();
-  await expect(portrait).toHaveAttribute('aria-expanded', 'true');
-  const { box } = await loaded(big.locator('img'));
-  expect(box.width, `${label} enlarged`).toBeGreaterThan(small!.width);
-  await page.keyboard.press('Escape');
-  await expect(big).toHaveCount(0);
-  await expect(drawer).toBeVisible();
-  await expect(portrait).toBeFocused();
+  const pictures = await drawer.locator('.cs-tier-choice').all();
+  const portrait = drawer.locator('.cs-tier-portrait');
+  await expect(portrait).toHaveCount(phone ? 0 : 1);
+  for (const picture of phone ? pictures : [portrait, ...pictures]) {
+    await picture.scrollIntoViewIfNeeded();
+    const small = (await loaded(picture.locator('img'))).box;
+    const src = await picture.locator('img').getAttribute('src');
+    await picture.click();
+    await expect(big).toBeVisible();
+    await expect(picture).toHaveAttribute('aria-expanded', 'true');
+    await expect(big.locator('img')).toHaveAttribute('src', src!);
+    const { box } = await loaded(big.locator('img'));
+    expect(box.width, `${label} enlarged`).toBeGreaterThan(small.width);
+    if (phone) expect(box.width, `${label} enlarged fills the phone`).toBeGreaterThanOrEqual(PHONE.width * 0.6);
+    await page.keyboard.press('Escape');
+    await expect(big).toHaveCount(0);
+    await expect(drawer).toBeVisible();
+    await expect(picture).toBeFocused();
+  }
 
-  await portrait.click();
+  await pictures[4]!.click();
   await expect(big).toBeVisible();
   await big.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(big).toHaveCount(0);
@@ -85,17 +92,17 @@ test.describe('Pop-out art (CS-185)', () => {
 
     for (const kind of ['skill', 'enemy'] as const) {
       const drawer = await openCard(page, await openRoster(page, kind, phone), null, kind, phone);
-      await expectLeadArt(drawer.locator('.cs-modal').first(), drawer.locator('.cs-tier-portrait img'), phone, kind);
+      if (!phone) await expectLeadArt(drawer.locator('.cs-modal').first(), drawer.locator('.cs-tier-portrait img'), phone, kind);
       // The demo runs in memory. Compare the actual character and score across an editor reopen.
-      const portrait = drawer.locator('.cs-tier-portrait');
-      const before = await portrait.getAttribute('aria-label');
-      expect(before).toMatch(kind === 'skill' ? /[0-9]+%/ : /Rank [IV]+/);
+      const level = drawer.getByRole('slider', { name: kind === 'skill' ? 'Skill tier' : 'Enemy rank' });
+      const before = await level.getAttribute('aria-valuetext');
+      expect(before).toMatch(kind === 'skill' ? /[0-9]+%/ : /^[IV]+ of V/);
       await expectRankArt(page, drawer, phone, kind);
-      await expect(portrait).toHaveAttribute('aria-label', before!);
+      await expect(level).toHaveAttribute('aria-valuetext', before!);
       expect(await drawer.locator('.cs-modal').first().evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       await closeAll(page);
       await openCard(page, await openRoster(page, kind, phone), null, kind, phone);
-      await expect(portrait).toHaveAttribute('aria-label', before!);
+      await expect(level).toHaveAttribute('aria-valuetext', before!);
       await closeAll(page);
     }
   });

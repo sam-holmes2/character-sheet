@@ -100,7 +100,7 @@ html[data-folio-look] .cs-app.is-phone .cs-backdrop :is(.cs-modal, .cs-fullscree
 .is-phone .cs-fullscreen-head { flex-wrap: nowrap; }
 .is-phone .cs-fullscreen-head::after { content: none; }
 .is-phone .cs-fullscreen-head > div:first-child { flex: 1; }
-.is-phone .cs-juicy-prompt { display: none; }
+.is-phone .cs-juicy-prompt:not(.is-kept) { display: none; }
 .is-phone .cs-backdrop .cs-tier-header { flex-wrap: nowrap; }
 .is-phone .cs-backdrop .cs-tier-header > strong { min-width: 0; overflow-wrap: anywhere; }
 .is-phone .cs-backdrop .cs-tier-header > .cs-tier-actions { flex: none; flex-wrap: nowrap; }

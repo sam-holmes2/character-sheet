@@ -35,6 +35,9 @@ const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 const NOT_FINISHED = 'Google sign-in was not finished. Nothing has changed. Try again when you are ready.';
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
+/** About 100 kB, so half a minute is a very weak signal. */
+const GIS_LOAD_MS = 30_000;
+
 let gisLoadPromise: Promise<void> | null = null;
 
 /** Loads Google's sign-in script ahead of a click, so the popup opens within that click. */
@@ -49,31 +52,24 @@ export function loadGisScript(): Promise<void> {
   if (gisLoadPromise) return gisLoadPromise;
 
   gisLoadPromise = new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${GIS_SCRIPT_SRC}"]`,
-    );
-    if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener(
-        'error',
-        () => {
-          gisLoadPromise = null;
-          reject(new Error('Could not load Google Identity Services script.'));
-        },
-        { once: true },
-      );
-      return;
-    }
-
+    // One left from a failed try never loads, so waiting on it would never end.
+    document.querySelector(`script[src="${GIS_SCRIPT_SRC}"]`)?.remove();
     const script = document.createElement('script');
+    const failed = () => {
+      clearTimeout(timer);
+      script.remove();
+      gisLoadPromise = null;
+      reject(new Error('Could not load Google Identity Services script.'));
+    };
+    const timer = setTimeout(failed, GIS_LOAD_MS);
     script.src = GIS_SCRIPT_SRC;
     script.async = true;
     script.defer = true;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      gisLoadPromise = null;
-      reject(new Error('Could not load Google Identity Services script. Check your network.'));
+    script.onload = () => {
+      clearTimeout(timer);
+      resolve();
     };
+    script.onerror = failed;
     document.head.appendChild(script);
   });
 

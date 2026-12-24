@@ -1,14 +1,14 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { filterQuestions, type QuestionFilters, type CardTarget, CARD_CATEGORIES, type CardCategory, type CardImage, type CardQueue, groupComparisonPairs, OTHER, type CardAction, type CsCard, URGENT_REASONS } from '../../domain/cardBridge';
+import { filterQuestions, type QuestionFilters, type CardTarget, CARD_CATEGORIES, CARD_ROLES, type CardCategory, type CardImage, type CardQueue, groupComparisonPairs, OTHER, type CardAction, type CsCard, URGENT_REASONS } from '../../domain/cardBridge';
 import type { JournalCard } from '../../domain/journalModes';
 import { GrowingTextarea } from '../components/GrowingTextarea';
+import { EditorPopout } from '../components/EditorPopout';
 import { useEscapeClose } from '../components/useEscapeClose';
+import { CardSide } from './CardSide';
 import { useSensitiveHidden } from '../sensitiveMode';
 import { useCapabilities } from '../capabilities';
 import { CardSteps } from './CardSteps';
-import { CardFeedback } from './CardFeedback';
 import { CardImageViewer } from './CardImageViewer';
-import { feedbackDraft, sendFeedback, writeFeedback, QuestionConflict } from '../../domain/cardFeedback';
 import './cardList.css';
 import './cardActions.css';
 
@@ -34,6 +34,9 @@ function changedFields(before: CsCard | undefined, after: CsCard) {
     .filter(field => JSON.stringify(before[field]) !== JSON.stringify(after[field]));
   return fields.length ? 'Changed ' + fields.join(', ') + '.' : '';
 }
+
+/** The server has newer wording than the question on screen. */
+class QuestionConflict extends Error {}
 
 type Notes = Record<string, string | { text: string; questionVersion?: string }>;
 
@@ -105,6 +108,23 @@ function CardContext({ text }: { text: string }) {
 }
 
 /**
+ * The card's background. A server that does not send `detail` yet still carries it inside the Discuss text, between
+ * the context and the sources, and may cut that text short.
+ */
+function backgroundOf(card: CsCard): { text: string; cut: boolean } | null {
+  const sent = (card as { detail?: unknown }).detail;
+  if (typeof sent === 'string' && sent.trim()) return { text: sent.trim(), cut: false };
+  const prompt = card.chatPrompt ?? '';
+  const context = prompt.indexOf(`\nContext: ${card.context ?? ''}`);
+  const mark = '\nDetail: ';
+  const start = context < 0 ? -1 : prompt.indexOf(mark, context + '\nContext: '.length + (card.context ?? '').length);
+  if (start < 0) return null;
+  const end = prompt.lastIndexOf('\nSources: ');
+  const text = prompt.slice(start + mark.length, end > start ? end : undefined).trim();
+  return text ? { text, cut: end <= start } : null;
+}
+
+/**
  * Compass (CS-48, was Cards): the Sheet shows only a launcher, which opens one complete question over the
  * Sheet with no preview step. Every action goes back through cards.py; storage keys and ?cards=1 keep their old names.
  */
@@ -131,6 +151,8 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
   const [category, setCategory] = useState<CardCategory | ''>(() => standalone ? '' : (localStorage.getItem(CATEGORY_KEY) as CardCategory | null) ?? '');
   const activeTopic = useRef(category);
   const requestId = useRef(0);
+  /** The open questions as last loaded, for a save that needs them before the next render. */
+  const latest = useRef<CsCard[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [changingTopic, setChangingTopic] = useState(standalone);
   const pickCategory = (c: CardCategory | '') => {
@@ -144,15 +166,14 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
   };
   const [busy, setBusy] = useState(false);
   const [passed, setPassed] = useState<string[]>(readPassed);
+  /** The question just left, so a new round never starts on it; and the way back for Previous. */
+  const [left, setLeft] = useState<string>();
+  const [trail, setTrail] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const editing = useRef(false);
-  const editingFeedback = useRef(false);
-  const failedDraft = useRef<string | null>(null);
   const saving = useRef(false);
   const visibleId = useRef<string | undefined>(undefined);
-  const [feedbackVersion, setFeedbackVersion] = useState(0);
-  const [receipt, setReceipt] = useState('');
   const [sensitiveHidden] = useSensitiveHidden();
   const [viewing, setViewing] = useState<string | null>(null);
   const imageOpener = useRef<HTMLElement | null>(null);
@@ -168,12 +189,13 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
     requestAnimationFrame(() => imageOpener.current?.focus());
   };
 
-  const load = useCallback(async (force = false) => {
+  /** `leaving` moves on from that question: the newest queue then decides which one comes next. `staying` keeps it open. */
+  const load = useCallback(async (force = false, leaving?: string, staying?: string) => {
     if (!import.meta.env.DEV || !caps.cards) return;
     // A save or poll may finish after another topic opens or typing begins.
-    if (activeTopic.current !== category || (!force && (editing.current || editingFeedback.current || saving.current))) return;
+    if (activeTopic.current !== category || (!force && (editing.current || saving.current))) return;
     const id = ++requestId.current;
-    const stale = () => id !== requestId.current || (!force && (editing.current || editingFeedback.current || saving.current));
+    const stale = () => id !== requestId.current || (!force && (editing.current || saving.current));
     try {
       const q = category ? `?category=${encodeURIComponent(category)}` : '';
       const response = await fetch(`/__cards${q}`, { cache: 'no-store' });
@@ -193,12 +215,17 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
       const list = (body.cards ?? []).map((c) => (c as { private?: boolean }).private === true ? { ...c, sensitive: true } : c);
       const seen = readPassed();
       // Next cycles: once every card has been passed, start the round again.
-      if (list.length && list.every((c) => seen.includes(c.id))) {
-        sessionStorage.setItem(PASSED_KEY, '[]');
-        setPassed([]);
+      const roundOver = list.length > 0 && list.every((c) => seen.includes(c.id));
+      if (roundOver) sessionStorage.setItem(PASSED_KEY, '[]');
+      if (roundOver || leaving) setPassed(roundOver ? [] : seen);
+      if (leaving) {
+        setLeft(leaving);
+        setTrail((t) => [...t.filter((id) => id !== leaving), leaving]);
+        setListIndex(0);
       }
-      setReadingId(!force && reader.current?.open ? visibleId.current : undefined);
+      setReadingId(staying ?? (!force && reader.current?.open ? visibleId.current : undefined));
       setAllCards(list);
+      latest.current = list;
       setSnoozed((body.snoozed ?? []).map((c) => (c as { private?: boolean }).private === true ? { ...c, sensitive: true } : c));
       if (!body.snoozed?.length) setShowSnoozed(false);
       setQueue({ total: body.total ?? 0, counts: body.counts ?? {}, ...(Array.isArray(body.categories) ? { categories: body.categories.filter((c: unknown): c is string => typeof c === "string") } : {}) });
@@ -213,7 +240,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
     } finally {
       if (id === requestId.current) setChangingTopic(false);
     }
-  }, [caps.cards, category, passed]);
+  }, [caps.cards, category]);
 
   useEffect(() => {
     if (!caps.cards) {
@@ -251,16 +278,18 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
   useEffect(() => { setSelection({}); }, [sensitiveHidden, snoozedView]);
   const refine = (next: QuestionFilters) => {
     if (saving.current) return;
-    editing.current = editingFeedback.current = false;
+    editing.current = false;
     setError('');
     setListIndex(0);
     setReadingId(undefined);
     setSelection(next);
   };
 
-  const filters = (
+  /** The filters live behind one button, so the question comes first. */
+  const [filtering, setFiltering] = useState(false);
+  const topicButtons = (only?: CardCategory) => (
     <div className="cs-card-filters" role="group" aria-label="Compass topics">
-      {(['', ...(queue.categories ?? CARD_CATEGORIES)])
+      {(only ? [only] : ['', ...(queue.categories ?? CARD_CATEGORIES)])
         // Empty topics are noise; the chosen one stays so the user can step back out of it.
         .filter((c) => c === '' || c === 'Urgent' || c === category || (queue.counts[c] ?? 0) > 0)
         .map((c) => {
@@ -269,7 +298,6 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
           const on = c ? category === c : showAll;
           const choose = () => {
             if (saving.current) return;
-            editingFeedback.current = false;
             editing.current = false;
             setReadingId(undefined);
             setListIndex(0);
@@ -295,23 +323,22 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
   const hiddenWaiting = hiddenCount;
   // CS-326: once every visible card is passed, Next takes the longest-passed one, so a hidden card never stalls the round.
   const passedAt = (c: CsCard) => passed.indexOf(c.id);
-  const topCard = visible.find((c) => passedAt(c) < 0) ?? visible.reduce<CsCard | null>((a, c) => (!a || passedAt(c) < passedAt(a) ? c : a), null);
+  const others = visible.filter((c) => c.id !== left);
+  const waiting = others.length ? others : visible;
+  const topCard = waiting.find((c) => passedAt(c) < 0) ?? waiting.reduce<CsCard | null>((a, c) => (!a || passedAt(c) < passedAt(a) ? c : a), null);
   // CS-236: with nothing open, All shows the snoozed questions directly; nothing restores until Bring back.
   // Resolve against the newly filtered queue so removed or private questions cannot linger.
   const rank = expanded && readingId ? shown.findIndex(c => c.id === readingId) : -1;
-  const currentIndex = rank >= 0 ? rank : Math.min(listIndex, Math.max(0, shown.length - 1));
+  const currentIndex = rank >= 0 ? rank
+    : !snoozedView && topCard ? shown.indexOf(topCard) : Math.min(listIndex, Math.max(0, shown.length - 1));
   const current = shown[currentIndex];
   const card = showAll || rank >= 0 ? current : topCard;
   const saved = card && drafts[card.id];
   const note = typeof saved === 'string' ? saved : saved?.text ?? '';
   const version = card?.questionVersion;
   const oldNote = note && (typeof saved === 'string' ? undefined : saved?.questionVersion) !== version;
-  let feedback: ReturnType<typeof feedbackDraft> | undefined;
-  try { if (card) feedback = feedbackDraft(card.id); } catch { /* FeedbackForm reports unavailable storage. */ }
-  const oldFeedback = feedback && (feedback.text || feedback.rating) && feedback.questionVersion !== version;
-  const review = Boolean(oldNote || oldFeedback);
+  const review = Boolean(oldNote);
   const locked = busy || review;
-  const [, refreshDraft] = useState(0);
   const original = useRef<CsCard | undefined>(undefined);
   useEffect(() => {
     if (card && !review && !busy) original.current = card;
@@ -328,11 +355,28 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
   );
   const closeReader = () => {
     setSelection({});
+    setFiltering(false);
     if (standalone) location.replace('/');
     else setExpanded(false);
   };
   const dialogOpen = standalone || (expanded && !collapsed && Boolean(loadFailed || card || category || showAll || hiddenWaiting || refined));
   useEscapeClose(dialogOpen && !standalone, closeReader);
+
+  /** The question whose background is open, so it starts closed on the next one. */
+  const [moreFor, setMoreFor] = useState<string | null>(null);
+  const moreOpen = Boolean(card) && moreFor === card?.id;
+  useEffect(() => {
+    if (!moreOpen) return;
+    // First in line for Escape and the phone's Back, so they close this and leave the question open.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setMoreFor(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [moreOpen]);
 
   const reader = useRef<HTMLDialogElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -376,57 +420,11 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
     if (document.activeElement === document.body || document.activeElement?.matches(':disabled')) reader.current?.focus({ preventScroll: true });
     visibleId.current = changingTopic ? undefined : card?.id;
     if (!expanded || rank < 0) setReadingId(undefined);
-    editingFeedback.current = false;
     const firstImage = card?.images?.[0]?.src;
     setViewing(expanded && !changingTopic && card && firstImage && !keptSmall.current.has(card.id) ? firstImage : null);
-    setReceipt('');
     // A privacy switch can swap the question under the cursor; the old draft stays with its own card.
     editing.current = false;
   }, [card?.id, showAll, snoozedView, listIndex, expanded, changingTopic]);
-
-  const header = (
-    <>
-    <div className="cs-card-header">
-      {!loadFailed && filters}
-      <div className="cs-card-header-end">
-        {!standalone && <button type="button" className="cs-card-hide" onClick={() => { setSelection({}); setCollapsedSaved(true); }} title="Hide Compass until you open it again">
-          Hide ▴
-        </button>}
-        <button type="button" className="cs-card-expand is-active" aria-label="Close Compass" title="Return to Sheet (Esc)" onClick={closeReader}>
-          Close<span className="csm-esc"> (Esc)</span>
-        </button>
-      </div>
-    </div>
-    {!loadFailed && !changingTopic && (refined || topics.length + subjects.length + elements.length > 0) && (
-      <div className="cs-compass-refine" role="group" aria-label="Filter questions">
-        <select aria-label="Topic" disabled={busy} value={selection.topic ?? ''}
-          onChange={e => refine({ topic: e.target.value || undefined, element: selection.element })}>
-          <option value="">All topics</option>
-          {topics.map(t => <option key={t}>{t}</option>)}
-        </select>
-        <select aria-label="Subject" disabled={busy} value={selection.subject ?? ''}
-          onChange={e => refine({ ...selection, subject: e.target.value || undefined })}>
-          <option value="">All subjects</option>
-          {subjects.map(s => <option key={s}>{s}</option>)}
-        </select>
-        <select aria-label="Element" disabled={busy} value={selection.element ?? ''}
-          onChange={e => refine({ ...selection, element: elements.find(x => x === e.target.value) })}>
-          <option value="">All elements</option>
-          {elements.map(e => <option key={e}>{e}</option>)}
-        </select>
-        {refined && <button type="button" disabled={busy} onClick={() => refine({})}>Clear filters</button>}
-      </div>
-    )}
-    {card && !changingTopic && card.urgent && (
-      <div className="cs-card-urgent" role="status"><strong>Urgent</strong> {URGENT_REASONS[card.urgent]}</div>
-    )}
-    {card && !changingTopic && (card.category || card.topic || card.subject || card.element || related) && (
-      <div className="cs-compass-labels">
-        {Array.from(new Set([card.category, card.topic, card.subject, card.element].filter(Boolean))).join(' · ')} {related}
-      </div>
-    )}
-    </>
-  );
 
   const wrapSlot = (kindClass: string, label: string, body: ReactNode) => {
     if (expanded) {
@@ -435,7 +433,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
           ref={reader}
           className="cs-backdrop is-center cs-backdrop-fullscreen cs-card-reader"
           aria-label={label}
-          onCancel={(event) => { event.preventDefault(); if (viewing) closeImage(); else closeReader(); }}
+          onCancel={(event) => { event.preventDefault(); if (moreOpen) setMoreFor(null); else if (viewing) closeImage(); else closeReader(); }}
         >
           <section
             className={`cs-fullscreen-modal cs-card-slot is-fullscreen ${kindClass}`}
@@ -479,22 +477,99 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
     setListIndex(index);
     setError('');
   };
-  const navigation = showAll && (
+  /** Next: the question stays in the queue, and the top one still waiting in this tab opens. */
+  const moveOn = async (id: string) => {
+    sessionStorage.setItem(PASSED_KEY, JSON.stringify([...readPassed().filter((x) => x !== id), id]));
+    editing.current = false;
+    await load(true, id);
+  };
+  const passOn = async () => {
+    if (saving.current || !card) return;
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await moveOn(card.id);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  };
+  const backId = [...trail].reverse().find((id) => id !== card?.id && shown.some((c) => c.id === id)) ?? shown[currentIndex - 1]?.id;
+  const goBack = () => {
+    if (saving.current) return;
+    if (snoozedView) return browse(currentIndex - 1);
+    editing.current = false;
+    setError('');
+    setTrail((t) => t.filter((id) => id !== backId));
+    setReadingId(backId);
+  };
+  const step = shown.length > 1 && !changingTopic && !loadFailed;
+  const chosen = [category, selection.topic, selection.subject, selection.element && CARD_ROLES[selection.element].name].filter(Boolean);
+  const labelled = card && !changingTopic && !loadFailed ? card : undefined;
+  const group = labelled?.category ?? labelled?.topic;
+  /** One line above the question: what it is about, the way back and on, and one button for every filter. */
+  const header = (
     <>
-      <div role="group" aria-label="Compass navigation" className="cs-card-filters cs-card-navigation">
-        {shown.length > 1 && <>
-          <button type="button" aria-label="Previous question" disabled={busy || !currentIndex} onClick={() => browse(currentIndex - 1)}>‹ Previous</button>
+    <div className="cs-card-header">
+      <div className="cs-compass-labels">
+        {labelled?.audience && <span className="cs-card-audience">{labelled.audience === 'personal' ? 'Personal' : 'Public'}</span>}
+        {group && <strong>{group}</strong>}
+        {labelled?.element && (
+          <span className="cs-compass-element" style={{ '--element': CARD_ROLES[labelled.element].color } as CSSProperties}>{CARD_ROLES[labelled.element].name}</span>
+        )}
+        {labelled?.subject && labelled.subject !== group && <span className="cs-compass-subject">{labelled.subject}</span>}
+        {related}
+      </div>
+      {step && (
+        <div role="group" aria-label="Compass navigation" className="cs-card-navigation">
+          <button type="button" aria-label="Previous question" disabled={busy || (snoozedView ? !currentIndex : !backId)} onClick={goBack}>‹ Back</button>
           <span aria-live="polite">{currentIndex + 1} of {shown.length}</span>
-          <button type="button" aria-label="Next question" disabled={busy || currentIndex + 1 >= shown.length} onClick={() => browse(currentIndex + 1)}>Next ›</button>
-        </>}
-        {snoozed.length > 0 && (snoozedOnly
-          ? <span className="cs-card-snoozed-count">{snoozed.length} snoozed</span>
-          : <button type="button" className="cs-card-snoozed" disabled={busy} onClick={() => { setShowSnoozed(!showSnoozed); browse(0); }}>
+          <button type="button" aria-label="Next question" title="This one stays in the queue" disabled={busy || (snoozedView && currentIndex + 1 >= shown.length)}
+            onClick={() => snoozedView ? browse(currentIndex + 1) : void passOn()}>Next ›</button>
+        </div>
+      )}
+      <div className="cs-card-header-end">
+        {!loadFailed && <button type="button" className="cs-card-filter-toggle" aria-expanded={filtering} aria-controls="cs-card-filter-panel"
+          onClick={() => setFiltering(!filtering)}>{chosen.length ? `Filter: ${chosen.join(', ')}` : 'Filter'}</button>}
+        <button type="button" className="cs-card-expand is-active" aria-label="Close Compass" title="Return to Sheet (Esc)" onClick={closeReader}>Close</button>
+      </div>
+    </div>
+    {filtering && !loadFailed && (
+      <div id="cs-card-filter-panel" className="cs-card-filter-panel">
+        {topicButtons()}
+        {!changingTopic && (refined || topics.length + subjects.length + elements.length > 0) && (
+          <div className="cs-compass-refine" role="group" aria-label="Filter questions">
+            <select aria-label="Topic" disabled={busy} value={selection.topic ?? ''}
+              onChange={e => refine({ topic: e.target.value || undefined, element: selection.element })}>
+              <option value="">All topics</option>
+              {topics.map(t => <option key={t}>{t}</option>)}
+            </select>
+            <select aria-label="Subject" disabled={busy} value={selection.subject ?? ''}
+              onChange={e => refine({ ...selection, subject: e.target.value || undefined })}>
+              <option value="">All subjects</option>
+              {subjects.map(s => <option key={s}>{s}</option>)}
+            </select>
+            <select aria-label="Role" disabled={busy} value={selection.element ?? ''}
+              onChange={e => refine({ ...selection, element: elements.find(x => x === e.target.value) })}>
+              <option value="">All roles</option>
+              {elements.map(e => <option key={e} value={e}>{CARD_ROLES[e].name}</option>)}
+            </select>
+            {refined && <button type="button" disabled={busy} onClick={() => refine({})}>Clear filters</button>}
+          </div>
+        )}
+        {showAll && snoozed.length > 0 && !snoozedOnly && (
+          <button type="button" className="cs-card-snoozed" disabled={busy} onClick={() => { setShowSnoozed(!showSnoozed); browse(0); }}>
             {showSnoozed ? 'Waiting questions' : `${snoozed.length} snoozed`}
           </button>
         )}
       </div>
-      {hiddenCount > 0 && <p className="cs-card-list-hidden">{hiddenCount} hidden while Hiding sensitive</p>}
+    )}
+    {card && !changingTopic && card.urgent && (
+      <div className="cs-card-urgent" role="status"><strong>Urgent</strong> {URGENT_REASONS[card.urgent]}</div>
+    )}
+    {snoozedOnly && showAll && !changingTopic && <span className="cs-card-snoozed-count">{snoozed.length} snoozed</span>}
+    {hiddenCount > 0 && !changingTopic && <p className="cs-card-list-hidden">{hiddenCount} hidden while Hiding sensitive</p>}
     </>
   );
 
@@ -551,7 +626,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
             <span>Compass</span>
             <span className="cs-card-filter-count">{queue.total}</span>
           </button>
-          {filters}
+          {(queue.counts.Urgent ?? 0) > 0 && topicButtons('Urgent')}
           <button type="button" className="cs-card-hide" onClick={() => setCollapsedSaved(true)} title="Hide Compass until you open it again">
             Hide ▴
           </button>
@@ -587,7 +662,6 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
     return wrapSlot(snoozedView ? 'is-snoozed' : 'is-empty', 'Compass',
       <div className="cs-card-slot-main">
         {header}
-        {navigation}
         {error && <p className="cs-card-error">{error}</p>}
         {snoozedView && current ? (
           <article className="cs-card-snoozed-item" aria-label={`Snoozed question: ${current.title}`}>
@@ -623,66 +697,72 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
   const resolveDraft = (keep: boolean) => {
     if (busy || (keep && sensitiveHidden)) return;
     try {
-      if (oldFeedback && feedback) writeFeedback(card.id, keep ? { ...feedback, questionVersion: version } : { text: '' });
-      if (oldNote) writeDraft(card.id, keep ? note : '', version);
+      writeDraft(card.id, keep ? note : '', version);
       setDrafts(readDrafts());
-      setFeedbackVersion(v => v + 1);
       setError('');
     } catch {
-      setError('Couldn’t update the drafts. Please try again.');
+      setError('Couldn’t update the draft. Please try again.');
     }
   };
 
-  const refreshQuestion = async () => {
-    setError('Couldn’t save. Check the latest question and choose again.');
-    await load(true);
+  /** The server refused: show the newest wording, say what changed, and keep typed words ready to send again. */
+  const refreshQuestion = async (option?: string) => {
+    latest.current = [];
+    await load(true, undefined, card.id);
+    const now = latest.current.find((c) => c.id === card.id);
+    if (!latest.current.length) setError('That did not save. Try again.');
+    else if (!now) setError('That question was answered or taken away in the meantime, so nothing was saved. This is the next one.');
+    else if (now.questionVersion === version) setError('That did not save. Try again.');
+    else {
+      const typed = Boolean(note.trim());
+      // A hidden draft still waits for its own review.
+      if (!sensitiveHidden) {
+        try {
+          if (note) writeDraft(card.id, note, now.questionVersion);
+        } catch { /* The draft stays as it was, waiting for review. */ }
+        setDrafts(readDrafts());
+      }
+      setError(['This question was reworded while you were answering, so your answer isn’t saved yet.', changedFields(card, now),
+        option && option !== OTHER ? `You picked “${option}”.` : '', typed ? 'What you typed is kept.' : '',
+        `Read the new wording, then ${option && option !== OTHER ? 'choose' : 'send it'} again.`].filter(Boolean).join(' '));
+    }
   };
 
   const act = async (action: CardAction, option?: string) => {
     if (locked || saving.current) return;
     saving.current = true;
-    setReceipt('');
     setBusy(true);
     setError('');
     try {
-      if (action === 'answer' && failedDraft.current === card.id) {
-        setError('Edit your feedback to save the draft before answering.');
+      const r = await fetch('/__cards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, id: card.id, option, note: note.trim() || undefined,
+          questionVersion: action === 'answer' ? version : undefined }),
+      });
+      if (r.status === 409) throw new QuestionConflict();
+      const body = (await r.json()) as { ok?: boolean; chatPrompt?: string };
+      if (!body.ok) {
+        setError('That did not save. Try again.');
         return;
       }
-      const draft = action === 'answer' ? feedbackDraft(card.id) : null;
-      if (option && draft && (draft.rating || draft.text.trim())) {
-        await sendFeedback(card.id, { option, note: note.trim() || undefined }, sessionStorage, version);
-      } else {
-        const r = await fetch('/__cards', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, id: card.id, option, note: note.trim() || undefined,
-            questionVersion: action === 'answer' ? version : undefined }),
+      if (action === 'escalate') {
+        setExpanded(false);
+        onDiscuss?.({
+          id: card.id,
+          title: card.title,
+          context: card.context,
+          options: card.options.map((o) => o.label),
+          chatPrompt: body.chatPrompt ?? card.chatPrompt,
+          note: note.trim() || undefined,
         });
-        if (r.status === 409) throw new QuestionConflict();
-        const body = (await r.json()) as { ok?: boolean; chatPrompt?: string };
-        if (!body.ok) {
-          setError('That did not save. Try again.');
-          return;
-        }
-        if (action === 'escalate') {
-          setExpanded(false);
-          onDiscuss?.({
-            id: card.id,
-            title: card.title,
-            context: card.context,
-            options: card.options.map((o) => o.label),
-            chatPrompt: body.chatPrompt ?? card.chatPrompt,
-            note: note.trim() || undefined,
-          });
-        }
       }
-      if (JSON.stringify(readDrafts()[card.id]) === JSON.stringify(saved)) writeDraft(card.id, '');
+      if (action !== 'later' && JSON.stringify(readDrafts()[card.id]) === JSON.stringify(saved)) writeDraft(card.id, '');
       setDrafts(readDrafts());
       editing.current = false;
       await load(true);
     } catch (err) {
-      if (err instanceof QuestionConflict) await refreshQuestion();
+      if (err instanceof QuestionConflict) await refreshQuestion(option);
       else setError('That did not save. Try again.');
     } finally {
       saving.current = false;
@@ -690,40 +770,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
     }
   };
 
-  const passOn = () => {
-    const next = [...readPassed().filter((id) => id !== card.id), card.id];
-    sessionStorage.setItem(PASSED_KEY, JSON.stringify(next));
-    editing.current = false;
-    setReadingId(undefined);
-    setPassed(next);
-  };
-
-  const feedbackOnly = async () => {
-    if (locked || saving.current) return;
-    saving.current = true;
-    setBusy(true);
-    setError('');
-    setReceipt('');
-    try {
-      const { rating } = feedbackDraft(card.id);
-      await sendFeedback(card.id, undefined, sessionStorage, version);
-      if (visibleId.current !== card.id) return;
-      editingFeedback.current = false;
-      setFeedbackVersion(v => v + 1);
-      setReceipt('Feedback saved. Question still open.');
-      if (rating === 'down') {
-        if (showAll) browse((currentIndex + 1) % shown.length);
-        else passOn();
-      }
-    } catch (err) {
-      if (err instanceof QuestionConflict) await refreshQuestion();
-      else if (visibleId.current === card.id) setError('Couldn’t confirm feedback. Try again.');
-    } finally {
-      saving.current = false;
-      setBusy(false);
-    }
-  };
-
+  const background = backgroundOf(card);
   const copyCommand = async () => {
     if (!card.command) return;
     await navigator.clipboard.writeText(card.command);
@@ -736,16 +783,21 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
     `is-${card.kind} ${viewed ? 'is-viewing-image' : ''}`,
     card.title,
     <>
+      {expanded && !viewed && <CardSide card={card} group={group} />}
       {viewed && <CardImageViewer images={card.images!} src={viewed} onPick={setViewing} onClose={closeImage} />}
       <div className="cs-card-slot-main">
         {header}
-        {navigation}
-        {!showAll && hiddenWaiting > 0 && <p className="cs-card-list-hidden">{hiddenWaiting} hidden while Hiding sensitive</p>}
         <>
+          {card.follows && !sensitiveHidden && <p className="cs-card-follows">Following your answer “{card.follows.said}”</p>}
           <h2 className="cs-card-slot-title">
             {card.title}
           </h2>
           {card.context && <CardContext text={card.context} />}
+          {background && <EditorPopout label="More" title="More about this question" within={reader.current}
+            open={moreOpen} onOpenChange={(open) => setMoreFor(open ? card.id : null)}>
+            <CardContext text={background.text} />
+            {background.cut && <p className="cs-muted">This is cut short here. The full text is saved with the question.</p>}
+          </EditorPopout>}
           {card.images?.length ? (() => {
             const layout = groupComparisonPairs(card.images);
             if (layout.kind === 'pair-columns') {
@@ -788,9 +840,9 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
           ) : null}
           {review && <div role="alert">
             <p>Draft from an earlier question. {changedFields(original.current, card)} Review the current wording and choices before sending.</p>
-            {sensitiveHidden ? <p>Show sensitive to review your drafts.</p> : <>
-              <button type="button" className="cs-btn" disabled={busy} onClick={() => resolveDraft(true)}>Use drafts here</button>
-              <button type="button" className="cs-card-quiet" disabled={busy} onClick={() => resolveDraft(false)}>Discard older drafts</button>
+            {sensitiveHidden ? <p>Show sensitive to review your draft.</p> : <>
+              <button type="button" className="cs-btn" disabled={busy} onClick={() => resolveDraft(true)}>Use my draft</button>
+              <button type="button" className="cs-card-quiet" disabled={busy} onClick={() => resolveDraft(false)}>Discard it</button>
             </>}
           </div>}
           <div className="cs-card-slot-answers">
@@ -820,7 +872,7 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
                 className="cs-card-text"
                 disabled={locked}
                 value={review && sensitiveHidden ? '' : note}
-                placeholder="Or answer in your own words"
+                placeholder="Add a note, or your own answer"
                 aria-label="Your own answer"
                 onSubmitKey={() => {
                   if (note.trim() && !busy) void act('answer', OTHER);
@@ -833,25 +885,19 @@ export function CardSlot({ onDiscuss, sheet, onRelated, standalone = false }: Ca
                 }}
               />
               <div className="cs-card-own-actions">
+                <button type="button" className="cs-card-quiet" disabled={locked} onClick={() => void act('later')} title="Comes back tomorrow at 9 in the morning. Anything you typed is kept">
+                  Later
+                </button>
                 {onDiscuss && <button type="button" className="cs-card-discuss" disabled={locked} onClick={() => void act('escalate')} title="Opens the private Journal chat with this question">
                   Discuss in chat
-                </button>}
-                {!showAll && <button type="button" className="cs-card-quiet" disabled={busy} onClick={passOn} title="Show the next question; this one stays in the queue">
-                  Next →
                 </button>}
                 <button type="submit" className="cs-btn cs-btn-gold" disabled={locked || !note.trim()}>
                   Submit
                 </button>
               </div>
             </form>
-            {!(review && sensitiveHidden) && <CardFeedback key={feedbackVersion} id={card.id} busy={locked}
-              questionVersion={version} onDraft={() => refreshDraft(v => v + 1)}
-              onEditing={active => { editingFeedback.current = active; }}
-              onDraftError={failed => { failedDraft.current = failed ? card.id : null; }}
-              onSend={() => void feedbackOnly()} />}
-            {receipt && <p role="status">{receipt}</p>}
           </div>
-          {error ? <p className="cs-card-error">{error}</p> : null}
+          {error ? <p className="cs-card-error" role="alert">{error}</p> : null}
         </>
       </div>
     </>

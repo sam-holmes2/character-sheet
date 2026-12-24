@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { asOwnSheet } from './ownSheet';
 
 // Fictional readings only: no account, profile or usage file is read.
 const soon = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -12,6 +13,7 @@ const ENTRIES = [
 /** Stub the capability probe and usage endpoint; returns the count of usage requests. */
 async function openWithUsage(page: Page, aiUsage: boolean) {
   const hits = { usage: 0 };
+  await asOwnSheet(page);
   await page.route('**/__capabilities', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ aiUsage }) }));
   await page.route('**/__local-ai-usage.json', (r) => {
     hits.usage += 1;
@@ -190,7 +192,7 @@ for (const width of [320, 390]) {
             return `[data-cs429="${n}"]`;
           }, i);
           const name = (await row.locator('.csm-quest-title').count()) ? row.locator('.csm-quest-title') : row;
-          const action = (await row.locator('.csm-more-btn, .csm-start').count()) ? row.locator('.csm-more-btn, .csm-start') : row;
+          const action = (await row.locator('.csm-quest-open, .csm-start').count()) ? row.locator('.csm-quest-open, .csm-start').first() : row;
 
           // Touch: swipe the row up until it sits just above the band; the band moves at the end of the page.
           for (let n = 0; n < 4; n += 1) {
@@ -207,7 +209,7 @@ for (const width of [320, 390]) {
             expect(b.y, `row ${i} clears the header`).toBeGreaterThanOrEqual(f.head - 1);
           }
           expect(await owned(page, css, '.csm-quest-title')).toBe(true);
-          expect(await owned(page, css, '.csm-more-btn, .csm-start')).toBe(true);
+          expect(await owned(page, css, '.csm-quest-open, .csm-start')).toBe(true);
           if (hasTouch) await action.tap({ trial: true, timeout: 8_000 });
           else await action.click({ trial: true, timeout: 8_000 });
           // Partly hidden rows show nothing through the band either.
@@ -232,7 +234,7 @@ for (const width of [320, 390]) {
         // The middle action really opens by touch, then the + button opens Quick Add.
         const mid = rows.nth(picks[Math.floor(picks.length / 2)]!);
         const midIsRow = (await mid.evaluate((el) => el.tagName)) === 'BUTTON';
-        const midAction = midIsRow ? mid : mid.locator('.csm-more-btn');
+        const midAction = midIsRow ? mid : mid.locator('.csm-quest-open');
         if (await midAction.count()) {
           await midAction.scrollIntoViewIfNeeded({ timeout: 8_000 });
           if (hasTouch) await midAction.tap({ timeout: 8_000 });

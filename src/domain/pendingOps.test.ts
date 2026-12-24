@@ -116,6 +116,19 @@ describe('skill and enemy wording from a card answer', () => {
     expect(after.skills[0]).toEqual({ ...skill, description: 'New words', dangers: ['Tired'] });
     expect(after.enemies[0]).toEqual({ ...enemy, counter: 'Stop on time' });
   });
+
+  it('carries the player own skill name from a card answer, never scores', () => {
+    const sheet = seedForTitles('2026-12-13');
+    const skill = sheet.skills[0];
+    const [batch] = sanitizeReplaysForTitles([{ id: 'rp_2026-12-23-own-name', label: 'a', ops: [
+      { type: 'editRosterText', targetKind: 'skill', id: skill.id, text: { name: '  Act on what you have learned ', mastery: 100 } },
+      { type: 'editRosterText', targetKind: 'skill', id: skill.id, text: { name: '   ' } },
+      { type: 'editRosterText', targetKind: 'quest', id: skill.id, text: { name: 'x' } },
+    ] }]);
+    expect(batch.ops).toHaveLength(1);
+    const after = applyForTitles(sheet, batch.ops, '2026-12-14').sheet;
+    expect(after.skills[0]).toEqual({ ...skill, playerText: { name: 'Act on what you have learned' } });
+  });
 });
 
 describe('CS-86 user-approved score replay', () => {

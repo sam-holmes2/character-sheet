@@ -13,7 +13,9 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    # Version tags build only where the signing key lives. On the public repo a tag is made by
+    # the publish step below (a plain tag with no Scanned-tree line), after that build passed.
+    if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/v') && github.repository != 'sam-holmes2/character-sheet')
     runs-on: ubuntu-latest
     outputs:
       name: ${{ steps.ver.outputs.name }}

@@ -5,10 +5,10 @@
  * or no entry, `0` = missed, `70` = completed late, `100` = done on time) so binary
  * recurring quests work today and graded/numeric habits slot in without UI rework.
  */
-import { questStreak } from './questSchedule';
+import { movedOnto, questStreak } from './questSchedule';
 import { addDays, occursOn } from './recurrence';
 import type { Quest } from './types';
-import { isSport, nextWorkoutDay, type WorkoutDay, type WorkoutSession } from './workout';
+import { isSport, isWorkoutDone, nextWorkout, plannedWorkouts, type PlannedWorkout, type WorkoutPlan, type WorkoutSession } from './workout';
 
 export type HabitHeatmapRange = '30d' | '90d' | '180d' | 'all';
 export type HabitHeatmapMode = 'timeline' | 'calendar';
@@ -35,7 +35,7 @@ export interface HabitCell {
 }
 
 export interface HabitRow {
-  /** Stable row key (`quest.id`, or `${quest.id}:push` / `${quest.id}:pull` for split strength rows). */
+  /** Stable row key (`quest.id`, or `${quest.id}:${workout id}` for a Quest split by workout). */
   id: string;
   quest: Quest;
   shortTitle: string;
@@ -88,10 +88,9 @@ export function clampIntensity(value: number | null | undefined): number | null 
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-/** Whether a regular quest represents the combined Push / Pull strength quest. */
+/** Whether a regular quest stands for the whole workout plan, so Stats gives each workout its own row. */
 export function isCombinedStrengthQuest(quest: Pick<Quest, 'id' | 'kind' | 'title'>): boolean {
   if (quest.kind !== 'regular' || isSport(quest.title)) return false;
-  if (quest.id === 'push') return true;
   return /\bpush\b/i.test(quest.title) && /\bpull\b/i.test(quest.title);
 }
 
@@ -138,7 +137,8 @@ export function habitGroupOf(quest: Pick<Quest, 'id' | 'title' | 'labels'>): Hab
 
 /** Whether `quest` is scheduled on `dateIso` (CS-28 recurrence or legacy `daysOfWeek`). */
 export function isHabitScheduledOn(quest: Quest, dateIso: string): boolean {
-  if (quest.dateOverrides?.[dateIso] === 'skip') return false;
+  const moved = movedOnto(quest, dateIso);
+  if (moved !== undefined) return moved;
   if (quest.recurrence) {
     if (quest.recurrence.afterCompletion) {
       return quest.nextDue === dateIso || quest.completedDates.includes(dateIso);
@@ -160,9 +160,8 @@ export function habitStreak(quest: Quest, todayIso: string): number {
   let streak = 0;
   let cursor = todayIso;
   if (quest.daysOfWeek?.length) {
-    const days = new Set(quest.daysOfWeek);
     for (let i = 0; i < 730; i += 1) {
-      if (days.has(weekdayOf(cursor))) {
+      if (isHabitScheduledOn(quest, cursor)) {
         if (done.has(cursor)) streak += 1;
         else if (cursor !== todayIso) break;
       }
@@ -218,7 +217,7 @@ export function buildHeatmapDates(
       }
     }
     for (const s of workoutLog ?? []) {
-      if (s.finishedAt && s.date < earliest) earliest = s.date;
+      if (isWorkoutDone(s) && s.date < earliest) earliest = s.date;
     }
     const maxLookback = addDays(todayIso, -730);
     if (earliest < maxLookback) earliest = maxLookback;
@@ -325,15 +324,15 @@ interface RowSpec {
 
 function buildSplitWorkoutQuest(
   base: Quest,
-  day: WorkoutDay,
+  workout: PlannedWorkout,
   todayIso: string,
-  nextDay: WorkoutDay,
+  isNext: boolean,
   workoutLog: readonly WorkoutSession[] | undefined,
 ): Quest {
   const dayDates = [
     ...new Set(
       (workoutLog ?? [])
-        .filter((s) => s.finishedAt && s.day === day)
+        .filter((s) => isWorkoutDone(s) && (s.workoutId ?? s.day) === workout.id)
         .map((s) => s.date),
     ),
   ].sort();
@@ -343,7 +342,7 @@ function buildSplitWorkoutQuest(
     if (base.completionStatus?.[d] === 'late') completionStatus[d] = 'late';
   }
 
-  const scheduledToday = isHabitScheduledOn(base, todayIso) && nextDay === day;
+  const scheduledToday = isHabitScheduledOn(base, todayIso) && isNext;
   return {
     ...base,
     completedDates: dayDates,
@@ -359,28 +358,23 @@ function expandHabitRowSpecs(
   habits: readonly Quest[],
   todayIso: string,
   workoutLog: readonly WorkoutSession[] | undefined,
+  workoutPlan: WorkoutPlan | undefined,
 ): RowSpec[] {
-  const nextDay = nextWorkoutDay(workoutLog);
+  const workouts = plannedWorkouts(habits, workoutPlan, workoutLog);
+  const next = nextWorkout(habits, workoutPlan, workoutLog);
   const out: RowSpec[] = [];
 
   for (const quest of habits) {
-    if (isCombinedStrengthQuest(quest)) {
-      const pushLabel = 'Push';
-      const pullLabel = 'Pull';
-      out.push({
-        id: `${quest.id}:push`,
-        quest: buildSplitWorkoutQuest(quest, 'push', todayIso, nextDay, workoutLog),
-        shortTitle: pushLabel,
-        fullTitle: `${pushLabel} · ${quest.title}`,
-        group: 'Move',
-      });
-      out.push({
-        id: `${quest.id}:pull`,
-        quest: buildSplitWorkoutQuest(quest, 'pull', todayIso, nextDay, workoutLog),
-        shortTitle: pullLabel,
-        fullTitle: `${pullLabel} · ${quest.title}`,
-        group: 'Move',
-      });
+    if (workouts.length > 0 && isCombinedStrengthQuest(quest)) {
+      for (const w of workouts) {
+        out.push({
+          id: `${quest.id}:${w.id}`,
+          quest: buildSplitWorkoutQuest(quest, w, todayIso, w.id === next?.id, workoutLog),
+          shortTitle: w.name,
+          fullTitle: `${w.name} · ${quest.title}`,
+          group: 'Move',
+        });
+      }
       continue;
     }
 
@@ -510,10 +504,11 @@ export function buildHabitHeatmap(
   todayIso: string,
   range: HabitHeatmapRange = 'all',
   workoutLog?: readonly WorkoutSession[],
+  workoutPlan?: WorkoutPlan,
 ): HabitHeatmapModel {
   const habits = selectHabitQuests(quests);
   const dates = buildHeatmapDates(habits, todayIso, range, workoutLog);
-  const specs = expandHabitRowSpecs(habits, todayIso, workoutLog);
+  const specs = expandHabitRowSpecs(habits, todayIso, workoutLog, workoutPlan);
   const rows = specs.map((spec) => buildRowFromSpec(spec, dates, todayIso));
 
   return {

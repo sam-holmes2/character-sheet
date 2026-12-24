@@ -15,7 +15,9 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseAllowlist } from './check-egress-dist.ts';
+import { assertHealthAdviceFresh } from './health-advice.ts';
 import { findSamosDir } from './samosDir.ts';
+import { requireApprovedChanges } from './release-changes.ts';
 
 /**
  * The public commit author: the source repo's own git identity, accepted only when it is a GitHub
@@ -96,11 +98,16 @@ const SKIP_EXT = /\.(apk|aab|keystore|jks)$/i;
 const TEXT_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|css|html|json|md|py|yml|yaml|toml|txt|svg|xml|java|kt|gradle|pro|properties|webmanifest)$/i;
 const LICENSE_FILES = new Set(['LICENSE', 'ASSETS-LICENSE.md']);
 
+/** Each fresh checkout of the add-on builds its two ignored settings files once. */
+export const SET_UP_ADDON = 'Run this once in it, then try again: node personal/setup-work-list.ts';
+
 // Public checkouts have no local identity file. Installed adapters must provide all rules.
 export function identityPatterns() {
   const overlay = join(import.meta.dirname, '..', 'personal');
   if (!existsSync(join(overlay, 'samos-plugin'))) return [];
-  const rows: [string, string, string][] = JSON.parse(readFileSync(join(overlay, 'samos-plugin', 'identity-patterns.json'), 'utf8'));
+  const file = join(overlay, 'samos-plugin', 'identity-patterns.json');
+  if (!existsSync(file)) throw Error(`This checkout's private add-on is not set up yet. ${SET_UP_ADDON}`);
+  const rows: [string, string, string][] = JSON.parse(readFileSync(file, 'utf8'));
   if (!Array.isArray(rows) || rows.length < 7) throw Error('Restore private identity checks.');
   return rows.map(([label, source, flags]) => ({
     label, regex: new RegExp(source, flags), skipLicenses: label === 'owner-first-name',
@@ -182,6 +189,8 @@ export interface PrivateInputs {
 }
 
 export interface ExportOptions {
+  /** For tests, so they do not start failing by date. */
+  skipHealthAdvice?: boolean;
   rootDir?: string;
   outDir?: string;
   localDataDir?: string;
@@ -459,15 +468,18 @@ function runIsolatedBuildAndEgress(rootDir: string, repoDir: string, localDataDi
 }
 
 export function exportPublic(options: ExportOptions = {}): ExportResult {
+  if (!options.skipHealthAdvice) assertHealthAdviceFresh();
   const rootDir = resolve(options.rootDir ?? join(import.meta.dirname, '..'));
   const outDir = resolve(options.outDir ?? join(rootDir, 'personal', 'public-export'));
   const repoDir = join(outDir, 'repo');
   const reportPath = join(outDir, 'SCAN-REPORT.md');
   const installed = existsSync(join(rootDir, 'personal', 'samos-plugin'));
   const localDataDir = resolve(options.localDataDir ?? (installed ? join(rootDir, '..', 'character-sheet', 'local-data') : join(rootDir, 'local-data')));
-  if (installed && (!existsSync(join(localDataDir, 'my-sheet.json')) ||
-      !existsSync(join(rootDir, 'personal', 'samos-plugin', 'private-config.json')))) {
-    throw new Error('export-public REFUSED: private screening inputs missing');
+  if (installed && !existsSync(join(rootDir, 'personal', 'samos-plugin', 'private-config.json'))) {
+    throw new Error(`export-public REFUSED: private screening inputs missing. ${SET_UP_ADDON}`);
+  }
+  if (installed && !existsSync(join(localDataDir, 'my-sheet.json'))) {
+    throw new Error('export-public REFUSED: private screening inputs missing: no my-sheet.json in the local data folder');
   }
 
   const samosDir = findSamosDir();
@@ -594,6 +606,8 @@ export function exportPublic(options: ExportOptions = {}): ExportResult {
 }
 
 function main(): void {
+  const root = resolve(import.meta.dirname, '..');
+  if (existsSync(join(root, 'personal', 'samos-plugin'))) requireApprovedChanges(root);
   const res = exportPublic();
   console.log(`export-public passed: ${res.fileCount} files (${res.commitSha.slice(0, 7)}) -> ${res.reportPath}`);
 }

@@ -21,10 +21,13 @@ Each time you send a message, Google receives your key, the message, and what th
 
 - recent messages from this chat, and summaries of earlier ones
 - your name, Main Quest, skills, enemies, allies, values, needs, up to 60 Quests and your last Check-in
-- relevant notes from **What I know about you**, and how you like the app to talk to you
+- relevant notes from **What I know about you**, how you like the app to talk to you, and your note on how to coach you unless you keep that private
+- up to three past journal entries, Check-in notes or things it knows about you, when your message mentions a person, date or skill in them. Your device picks them, and leaves out any that name something you marked sensitive or that look private, such as health, grief, relationships or money. It goes by words, so it can miss one
 - the date and time
 
-Skills, enemies and Quests marked sensitive are left out of the sheet details. **Anything you type in chat is still sent**, however private. Your Main Quest, allies, values, needs and Check-in have no sensitive setting, so they are sent too. The app asks before it remembers something sensitive. If you say yes, that note can be sent in later chats.
+Skills, enemies and Quests marked sensitive are left out of the sheet details. **Anything you type in chat is still sent**, however private. Marking something sensitive later does not take back what Google already has, and earlier messages about it may still be sent when you carry on that chat. The app then shows any notes that seem to be about it, so you can forget them. Your Main Quest, allies, values, needs and Check-in have no sensitive setting, so they are sent too. The app asks before it remembers something sensitive. If you say yes, that note can be sent in later chats.
+
+For most messages, the app first asks Google a quick extra question, so it can bring up the right thing it knows about you. That sends your message, the reply before it and some of those notes. It is skipped for very short messages and when you sound at risk.
 
 **Messages from the app (Android).** If you let the app message you first, it also asks Gemini to write those messages ahead of time. That sends sheet details, notes and a summary of your last chat, even when you have not just typed something. You can turn this off.
 
@@ -57,6 +60,10 @@ On Android, reminders are set on your phone and need no server. In the web versi
 ## Visiting the website or downloading the app
 
 The web version is hosted by Cloudflare, and the Android app is downloaded from GitHub. Like any website, they receive basic details such as your IP address. Your sheet is not part of that. See the privacy policies of [Cloudflare](https://www.cloudflare.com/privacypolicy/) and [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+## If you write feedback
+
+**Tell the maker what you think**, in Settings, opens a box for your words. The app does not send them anywhere: you can copy them and post them yourself on the app's public page, which anyone can read. What you write stays in the app's memory until you close the app.
 
 ## Seeing, changing and deleting your information
 

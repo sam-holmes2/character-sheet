@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -152,7 +153,7 @@ export function HudHeader({
     const nowMs = now.getTime();
     return sheet.calendarEvents
       .filter((ev) => new Date(ev.endIso).getTime() > nowMs)
-      .sort((a, b) => a.startIso.localeCompare(b.startIso))[0];
+      .sort((a, b) => Date.parse(a.startIso) - Date.parse(b.startIso))[0];
   }, [sheet.calendarEvents, now]);
 
   const pins = usePinChoices();
@@ -185,11 +186,11 @@ export function HudHeader({
       <strong>{wornTitle.name}</strong>
       <div>{wornTitle.why}</div>
       {wornTitle.earnedAt ? (
-        <div style={{ color: 'var(--cs-ink-muted)', fontSize: '0.74rem', marginTop: '0.15rem' }}>
+        <div style={{ color: 'var(--cs-ink-muted)', fontSize: textSize('0.74rem'), marginTop: '0.15rem' }}>
           Earned {wornTitle.earnedAt}
         </div>
       ) : null}
-      <div style={{ color: 'var(--cs-brass)', fontSize: '0.74rem', marginTop: '0.2rem' }}>
+      <div style={{ color: 'var(--cs-brass)', fontSize: textSize('0.74rem'), marginTop: '0.2rem' }}>
         Click to change title
       </div>
     </div>
@@ -198,11 +199,11 @@ export function HudHeader({
       <strong>{featuredAch.title}</strong>
       {featuredAch.description ? <div>{featuredAch.description}</div> : null}
       {featuredAch.date ? (
-        <div style={{ color: 'var(--cs-ink-muted)', fontSize: '0.74rem', marginTop: '0.15rem' }}>
+        <div style={{ color: 'var(--cs-ink-muted)', fontSize: textSize('0.74rem'), marginTop: '0.15rem' }}>
           Earned {featuredAch.date}
         </div>
       ) : null}
-      <div style={{ color: 'var(--cs-brass)', fontSize: '0.74rem', marginTop: '0.2rem' }}>
+      <div style={{ color: 'var(--cs-brass)', fontSize: textSize('0.74rem'), marginTop: '0.2rem' }}>
         Click to change title
       </div>
     </div>
@@ -292,7 +293,7 @@ export function HudHeader({
                     {headerEnemy.desc ? (
                       <div style={{ color: 'var(--cs-ink-muted)', marginTop: '0.2rem' }}>{headerEnemy.desc}</div>
                     ) : null}
-                    <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: '0.74rem' }}>
+                    <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: textSize('0.74rem') }}>
                       Choose an enemy to pin
                     </div>
                   </div>
@@ -337,7 +338,7 @@ export function HudHeader({
                     {headerItem.description ? (
                       <div style={{ color: 'var(--cs-ink-muted)', marginTop: '0.2rem' }}>{headerItem.description}</div>
                     ) : null}
-                    <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: '0.74rem' }}>
+                    <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: textSize('0.74rem') }}>
                       Choose an item to pin
                     </div>
                   </div>
@@ -372,7 +373,7 @@ export function HudHeader({
                     {pinnedAlly.description ? (
                       <div style={{ color: 'var(--cs-ink-muted)', marginTop: '0.2rem' }}>{pinnedAlly.description}</div>
                     ) : null}
-                    <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: '0.74rem' }}>
+                    <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: textSize('0.74rem') }}>
                       Choose an ally to pin
                     </div>
                   </div>
@@ -423,7 +424,7 @@ export function HudHeader({
             <Tooltip
               content={
                 runningRest
-                  ? `${REST_LABELS.rest} timer running (${restMins}m). Click to stop or switch.`
+                  ? `${REST_LABELS.rest} timer running (${restMins}m). Click for the Activity Menu.`
                   : currentActivity
                   ? `Now: ${currentActivity.title} · ${activityMinsLeft}m left. Click to switch.`
                   : currentMode
@@ -490,7 +491,7 @@ export function HudHeader({
             <span>
               {xpSeg.xpIntoLevel} / {xpSeg.levelSpan} XP
             </span>
-            <span style={{ fontSize: '0.74rem' }}>
+            <span style={{ fontSize: textSize('0.74rem') }}>
               Earlier {xpSeg.earlier} · This Week {xpSeg.thisWeek} · Today +{xpSeg.today}
             </span>
           </div>

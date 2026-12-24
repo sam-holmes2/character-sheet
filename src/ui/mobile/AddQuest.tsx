@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react';
-import { soundsAtRisk } from '../../domain/atRisk';
+import { comesFirst } from '../../domain/emergency';
 import { quickQuest, type QuestRepeat } from '../../domain/quickQuest';
 import { useSheetStore } from '../../state/useSheetStore';
-import { HelpNow } from '../chat/HelpNow';
+import { ChatHelp } from '../chat/ChatHelp';
+import { QuestSaid, questSaid } from '../components/QuestSaid';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import { PhoneSheet } from './PhoneSheet';
 
@@ -29,24 +30,29 @@ export function AddQuest({ onClose, onAdded, returnFocus }: {
   onAdded: (message: string) => void;
   returnFocus: RefObject<HTMLButtonElement | null>;
 }) {
-  const { addQuest, appendInboxEntry, todayIso } = useSheetStore();
+  const { sheet, addQuest, appendInboxEntry, todayIso } = useSheetStore();
   const [text, setText] = useState(unsent);
   const [repeat, setRepeat] = useState<QuestRepeat>('once');
   const [days, setDays] = useState<number[]>([]);
   const [time, setTime] = useState('');
   const [kept, setKept] = useState('');
+  const [asTyped, setAsTyped] = useState<string>();
   const sent = useRef(false);
 
   const type = (next: string) => { unsent = next; setText(next); };
   const title = text.trim();
+  // Once they choose a time or how often themselves, the words are only its name.
+  const picked = repeat !== 'once' || Boolean(time);
+  const said = picked ? null : questSaid(title, asTyped, todayIso);
   const ready = Boolean(title) && (repeat !== 'days' || days.length > 0);
   const add = (e?: FormEvent) => {
     e?.preventDefault();
     if (!ready || sent.current) return;
     sent.current = true;
-    addQuest(quickQuest({ title, repeat, days, time }, todayIso, new Date()));
+    const quest = said ?? quickQuest({ title, repeat, days, time }, todayIso, new Date());
+    addQuest(quest);
     unsent = '';
-    onAdded(`Quest added: ${title}`);
+    onAdded(`Quest added: ${quest.title}`);
   };
   const toInbox = () => {
     if (!title || sent.current) return;
@@ -54,7 +60,7 @@ export function AddQuest({ onClose, onAdded, returnFocus }: {
     appendInboxEntry(title);
     unsent = '';
     // The help stays up until they close it, instead of vanishing with the sheet.
-    if (soundsAtRisk(title)) setKept(title);
+    if (comesFirst(title)) setKept(title);
     else onAdded('Added to Inbox');
   };
 
@@ -62,7 +68,7 @@ export function AddQuest({ onClose, onAdded, returnFocus }: {
     <PhoneSheet label="Saved to your Inbox" onClose={onClose} returnFocus={returnFocus}>
       <div className="csm-quickadd csm-newquest">
         <h2>Saved to your Inbox</h2>
-        <HelpNow said={[kept]} />
+        <ChatHelp said={[kept]} />
         <button type="button" className="cs-btn" onClick={onClose}>Close</button>
       </div>
     </PhoneSheet>
@@ -73,10 +79,12 @@ export function AddQuest({ onClose, onAdded, returnFocus }: {
       <form className="csm-quickadd csm-newquest" onSubmit={add}>
         <h2>New quest</h2>
         <GrowingTextarea value={text} onChange={(e) => type(e.target.value)} onSubmitKey={() => add()} placeholder="What do you want to do?" aria-label="Quest name" />
-        <HelpNow said={[title]} />
+        <ChatHelp said={[title]} />
+        {picked ? null : <QuestSaid text={title} asTyped={asTyped} onAsTyped={setAsTyped} sheet={sheet} todayIso={todayIso} />}
         <div className="csm-newquest-row" role="group" aria-label="How often">
           {REPEATS.map((r) => (
-            <button key={r.id} type="button" className="csm-chip" aria-pressed={repeat === r.id} onClick={() => setRepeat(r.id)}>{r.label}</button>
+            <button key={r.id} type="button" className="csm-chip" aria-pressed={repeat === r.id && !(r.id === 'once' && said?.recurrence)}
+              onClick={() => { setRepeat(r.id); if (r.id === 'once' && said?.recurrence) setAsTyped(title); }}>{r.label}</button>
           ))}
         </div>
         {repeat === 'days' ? (

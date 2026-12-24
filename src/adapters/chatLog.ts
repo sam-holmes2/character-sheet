@@ -3,6 +3,10 @@
  * sheet so app updates keep both. Private: nothing here is added to the sheet, sent to an AI or
  * uploaded. On the Mac the journal vault already keeps transcripts, so callers skip this there.
  */
+import type { BodyPart } from '../domain/exerciseLibrary';
+import type { Emergency } from '../domain/emergency';
+import { withoutChat, type Companion } from '../domain/companion';
+import type { Mode } from '../domain/modes';
 import type { SheetOperation } from '../domain/types';
 
 export interface LoggedMessage {
@@ -15,6 +19,22 @@ export interface LoggedMessage {
   via?: string;
   /** Sheet changes offered with this message, so an unanswered offer survives a restart. */
   offered?: SheetOperation[];
+  /** They tapped its card, and did not undo it. Kept because the sheet cannot always show it, such as a hit on an enemy. */
+  tapped?: boolean;
+  /** What this reply changed at once, beyond the sheet, such as how it talks. */
+  did?: string[];
+  /** What the app itself said under it, which is always true, unlike the model's own words. */
+  app?: string[];
+  /** The model thinks someone may need urgent medical help, so the app shows its own. */
+  emergency?: Emergency;
+  /** The model heard grief, self-hatred or despair, so the gentle voice stays on. */
+  gentle?: boolean;
+  /** Show a button that opens this. */
+  open?: 'workout';
+  /** Who it was being: a mode, or missing for Sheety. A new voice may ask a question straight away. */
+  mode?: Mode;
+  /** Sore parts heard in the message before this one, for a workout plan. */
+  sore?: BodyPart[];
 }
 
 export interface LoggedChat {
@@ -68,11 +88,12 @@ export async function readKey<T>(key: string): Promise<T | undefined> {
 
 const range = () => IDBKeyRange.bound(CHAT_KEY_PREFIX, `${CHAT_KEY_PREFIX}\uffff`);
 
-/** Adds new messages to what is saved. A message already saved keeps its first text and time. */
+/** Adds new messages to what is saved. A message already saved keeps its first text and time, and only learns whether its card was tapped. */
 export function mergeChat(saved: LoggedChat | undefined, next: LoggedChat): LoggedChat {
   if (!saved) return next;
   const known = new Set(saved.messages.map((m) => m.id));
-  return { ...saved, messages: [...saved.messages, ...next.messages.filter((m) => !known.has(m.id))] };
+  const tapped = new Map(next.messages.flatMap((m) => (m.tapped === undefined ? [] : [[m.id, m.tapped] as const])));
+  return { ...saved, messages: [...saved.messages.map((m) => (tapped.has(m.id) ? { ...m, tapped: tapped.get(m.id) } : m)), ...next.messages.filter((m) => !known.has(m.id))] };
 }
 
 /** Read and write share one transaction, so two quick saves cannot drop a message. */
@@ -115,8 +136,8 @@ export function deleteChat(id: string): Promise<void> {
     store.delete(CHAT_KEY_PREFIX + id);
     const req = store.get(COMPANION_KEY);
     req.onsuccess = () => {
-      const saved = req.result as { summaries?: { chatId: string }[] } | undefined;
-      if (saved?.summaries) store.put({ ...saved, summaries: saved.summaries.filter((s) => s.chatId !== id) }, COMPANION_KEY);
+      const saved = req.result as Companion | undefined;
+      if (saved) store.put(withoutChat(saved, id), COMPANION_KEY);
     };
   });
 }

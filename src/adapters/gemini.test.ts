@@ -115,6 +115,23 @@ describe('Gemini requests', () => {
     expect(g.asked).toEqual(['gemini-3.5-flash-lite']);
   });
 
+  it('leaves a model that stays busy alone for longer each time, so nobody waits on it all day', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-23T09:00:00Z') });
+    try {
+      const g = google(['gemini-3.6-flash', 'gemini-3.5-flash-lite'], (m) => (m === 'gemini-3.6-flash' ? new Response('{}', { status: 503 }) : answer()));
+      const triedAt: number[] = [];
+      for (let minute = 0; minute < 60; minute += 1) {
+        g.asked.length = 0;
+        await askGemini('key-t', 's', hi);
+        if (g.asked.includes('gemini-3.6-flash')) triedAt.push(minute);
+        vi.advanceTimersByTime(60_000);
+      }
+      expect(triedAt).toEqual([0, 2, 6, 14, 30]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('gives up on a Google that never answers in about half a minute, and does not call it offline', async () => {
     const waits: number[] = [];
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
@@ -136,6 +153,9 @@ describe('Gemini requests', () => {
     const g = google(['gemini-3.6-flash', 'gemini-3.5-flash-lite'], answer);
     await askGemini('key-j', 's', hi, undefined, true);
     expect(g.asked).toEqual(['gemini-3.5-flash-lite']);
+    const none = google(['gemini-3.6-flash'], answer);
+    await expect(askGemini('key-u', 's', hi, undefined, 'lite')).rejects.toMatchObject({ problem: 'model' });
+    expect(none.asked).toEqual([]);
   });
 
   it('asks for quick answers, and drops that for a model that turns it down', async () => {

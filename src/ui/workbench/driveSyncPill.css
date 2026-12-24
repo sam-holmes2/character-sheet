@@ -17,13 +17,13 @@
   transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
 }
 
-.cs-drive-pill:hover:not(:disabled) {
+.cs-drive-pill:hover:not([aria-disabled="true"]) {
   border-color: rgba(212, 168, 75, 0.65);
   background: rgba(34, 25, 18, 0.9);
   color: var(--cs-ink, #f4ead7);
 }
 
-.cs-drive-pill:disabled {
+.cs-drive-pill[aria-disabled="true"] {
   cursor: wait;
   opacity: 0.85;
 }

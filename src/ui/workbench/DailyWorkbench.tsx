@@ -1,5 +1,4 @@
 import { SECTION_TABS, type SectionId } from '../sections';
-import { isUntouchedBlankSheet } from '../../domain/blankSheet';
 import { getActiveActivityWindows } from '../../domain/activityMenu';
 import type { InboxEntry } from '../../domain/types';
 import { InventoryPanel } from './InventoryPanel';
@@ -8,6 +7,8 @@ import { useSheetStore } from '../../state/useSheetStore';
 import type { DomainViewKind } from '../modals/DomainViewModal';
 import { EnemiesPanel } from './EnemiesPanel';
 import { InboxBar } from './InboxBar';
+import { BackupReminder } from '../components/BackupReminder';
+import { FeedbackAsk } from '../components/FeedbackAsk';
 import { CardSlot } from './CardSlot';
 import { QuestBoard } from './QuestBoard';
 import { EMBLEMS } from '../../assets/artManifest';
@@ -15,6 +16,7 @@ import { SheetOverview } from './SheetOverview';
 import './sheetNavigation.css';
 import { SkillsPanel } from './SkillsPanel';
 import { StatsStrip } from './StatsStrip';
+import { Quickstart } from '../welcome/Quickstart';
 import { WorkoutHost } from '../workout/WorkoutHost';
 import type { JournalCard } from '../../domain/journalModes';
 
@@ -45,7 +47,7 @@ export function DailyWorkbench({
   onDiscussCard,
   onOpenAchievements,
 }: DailyWorkbenchProps) {
-  const { sheet, resetToStarter } = useSheetStore();
+  const { sheet } = useSheetStore();
   const activeTitle =
     activeActivityTitle !== undefined
       ? activeActivityTitle
@@ -106,6 +108,9 @@ export function DailyWorkbench({
         {SECTION_TABS.map(renderTab)}
       </nav>
 
+      <BackupReminder><FeedbackAsk /></BackupReminder>
+      <Quickstart onOpenChat={() => onChatFromText('')} />
+
       <CardSlot onDiscuss={onDiscussCard} sheet={sheet} onRelated={(target) => {
         if (target.kind === 'section') onOpenDomain(target.section);
         else if (target.kind === 'skill') onSelectSkill(target.id);
@@ -115,30 +120,6 @@ export function DailyWorkbench({
       <InboxBar onChatFromEntry={onChatFromEntry} onChatFromText={onChatFromText} />
 
       <WorkoutHost />
-
-      {isUntouchedBlankSheet(sheet) ? (
-        <section
-          className="cs-panel cs-starter-banner"
-          aria-label="Starter example"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.75rem',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div>
-            <strong>New character sheet</strong>
-            <span className="cs-muted" style={{ marginLeft: '0.5rem' }}>
-              Start adding your own quests, or explore a filled-in example.
-            </span>
-          </div>
-          <button type="button" className="cs-btn cs-btn-gold" onClick={resetToStarter}>
-            Try Steve demo
-          </button>
-        </section>
-      ) : null}
 
       {show('quests') ? (
         <div id="cs-section-quests" className="cs-section-anchor">

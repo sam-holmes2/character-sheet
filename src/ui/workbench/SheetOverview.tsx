@@ -7,7 +7,9 @@ import { getBeltProgress, sortEnemiesByThreatPriority, sortSkillsByFocusPriority
 import { MEASURE_META } from '../../domain/types';
 import { ELEMENT_COLORS } from '../format';
 import type { DomainViewKind } from '../modals/DomainViewModal';
+import { QuestBin } from './QuestBin';
 import './sheetOverview.css';
+import { answerOf } from '../../domain/checkIn';
 
 interface Props {
   onClose: () => void;
@@ -72,7 +74,7 @@ export function SheetOverview({ onClose, onOpenDomain, onOpenAchievements }: Pro
           <button onClick={() => open('stats')}>
             <strong>Vitals ↗</strong>
             {MEASURE_META.filter(m => m.group === 'vitals').map(m =>
-              <span key={m.id}>{m.label}<b style={{color: ELEMENT_COLORS[m.element]}}>{sheet.checkIn[m.id]}%</b></span>)}
+              <span key={m.id}>{m.label}<b style={{color: ELEMENT_COLORS[m.element]}}>{answerOf(sheet, m.id) === null ? '–' : `${sheet.checkIn[m.id]}%`}</b></span>)}
           </button>
           <button onClick={() => open('skills')}>
             <strong>Strongest skills ↗</strong>
@@ -85,6 +87,7 @@ export function SheetOverview({ onClose, onOpenDomain, onOpenAchievements }: Pro
           <button onClick={() => open('achievements')}><strong>Achievements ↗</strong>{earned?.title || 'View achievements'}</button>
         </div>
         <button onClick={() => open('story')}><strong>Story ↗</strong>{latest ? latest.date + ' · ' + latest.title : 'Open timeline'}</button>
+        <QuestBin bin={sheet.questBin} />
       </div>
     </dialog>, document.body,
   );

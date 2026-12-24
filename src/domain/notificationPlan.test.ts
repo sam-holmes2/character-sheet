@@ -1,3 +1,4 @@
+import { DEFAULT_ACTIVITY_MENUS } from './activityMenu';
 import { describe, expect, it } from 'vitest';
 import { createBlankSheet } from './blankSheet';
 import { createDemoSheet } from './demoSheet';
@@ -101,7 +102,7 @@ describe('notificationPlan', () => {
 
   it('schedules night wind-down unless logged or dismissed today, and uses separate ID bands', () => {
     const now = new Date(2026, 11, 19, 18, 0, 0);
-    const shared = createDemoSheet('2026-12-19');
+    const shared = { ...createDemoSheet('2026-12-19'), activityMenus: structuredClone(DEFAULT_ACTIVITY_MENUS) };
     // The shared ideas wait to be opened. Only a menu the player set to come to them sends anything.
     expect(planNotifications(shared, DEFAULT_NATIVE_NOTIFY_PREFS, now).some((p) => p.id === WINDDOWN_NOTIFICATION_ID)).toBe(false);
     const sheet = { ...shared, activityMenus: shared.activityMenus.map((m) => ({ ...m, startTime: '21:15', autoPopup: true })) };
@@ -187,6 +188,15 @@ describe('notificationPlan', () => {
     expect(days({ kind: 'side', dueDate: '2026-12-19', dateOverrides: { '2026-12-19': '2026-12-21' } })).toEqual([21]);
     expect(days({ kind: 'side', dueDate: '2026-12-19', dateOverrides: { '2026-12-19': 'skip' } })).toEqual([]);
     expect(days({ kind: 'side', dueDate: '2026-12-19', completedDates: ['2026-12-18'] })).toEqual([]);
+  });
+
+  it('stays off a locked phone when it only names something sensitive', () => {
+    const sheet = createDemoSheet('2026-12-19');
+    const base = { kind: 'side' as const, priority: 2 as const, progress: 0, xpReward: 10, dueDate: '2026-12-19', completedDates: [] };
+    sheet.enemies = [{ ...sheet.enemies[0], playerText: { name: 'Night market' }, sensitive: true }];
+    sheet.quests = [{ ...base, id: 'a', title: 'Walk home', nextStep: 'Go round the night market', dueTime: '08:00' }, { ...base, id: 'b', title: 'Bins', dueTime: '09:00' }];
+    const planned = planNotifications(sheet, DEFAULT_NATIVE_NOTIFY_PREFS, new Date(2026, 11, 19, 7, 0, 0)).filter((p) => p.route.kind === 'quest');
+    expect(planned.map((p) => [p.title, !!p.sensitive])).toEqual([['Walk home', true], ['Bins', false]]);
   });
 
   it('groups quests due at the same minute, and hides the group if one is sensitive', () => {

@@ -173,6 +173,12 @@ export function parseRecurrence(text: string, anchorIso: string): ParsedRecurren
   const other = /^other (day|week|month|year)$/.exec(s);
   if (other) return done({ ...base, freq: UNITS[other[1]], interval: 2 });
 
+  // Every other Tuesday starts with the next one, so the fortnights count from there.
+  const otherDay = WEEKDAYS[/^other (\w+)$/.exec(s)?.[1] ?? ''];
+  if (otherDay !== undefined) {
+    return done({ ...base, anchor: addDays(anchor, (otherDay - weekdayOf(anchor) + 7) % 7), freq: 'weekly', interval: 2, weekdays: [otherDay] });
+  }
+
   const unit = /^(\d+)?\s*(days?|weeks?|months?|years?)$/.exec(s);
   if (unit) return done({ ...base, freq: UNITS[unit[2]], interval: Number(unit[1] ?? 1) });
 

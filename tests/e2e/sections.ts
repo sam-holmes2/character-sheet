@@ -26,8 +26,9 @@ export async function openRoster(page: Page, kind: RosterKind, phone: boolean): 
   return view;
 }
 
-/** The cards themselves, without the desktop view's filters and forms. */
-export const rosterList = (view: Locator, phone: boolean) => (phone ? view : view.locator('.cs-class-grid'));
+/** One card in the list, never the desktop view's filters and forms. Skills come in a list for each role. */
+export const rosterCard = (view: Locator, phone: boolean, text: string) =>
+  view.locator(phone ? '.csm-card' : '.cs-class-grid .cs-class-card', { hasText: text }).first();
 
 /**
  * Adds one Skill or Enemy. `pick` chooses the nth stock picture, or one by its label. With no `pick` it is
@@ -112,7 +113,7 @@ export async function closeAll(page: Page) {
 /** Settings, then the file picker. The picker is behind Restore. */
 export async function importSheet(page: Page, sheet: object, phone: boolean) {
   if (phone) await page.locator('.csm-bar [data-tab="sheet"]').click();
-  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csf-more button:has(img[src*="uiSettings"]):visible').first().click();
+  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csm-settings:visible').first().click();
   const settings = page.locator('.cs-modal');
   await settings.getByRole('button', { name: /^Restore/ }).click();
   await settings.locator('input[type="file"]').setInputFiles({
@@ -144,4 +145,16 @@ export async function giveOwnEvening(page: Page) {
       tx.onabort = () => reject(tx.error);
     };
   }), ownEvening);
+}
+
+/** A blank sheet of your own, past the first steps, which have a phone's screen to themselves. */
+export async function startBlank(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Quick picks' }).click();
+  await page.getByRole('region', { name: 'Start your sheet' }).getByRole('button', { name: 'Start blank' }).click();
+}
+
+/** How many steps the open tour has. The phone's has one more, for Compass. */
+export async function tourLength(page: Page): Promise<number> {
+  const words = await page.getByText(/^Step 1 of \d+$/).textContent();
+  return Number(words!.trim().split(' ').pop());
 }

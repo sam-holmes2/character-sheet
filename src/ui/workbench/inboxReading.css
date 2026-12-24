@@ -1,0 +1,35 @@
+/*
+ * CS-487: the whole Inbox draft stays visible as Camp resizes, with 18px draft text, 16px actions and
+ * 44px targets (CS-486 trial). Scoped to the Inbox panel. Chrome sizes each bullet to its content;
+ * elsewhere InboxBar re-measures heights when the outline's width changes. The scroll margin keeps the
+ * panel clear of the sticky header and tabs when it is scrolled into view.
+ */
+section[aria-label="Inbox"] {
+  scroll-margin-top: 5rem;
+}
+
+section[aria-label="Inbox"] > .cs-panel-title {
+  flex-wrap: wrap;
+  font-size: 1rem;
+}
+
+section[aria-label="Inbox"] :is(.cs-panel-title, .cs-outline-row-actions) button {
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 1rem !important;
+}
+
+section[aria-label="Inbox"] :is(.cs-outline-bullet, .cs-outline-input) {
+  font-size: 1.125rem;
+}
+
+section[aria-label="Inbox"] .cs-outline-input {
+  min-height: 44px;
+}
+
+@supports (field-sizing: content) {
+  section[aria-label="Inbox"] textarea.cs-outline-input {
+    field-sizing: content;
+    height: auto !important;
+  }
+}

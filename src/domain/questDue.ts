@@ -38,7 +38,9 @@ export function questDueValue(quest: Quest, occurrenceIso?: string): string {
 export function setQuestDueOps(quest: Quest, toIso: string, occurrenceIso?: string): SheetOperation[] {
   const field = questDueField(quest);
   if (field === 'nextDue') {
-    return toIso && toIso !== quest.nextDue ? [{ type: 'updateQuest', questId: quest.id, patch: { nextDue: toIso } }] : [];
+    if (!toIso || toIso === quest.nextDue) return [];
+    // The same change as "Move to tomorrow", so its other days stay where they are.
+    return [quest.nextDue ? { type: 'shiftQuestOccurrence', questId: quest.id, fromDateIso: quest.nextDue, toDateIso: toIso } : { type: 'updateQuest', questId: quest.id, patch: { nextDue: toIso } }];
   }
   if (field === 'dueDate') {
     const next = toIso || undefined;

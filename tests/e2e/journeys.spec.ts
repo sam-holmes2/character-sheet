@@ -1,19 +1,19 @@
 import { expect, savedSheetJson, test } from './fixtures';
-import { openSection, showHeader } from './sections';
+import { openSection, showHeader, startBlank } from './sections';
 
 /** Visitor journeys on the example build: what a first-time user actually does. */
 test.use({ welcomeSeen: false });
 
 async function startOwnSheet(page: import('@playwright/test').Page) {
   await page.goto('/', { waitUntil: 'load' });
-  await page.getByRole('button', { name: 'Start my own sheet' }).click();
+  await startBlank(page);
   await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
 }
 
 test.describe('Visitor journeys', () => {
   test('header labels on the example are never cut off', async ({ page, isMobile }) => {
     await page.goto('/', { waitUntil: 'load' });
-    await page.getByRole('button', { name: "Explore Steve's sheet" }).click();
+    await page.getByRole('button', { name: 'See Steve’s example' }).click();
     await showHeader(page, isMobile);
     const header = page.locator('.cs-hud-header, .csm-header').locator('visible=true').first();
     await expect(header).toBeVisible();
@@ -30,8 +30,9 @@ test.describe('Visitor journeys', () => {
 
   test('Reset Steve brings the example back after edits', async ({ page }) => {
     await page.goto('/', { waitUntil: 'load' });
-    await page.getByRole('button', { name: "Explore Steve's sheet" }).click();
+    await page.getByRole('button', { name: 'See Steve’s example' }).click();
     await page.evaluate(() => window.dispatchEvent(new Event('cs:open-welcome')));
+    await page.getByRole('button', { name: 'Help' }).click();
     await page.getByRole('button', { name: 'Reset Steve' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => savedSheetJson(page)).toContain('"name":"Steve"');

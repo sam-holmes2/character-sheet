@@ -55,6 +55,8 @@
   text-transform: uppercase;
   color: var(--cs-brass);
 }
+.cs-welcome-card .cs-welcome-kicker { display: flex; align-items: center; gap: 0.5rem; }
+.cs-welcome-card .cs-welcome-kicker img { width: 34px; height: 34px; }
 
 .cs-welcome-heading {
   margin: 0 0 0.6rem;
@@ -95,16 +97,6 @@
   color: var(--cs-ink-muted);
 }
 
-.cs-welcome-inline {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--cs-brass);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .cs-welcome-links a {
   color: var(--cs-brass);
 }
@@ -124,4 +116,46 @@
   .cs-welcome-spot {
     transition: none;
   }
+}
+
+/* Key ideas: picture, word, one line. Two columns where the card is wide enough. */
+.cs-welcome-ideas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem 0.8rem; margin: 0 0 0.7rem; padding: 0; list-style: none; }
+.cs-welcome-ideas li { display: flex; align-items: center; gap: 0.6rem; line-height: 1.25; }
+.cs-welcome-ideas img { width: 40px; height: 40px; object-fit: contain; flex: none; }
+.cs-welcome-ideas strong { display: block; font-family: var(--cs-font-display); color: var(--cs-quest-gold); }
+.cs-welcome-ideas [data-idea='skills'] strong { color: #b98cff; }
+.cs-welcome-ideas [data-idea='enemies'] strong { color: #f0806a; }
+.cs-welcome-ideas [data-idea='allies'] strong { color: #7ee39f; }
+.cs-welcome-done { width: 100%; min-height: 44px; }
+
+.cs-welcome-card h3 { margin: 1.1rem 0 0.6rem; font: 700 1.1rem/1.2 var(--cs-font-display); color: var(--cs-quest-gold); }
+.cs-welcome-kept { display: grid; gap: 0.5rem; margin: 0 0 0.8rem; padding-left: 1.1rem; }
+
+/* The hello: full screen in the tavern, the Sheet beside what it says. Phone stacks them. */
+.cs-welcome-hello {
+  display: flex; flex-direction: column; overflow-y: auto; color: #f8ecd2; font: 1.4rem/1.45 var(--cs-font-body);
+  background: linear-gradient(rgba(14, 8, 8, 0.45), rgba(14, 8, 8, 0.6)), #150d0a url('/assets/painted/checkinTavern.webp') center / cover;
+}
+.cs-welcome-hello header { display: flex; align-items: center; justify-content: space-between; flex: none; padding: calc(0.8rem + env(safe-area-inset-top)) 4.5% 0.8rem; background: rgba(18, 11, 12, 0.82); }
+.cs-welcome-hello header span { font: 700 1rem/1 var(--cs-font-display); letter-spacing: 0.05em; color: var(--cs-quest-gold); }
+.cs-welcome-hello header button, .cs-welcome-ways button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 600 1.2rem/1.2 var(--cs-font-body); cursor: pointer; }
+.cs-welcome-hello header button:hover, .cs-welcome-ways button:hover { text-decoration: underline; }
+.cs-welcome-hello button:focus-visible { outline: 2px solid var(--cs-quest-gold); outline-offset: 3px; }
+.cs-welcome-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 650px); align-items: center; gap: 4%; flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 2rem 4.5%; box-sizing: border-box; }
+.cs-welcome-scroll { justify-self: center; width: min(100%, 340px); filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.6)); }
+.cs-welcome-speech { padding: 3rem 2.75rem 2.4rem; background: linear-gradient(135deg, rgba(48, 36, 30, 0.95), rgba(24, 19, 22, 0.95)); border: 1px solid #8a6a3e; border-radius: 10px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5); }
+.cs-welcome-speech p { margin: 0 0 1rem; }
+.cs-welcome-speech .cs-welcome-kicker { margin: 0 0 0.6rem; font-size: 1rem; }
+.cs-welcome-speech h2 { margin: 0 0 1.2rem; font: 700 2.7rem/1.15 var(--cs-font-display); color: #fff3da; }
+.cs-welcome-speech > .cs-btn { min-height: 54px; padding: 0 1.6rem; font: 700 1.15rem/1 var(--cs-font-display); }
+.cs-welcome-ways { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.4rem; margin: 0.8rem 0 0.4rem; }
+.cs-welcome-speech .cs-welcome-small { margin: 0; font-size: 1.05rem; color: #d8c4a0; }
+@media (max-width: 800px) {
+  .cs-welcome-hello { font-size: 1.2rem; }
+  .cs-welcome-hello header { padding-inline: 20px; }
+  .cs-welcome-stage { display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: 1rem 16px calc(1rem + env(safe-area-inset-bottom)); }
+  .cs-welcome-scroll { width: min(38vw, 20vh, 190px); }
+  .cs-welcome-speech { padding: 1.4rem 1.25rem 1rem; box-sizing: border-box; width: 100%; max-width: 560px; }
+  .cs-welcome-speech h2 { font-size: 1.9rem; margin-bottom: 0.8rem; }
+  .cs-welcome-speech > .cs-btn { width: 100%; }
 }

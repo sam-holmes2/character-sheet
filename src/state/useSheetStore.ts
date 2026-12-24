@@ -1,3 +1,5 @@
+import { localDay, msToMidnight } from '../domain/localDay';
+import { askToKeepOwnSheet } from '../adapters/keepData';
 import { driveWords } from '../adapters/driveWords';
 import { PlainError } from '../domain/plainError';
 import { cleanSteveRoster } from '../domain/steveRoster';
@@ -8,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,12 +22,14 @@ import {
   type StorageAdapter,
   type StorageDurability,
 } from '../adapters/storage';
-import { buildBackup, parseBackup, readPrefs, sheetProblem, type SafetyCopy } from '../adapters/deviceBackup';
+import { markBackedUp } from '../adapters/backupMark';
+import { BACKUP_KIND, buildBackup, parseBackup, readPrefs, sheetProblem, type SafetyCopy } from '../adapters/deviceBackup';
 import { saveJsonFile } from '../adapters/saveFile';
 import { OpeningSheet } from '../ui/OpeningSheet';
 import { SheetRecovery } from '../ui/SheetRecovery';
 import { applySheetOperations, type ActionResult } from '../domain/actions';
-import { LOCAL_ONLY_KEYS } from '../domain/egress';
+import { keepPrivate, sayPrivateTwice } from '../domain/keepPrivate';
+import { LOCAL_ONLY_KEYS, mergePulledSheet } from '../domain/egress';
 import { inverseOf } from '../domain/revert';
 import { GoogleDriveSignIn, isDriveAuthError, loadGisScript, type DriveSignIn, type DriveSyncSettings } from '../adapters/drive';
 import { NativeDriveSignIn } from '../adapters/nativeDriveSignIn';
@@ -37,8 +42,8 @@ import { modeSegments, modeXpEarned } from '../domain/modeInference';
 import { importV1ToV2, normalizeV2 } from '../domain/importV1';
 import { createBlankSheet, isUntouchedBlankSheet } from '../domain/blankSheet';
 import { createDemoSheet, refreshSteveExample } from '../domain/demoSheet';
-import { isSteve } from '../domain/exampleSheet';
-import { getCapabilities } from '../ui/capabilities';
+import { getCapabilities, setExampleOnScreen } from '../ui/capabilities';
+import { isExampleSheet, isSteve, OWN_SHEET_KEY, ownSheetChosen } from '../domain/exampleSheet';
 import type {
   ActivityMenuWindow,
   AllyEntry,
@@ -54,11 +59,26 @@ import type {
   TimelineEvent,
 } from '../domain/types';
 
-export function getLocalTodayIso(now: Date = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+/** Today, kept right while the app stays open: at midnight, and on coming back to it after the device slept. */
+function useToday(): string {
+  const [today, setToday] = useState(() => localDay(new Date()));
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      clearTimeout(timer);
+      setToday(localDay(new Date()));
+      timer = setTimeout(look, msToMidnight(new Date()) + 500);
+    };
+    look();
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('focus', look);
+    };
+  }, []);
+  return today;
 }
 
 /** `signed-out`: edits are saved here and wait for the next sign-in. */
@@ -72,17 +92,6 @@ export class NoSharedSheetError extends PlainError {
 }
 
 const isDemoSheet = (s: SheetV2): boolean => isSteve(s) || s.name === 'Adventurer';
-
-/** Set once a visitor chooses "Start my own sheet", so a demo build stops booting Steve. */
-export const OWN_SHEET_KEY = 'cs-own-sheet';
-
-function ownSheetChosen(): boolean {
-  try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(OWN_SHEET_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
 
 function setOwnSheetChosen(on: boolean): void {
   try {
@@ -101,6 +110,11 @@ export function isSteveDemoBoot(
   if (defaultSheet === 'steve') return !ownSheetChosen();
   if (!search) return false;
   return new URLSearchParams(search).get('demo') === 'steve';
+}
+
+/** Something of the person's own is on the sheet now, so ask the browser not to clear it when space runs low. */
+function protectOwnSheet(next: SheetV2): void {
+  if (!isSteve(next) && !isUntouchedBlankSheet(next)) void askToKeepOwnSheet();
 }
 
 const SYNC_AFTER_EDIT_MS = 5_000;
@@ -124,8 +138,11 @@ export interface SheetStoreValue {
   storageDurability: StorageDurability;
   /** Everything on this device in one file the player keeps (never uploaded, no keys or sign-ins). */
   saveBackup: () => Promise<void>;
+  /** Everything stored on this device, by key. */
+  readDeviceRecords: () => Promise<Record<string, unknown>>;
   loadSafetyCopies: () => Promise<SafetyCopy[]>;
   lastNotice: string | null;
+  noticeStays: boolean;
   /** Goes up with each change that Undo can take back, so a notice knows whether to offer it. */
   undoableChanges: number;
   recordCheckIn: (patch: Partial<Record<MeasureId, number>>, note?: string, dateIso?: string) => void;
@@ -164,7 +181,8 @@ export interface SheetStoreValue {
   connectDrive: (clientId: string, options?: { startNew?: boolean }) => Promise<boolean>;
   syncNow: () => Promise<void>;
   getLatestSheet: () => SheetV2;
-  notify: (message: string) => void;
+  /** `stays` is for something not saved or not done: on a computer it is there until they close it. */
+  notify: (message: string, stays?: boolean) => void;
   reloadLocalDevSheet: () => Promise<boolean>;
   resetToStarter: () => void;
   /** Leaves the example and starts a blank sheet of the visitor's own, on this device. */
@@ -177,7 +195,7 @@ async function fetchLocalDevSheet(): Promise<SheetV2 | null> {
   try {
     const caps = await getCapabilities();
     if (!caps.localSheet) return null;
-    const res = await fetch('/__local-sheet.json');
+    const res = await fetch('/__local-sheet.json', { signal: AbortSignal.timeout(15_000) });
     if (!res.ok || res.status !== 200) return null;
     const raw: unknown = await res.json();
     return importV1ToV2(raw);
@@ -215,12 +233,15 @@ export function SheetProvider({
   todayIso: providedTodayIso,
 }: SheetProviderProps) {
   const storageRef = useRef<StorageAdapter>(providedStorage ?? new IndexedDbStorageAdapter());
-  const todayIso = providedTodayIso ?? getLocalTodayIso();
+  const today = useToday();
+  const todayIso = providedTodayIso ?? today;
 
   const [sheet, setSheet] = useState<SheetV2>(() =>
     isSteveDemoBoot() ? createDemoSheet(todayIso) : createBlankSheet(todayIso),
   );
   const sheetRef = useRef<SheetV2>(sheet);
+  // Before any panel can fetch: the private add-on is off while Steve is on screen.
+  useLayoutEffect(() => setExampleOnScreen(isExampleSheet(sheet)), [sheet]);
   const [loading, setLoading] = useState(true);
   /** Set when the stored sheet could not be opened. Nothing is written until the player chooses. */
   const [recovery, setRecovery] = useState<{ stored: unknown; copies: SafetyCopy[] } | null>(null);
@@ -229,6 +250,7 @@ export function SheetProvider({
   /** CS-12: every sheet change is recorded here as an op, then synced while signed in. */
   const engineRef = useRef<OpSyncEngine | null>(null);
   const [signIn] = useState<DriveSignIn>(() => (isNativeApp() ? new NativeDriveSignIn() : new GoogleDriveSignIn()));
+  const replacedRef = useRef<SheetV2 | null>(null);
   const signInRef = useRef(signIn);
   const driveRef = useRef(
     new GoogleDriveOpTransport({ getToken: signIn.getToken, rejectToken: () => signIn.rejectToken() }),
@@ -239,7 +261,12 @@ export function SheetProvider({
   const [driveJoined, setDriveJoined] = useState(false);
   const [driveError, setDriveError] = useState<string | null>(null);
   const [pendingEdits, setPendingEdits] = useState(0);
-  const [lastNotice, setLastNotice] = useState<string | null>(null);
+  const [lastNotice, showNotice] = useState<string | null>(null);
+  const [noticeStays, setNoticeStays] = useState(false);
+  const setLastNotice = useCallback((text: string | null, stays = false) => {
+    showNotice(text);
+    setNoticeStays(stays);
+  }, []);
   const [undoableChanges, setUndoableChanges] = useState(0);
   const [storageDurability, setStorageDurability] = useState<StorageDurability>('device');
   const saveRevision = useRef(0);
@@ -255,7 +282,7 @@ export function SheetProvider({
     const notice = storageStatusNotice(durabilityRef.current, landed);
     durabilityRef.current = landed;
     setStorageDurability(landed);
-    if (notice) setLastNotice(notice);
+    if (notice) setLastNotice(notice, landed !== 'device');
     return landed;
   }, []);
 
@@ -264,7 +291,8 @@ export function SheetProvider({
    * synced ops to its outbox) or, before the engine has loaded, applied directly.
    */
   const runOps = useCallback(
-    (current: SheetV2, ops: readonly SheetOperation[], dateIso: string): ActionResult => {
+    (current: SheetV2, asked: readonly SheetOperation[], dateIso: string): ActionResult => {
+      const ops = sayPrivateTwice(keepPrivate(asked, current));
       const engine = engineRef.current;
       return engine
         ? engine.recordAll(current, ops, new Date().toISOString(), dateIso)
@@ -337,6 +365,15 @@ export function SheetProvider({
           const engine = await OpSyncEngine.open(new IndexedDbOpSyncStore(), driveRef.current, sheetRef.current);
           if (active) {
             engineRef.current = engine;
+            // The shared sheet never holds the raw log, calendar or mode history, so they come from the sheet here before the restore.
+            engine.onReplacing = async (sheet) =>
+              storageRef.current.keepSafetyCopy?.(mergePulledSheet(normalizeV2({ ...sheet }), replacedRef.current ?? sheetRef.current), true, 'devices');
+            let kept = true;
+            engine.onSaved = (ok) => {
+              // Only someone whose devices share a sheet loses anything by it.
+              if (!ok && kept && !engine.neverSynced) setLastNotice('Your last change is not saved for your other devices yet. Keep the app open until it has synced.', true);
+              kept = ok;
+            };
             if (!engine.neverSynced) setDriveJoined(true);
           }
         } catch {
@@ -383,6 +420,7 @@ export function SheetProvider({
         setSheet(result.sheet);
         pushUndo({ before: result.undoSnapshot, after: result.sheet, kind: 'op' });
         persistNext(result.sheet);
+        protectOwnSheet(result.sheet);
       }
 
       if (result.notice) setLastNotice(result.notice);
@@ -427,12 +465,14 @@ export function SheetProvider({
   const replaceSheet = useCallback(
     (next: SheetV2, persist: boolean) => {
       const before = sheetRef.current;
+      replacedRef.current = before;
       if (!isUntouchedBlankSheet(before)) void storageRef.current.keepSafetyCopy?.(before, true);
       engineRef.current?.rebase(next);
       pushUndo({ before, after: next, kind: 'replace' });
       sheetRef.current = next;
       setSheet(next);
       if (persist) persistNext(next);
+      protectOwnSheet(next);
     },
     [persistNext, pushUndo],
   );
@@ -489,6 +529,7 @@ export function SheetProvider({
       const { sheet: imported, records, prefs } = parseBackup(raw);
       const kept = !isUntouchedBlankSheet(sheetRef.current);
       replaceSheet(imported, true);
+      if ((raw as { kind?: unknown } | null)?.kind === BACKUP_KIND) markBackedUp();
       for (const [key, value] of Object.entries(prefs)) {
         try {
           if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
@@ -507,7 +548,7 @@ export function SheetProvider({
           sessionStorage.setItem(RESTORED, `${imported.name} is restored.${kept ? ' Your sheet from before is kept in Settings, Restore.' : ''}`);
           window.location.reload();
         } catch {
-          setLastNotice('Your sheet is back, but some chats or settings are not. Keep the backup, free up some space on this device and restore it again.');
+          setLastNotice('Your sheet is back, but some chats or settings are not. Keep the backup, free up some space on this device and restore it again.', true);
         }
       })();
     },
@@ -528,11 +569,8 @@ export function SheetProvider({
     void storageRef.current.incrementPendingEdits().then(setPendingEdits);
     void saveSheet(blank).then((landed) => {
       if (sheetRef.current !== blank) return;
-      setLastNotice(
-        landed === 'device'
-          ? 'Your own sheet is ready. It is saved on this device.'
-          : storageStatusNotice('device', 'memory-only'),
-      );
+      // The first steps say it is saved here, so only a failure needs a message.
+      setLastNotice(landed === 'device' ? null : storageStatusNotice('device', 'memory-only'), true);
     });
   }, [todayIso, replaceSheet, saveSheet]);
 
@@ -540,11 +578,16 @@ export function SheetProvider({
     try {
       const records = (await storageRef.current.readRecords?.()) ?? {};
       const { filename, json } = buildBackup(sheetRef.current, records, readPrefs(localStorage));
-      if (await saveJsonFile(filename, json)) setLastNotice('Backup saved. Keep the file somewhere safe.');
+      if (await saveJsonFile(filename, json)) {
+        markBackedUp();
+        setLastNotice('Backup saved. Keep the file somewhere safe.');
+      }
     } catch {
-      setLastNotice('The backup was not saved. Your sheet has not changed. Try again.');
+      setLastNotice('The backup was not saved. Your sheet has not changed. Try again.', true);
     }
   }, []);
+
+  const readDeviceRecords = useCallback(async () => (await storageRef.current.readRecords?.()) ?? {}, []);
 
   const loadSafetyCopies = useCallback(async () => (await storageRef.current.loadSafetyCopies?.()) ?? [], []);
 
@@ -722,7 +765,7 @@ export function SheetProvider({
   }, [driveReady, syncNow]);
 
   const getLatestSheet = useCallback(() => sheetRef.current, []);
-  const notify = useCallback((message: string) => setLastNotice(message), []);
+  const notify = setLastNotice;
 
   const value = useMemo<SheetStoreValue>(
     () => ({
@@ -733,11 +776,13 @@ export function SheetProvider({
       pendingEdits,
       storageDurability,
       saveBackup,
+      readDeviceRecords,
       loadSafetyCopies,
       lastNotice,
+      noticeStays,
       undoableChanges,
       recordCheckIn: (patch, note, dateIso) => {
-        dispatch([{ type: 'checkIn', patch, note, dateIso: dateIso ?? todayIso }]);
+        dispatch([{ type: 'checkIn', patch, note, dateIso: dateIso ?? todayIso, only: true }]);
       },
       toggleQuestDoneToday: (questId, dateIso) => {
         const targetDate = dateIso ?? todayIso;
@@ -745,7 +790,8 @@ export function SheetProvider({
       },
       setQuestOutcome: (questId, outcome, dateIso) => {
         const targetDate = dateIso ?? todayIso;
-        dispatch([{ type: 'setQuestOutcome', questId, outcome, dateIso: targetDate }], targetDate);
+        // The change names its own day, and still happens today: clearing an old day must not ask for it again.
+        dispatch([{ type: 'setQuestOutcome', questId, outcome, dateIso: targetDate }]);
       },
       addQuest: (quest) => {
         dispatch([{ type: 'addQuest', quest }]);
@@ -831,8 +877,10 @@ export function SheetProvider({
       pendingEdits,
       storageDurability,
       saveBackup,
+      readDeviceRecords,
       loadSafetyCopies,
       lastNotice,
+      noticeStays,
       undoableChanges,
       dispatch,
       undo,
@@ -854,10 +902,11 @@ export function SheetProvider({
 
   // Dev-only (localhost Vite): lets a local agent apply qualified operations through the same Undo boundary.
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
+    // Not until the saved sheet is in: a change made before that would be replaced by it.
+    if (!import.meta.env.DEV || loading) return;
     (window as unknown as { __csApplyOperations?: SheetStoreValue['applyOperations'] }).__csApplyOperations =
       value.applyOperations;
-  }, [value.applyOperations]);
+  }, [value.applyOperations, loading]);
 
   if (recovery) {
     const store = storageRef.current;

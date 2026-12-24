@@ -1,3 +1,4 @@
+import { addDaysIso } from './belts';
 import { stockRoster } from './catalogueView';
 import steve from './demo/steve.json';
 import { normalizeV2 } from './importV1';
@@ -51,7 +52,10 @@ const STEVE_WORKOUTS: WorkoutPlan = {
 export function createDemoSheet(todayIso: string): SheetV2 {
   const days = Math.round((Date.parse(`${todayIso}T00:00:00Z`) - Date.parse(`${steve.anchor}T00:00:00Z`)) / DAY_MS);
   const sheet = normalizeV2(shiftDates(steve.sheet, days) as unknown as Record<string, unknown>);
-  return { ...sheet, ...stockRoster(sheet), workoutPlan: STEVE_WORKOUTS };
+  // XP already logged for a Quest not yet done today would make its first tick earn nothing.
+  const open = new Set(sheet.quests.filter((q) => !q.completedDates.includes(todayIso)).map((q) => q.id));
+  const xpLog = sheet.xpLog.map((x) => (x.sourceType === 'quest' && x.date === todayIso && open.has(x.sourceId) ? { ...x, date: addDaysIso(todayIso, -1) } : x));
+  return { ...sheet, xpLog, ...stockRoster(sheet), workoutPlan: STEVE_WORKOUTS };
 }
 
 /** Refresh only recognizable stock fields in an existing visitor demo. Keep edits and progress. */

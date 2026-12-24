@@ -18,6 +18,8 @@ import './ui/campHeader.css';
 import './ui/campQuests.css';
 import './ui/campCards.css';
 import './ui/modals/listReading.css';
+import './ui/modals/domainControls.css';
+import './ui/modals/storyControls.css';
 
 watchKeyboard();
 
@@ -66,7 +68,8 @@ if (import.meta.env.PROD && !isNativeApp() && 'serviceWorker' in navigator) {
           await Promise.all(
             [...urls].map(async (assetUrl) => {
               if (await cache.match(assetUrl)) return;
-              const res = await fetch(assetUrl);
+              // One picture that never finishes must not stop the app being set up to work offline.
+              const res = await fetch(assetUrl, { signal: AbortSignal.timeout(60_000) });
               if (res.ok) await cache.put(assetUrl, res);
             }),
           );

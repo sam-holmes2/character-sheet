@@ -98,6 +98,23 @@ describe('imported sheets are parsed at the boundary', () => {
     expect(sheet).toMatchObject({ futureField: { a: 1 }, quests: [{ futureQuestField: 'kept' }] });
   });
 
+  it('fills in missing XP, so the next gain is a number', () => {
+    const { xpTotal: _xp, xpToNext: _next, level: _level, ...old } = file({}) as Rec;
+    const sheet = importV1ToV2(old);
+    expect([sheet.level, sheet.xpTotal, sheet.xpToNext].every(Number.isFinite)).toBe(true);
+    expect(Number.isFinite(applySheetOperations(sheet, [{ type: 'grantXp', awardId: 'w-1', date: DAY, amount: 10, reason: 'Test' }], DAY).sheet.xpTotal)).toBe(true);
+  });
+
+  it('keeps a first-version date that is only a year or a month', () => {
+    const sheet = importV1ToV2({
+      coreSkills: {}, achievements: [{ id: 'a-1', title: 'First step', dateUnlocked: '2019', importance: 1 }],
+      lifeKeyEvents: [{ id: 'e-1', title: 'Moved', date: '2022-06' }], lifePeriods: [{ id: 'p-1', title: 'College', startDate: '2015', endDate: '2018-07' }, { id: 'p-2', title: 'Band', startDate: '2019-13' }],
+    });
+    const text = JSON.stringify([sheet.achievements, sheet.story]);
+    for (const date of ['"2019"', '"2022-06"', '"2015"', '"2018-07"']) expect(text).toContain(date);
+    expect(text).not.toContain('2019-13');
+  });
+
   it('takes a quickstart reply that holds only some of the sheet', () => {
     expect(importV1ToV2({ name: 'Bramble', level: 1, skills: [], enemies: { bosses: [] }, allies: [] }).name).toBe('Bramble');
   });

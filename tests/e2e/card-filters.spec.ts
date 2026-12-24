@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
+import { asOwnSheet } from './ownSheet';
 
 /** CS-284: filter one ranked question at a time over the fictional Steve sheet. Compass is dev only. */
 let server: ViteDevServer | undefined;
@@ -10,6 +11,8 @@ let cacheDir: string;
 let origin: string;
 
 test.use({ serviceWorkers: 'block', launchOptions: { executablePath: process.env.CS_CHROMIUM } });
+// This file starts its own development server, whose first pages are slow on a busy computer.
+test.describe.configure({ timeout: 90_000 });
 
 test.beforeAll(async () => {
   if (process.env.CS_TEST_DAILY === '1') {
@@ -40,6 +43,7 @@ async function serve(page: Page, context: BrowserContext, open: Card[], snoozed:
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await context.routeWebSocket('**/*', () => {});
+  await asOwnSheet(page);
   await context.route('**/*', route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -88,7 +92,8 @@ for (const width of [390, 741, 1440]) {
       const pick = (name: string, value: string) => reader.getByRole('combobox', { name, exact: true }).selectOption(value);
       await expect(title).toHaveText(['Old']);
       await expect(reader.getByText('Reach shelter sooner.')).toBeVisible();
-      await pick('Element', 'Fire');
+      await reader.getByRole('button', { name: 'Filter', exact: true }).click();
+      await pick('Role', 'DPS');
       await expect(title).toHaveText(['Secret']);
       await page.evaluate(() => {
         localStorage.setItem('cs-sensitive-hidden', '1');
@@ -96,18 +101,18 @@ for (const width of [390, 741, 1440]) {
       });
       await expect(title).toHaveText(['Old']);
       await expect(reader).not.toContainText('Private subject');
-      await expect(reader.locator('option').filter({ hasText: 'Fire' })).toHaveCount(0);
+      await expect(reader.locator('option').filter({ hasText: 'DPS' })).toHaveCount(0);
       await pick('Topic', 'Apps');
       await expect(title).toHaveText(['River']);
-      await pick('Element', 'Air');
+      await pick('Role', 'Lead');
       await expect(title).toHaveText(['Hill']);
       await pick('Subject', 'Map');
       await expect(reader.getByText('No questions match these filters.')).toBeVisible();
       await expect(title).toHaveCount(0);
-      await pick('Element', 'Water');
+      await pick('Role', 'Support');
       await expect(title).toHaveText(['River']);
       expect(await reader.locator('.cs-compass-refine').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
-      await reader.getByRole('button', { name: 'All', exact: false }).first().click();
+      await reader.getByRole('group', { name: 'Compass topics' }).getByRole('button', { name: /^All/ }).click();
       await expect(title).toHaveText(['Old']);
       await pick('Subject', 'Map');
       await reader.getByRole('button', { name: 'Next question' }).click();
@@ -145,7 +150,7 @@ for (const [label, id] of [['Skill', 'steve-skill-knight'], ['Enemy', 'cs-losing
     await page.locator('.cs-compass-open').click();
     await page.getByRole('button', { name: 'Open ' + label, exact: true }).click();
     await expect(page.locator('dialog.cs-card-reader')).toHaveCount(0);
-    await expect(page.locator('.cs-modal-wide').getByRole('button', { name: 'This is off' })).toBeVisible();
+    await expect(page.locator('.cs-modal-wide').getByRole('button', { name: 'Something is wrong' })).toBeVisible();
     expect(posts).toEqual([]);
     expect(errors).toEqual([]);
   });

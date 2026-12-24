@@ -18,7 +18,7 @@ Open **Enemies**, pick the Beholder and hit **Strike**. Watch its health drop.
 
 ## Start your own sheet
 
-Choose **Start my own sheet** on the welcome screen. Add one Quest you can finish today.
+Choose **Quick picks** on the welcome screen. Add one Quest you can finish today.
 
 **Keep a backup.** Your sheet is stored in this browser or app. Use **Settings → Save a backup** before you clear site data, uninstall, switch devices or restore another file. The backup can include your chats, so keep it private.
 

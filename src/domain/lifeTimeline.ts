@@ -64,6 +64,16 @@ export const KEY_IMPORTANCE = 4;
 
 const DAY_MS = 86_400_000;
 export const isoToMs = (iso: string): number => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+/** A date that is only a year or a month is shown as written. */
+export const dateLabel = (date = ''): string =>
+  /^\d{4}-\d{2}-\d{2}/.test(date) ? new Date(`${date.slice(0, 10)}T12:00`).toLocaleDateString([], { dateStyle: 'medium' }) : date;
+/** The last day a date covers: "2019" ends in December, and "2019-05" on the 31st. */
+export function lastDay(date: string): string {
+  if (/^\d{4}$/.test(date)) return `${date}-12-31`;
+  if (!/^\d{4}-\d{2}$/.test(date)) return date.slice(0, 10);
+  const [year, month] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
 export const msToIso = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 // ---------------------------------------------------------------------------

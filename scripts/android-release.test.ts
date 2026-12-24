@@ -39,5 +39,11 @@ describe('release workflow', () => {
     expect(at('scripts/check-release-apk.ts')).toBeLessThan(at('actions/upload-artifact'));
   });
 
+  it('builds version tags only in the signing repo, never from the plain tag publishing leaves on the public repo', () => {
+    const job = text.split('\n  publish:')[0];
+    expect(job).toContain("if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/v') && github.repository != 'sam-holmes2/character-sheet')");
+    expect(text).toContain('gh release create "$TAG" character-sheet-*.apk --repo sam-holmes2/character-sheet');
+  });
+
   it('never swaps a published APK', () => expect(text).not.toContain('--clobber'));
 });

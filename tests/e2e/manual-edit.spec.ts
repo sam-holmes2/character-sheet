@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, savedSheetJson, test } from './fixtures';
-import { addToRoster, closeAll, openCard, openRoster, openSection, rosterList } from './sections';
+import { addToRoster, closeAll, openCard, openRoster, openSection, rosterCard, startBlank } from './sections';
 
 /**
  * CS-186: on a blank visitor sheet, add, rename, describe and level every Skill, Enemy, Weapon,
@@ -53,7 +53,7 @@ test.describe('manual-edit (CS-186)', () => {
     const requests: string[] = [];
     page.on('request', (r) => requests.push(r.url()));
     await page.goto('/', { waitUntil: 'load' });
-    await page.getByRole('button', { name: 'Start my own sheet' }).click();
+    await startBlank(page);
     await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
     const origin = new URL(page.url()).origin;
     const reload = async () => {
@@ -124,7 +124,7 @@ test.describe('manual-edit (CS-186)', () => {
       await expect.poll(async () => byId((await saved(page)).skills, customSkillId)!.playerText).toMatchObject({ name: next, description });
       await reload();
       skills = await openRoster(page, 'skill', phone);
-      await expect(rosterList(skills, phone)).toContainText(next);
+      await expect(rosterCard(skills, phone, next)).toBeVisible();
       pop = await openCard(page, skills, next, 'skill', phone);
       await expect(pop.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(next);
       await expect(pop.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(description);
@@ -199,7 +199,7 @@ test.describe('manual-edit (CS-186)', () => {
       await expect.poll(async () => byId((await saved(page)).enemies, customEnemyId)!.playerText).toMatchObject({ name: next, description });
       await reload();
       enemies = await openRoster(page, 'enemy', phone);
-      await expect(rosterList(enemies, phone)).toContainText(next);
+      await expect(rosterCard(enemies, phone, next)).toBeVisible();
       pop = await openCard(page, enemies, next, 'enemy', phone);
       await expect(pop.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(next);
       await expect(pop.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(description);

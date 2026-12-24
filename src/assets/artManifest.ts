@@ -67,6 +67,8 @@ export const PAINTED_ART = {
   "sprites": "/assets/painted/sprites.webp",
   "tabs": "/assets/painted/tabs.webp",
   "uiAppearance": "/assets/painted/uiAppearance.webp",
+  "uiBell": "/assets/painted/uiBell.webp",
+  "uiCalendar": "/assets/painted/uiCalendar.webp",
   "uiCombatLog": "/assets/painted/uiCombatLog.webp",
   "uiData": "/assets/painted/uiData.webp",
   "uiHelp": "/assets/painted/uiHelp.webp",
@@ -75,6 +77,7 @@ export const PAINTED_ART = {
   "uiSettings": "/assets/painted/uiSettings.webp",
   "uiSlider": "/assets/painted/uiSlider.webp",
   "uiSupport": "/assets/painted/uiSupport.webp",
+  "uiTick": "/assets/painted/uiTick.webp",
   "uiTimer": "/assets/painted/uiTimer.webp"
 } as const;
 

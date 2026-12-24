@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { driveWords } from '../../adapters/driveWords';
 import { plainWords } from '../../domain/plainError';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
@@ -24,13 +25,16 @@ import type { BackdropTheme } from '../../domain/types';
 import { useSheetStore, type DriveStatus } from '../../state/useSheetStore';
 import { ScheduledMessages } from '../components/ScheduledMessages';
 import { useEscapeClose } from '../components/useEscapeClose';
+import { useOneAtATime } from '../components/useOneAtATime';
 import { useCapabilities } from '../capabilities';
 import { EarlierCopies } from './EarlierCopies';
-import { KeySetup } from '../welcome/KeySetup';
+import { KeepDataRow } from './KeepDataRow';
+import { GOOGLE_USE, KeySetup } from '../welcome/KeySetup';
 import { SavedAboutUs } from '../chat/AboutUs';
 import './settings.css';
 import { openQuickstart } from '../welcome/Quickstart';
-import { OPEN_WELCOME_EVENT } from '../welcome/WelcomeTour';
+import { OPEN_HELP_EVENT, OPEN_WELCOME_EVENT } from '../welcome/WelcomeTour';
+import { donatePage, OPEN_FEEDBACK_EVENT } from '../../adapters/feedbackMark';
 import { FolioLookPicker } from '../mobile/FolioHome';
 import { useIsPhone } from '../mobile/useIsPhone';
 
@@ -39,12 +43,28 @@ function confirmReplace(action: string): boolean {
   if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
   return window.confirm(
     driveSyncOffered()
-      ? `${action}? This replaces your whole sheet on every synced device, and any changes not yet synced from other devices are dropped. The sheet you have now is kept in Settings, Restore.`
+      ? `${action}? This replaces your whole sheet on every synced device, including changes already synced from your other devices. Changes they haven't synced yet will still be added later. The sheet you have now is kept in Settings, Restore.`
       : `${action}? This replaces your whole sheet. The sheet you have now is kept in Settings, Restore.`,
   );
 }
 
 export type TriageCadence = 'manual' | '15m' | '1h';
+const TRIAGE_KEY = 'cs-triage-cadence';
+export function readTriageCadence(): TriageCadence {
+  try {
+    const saved = localStorage.getItem(TRIAGE_KEY);
+    return saved === '15m' || saved === '1h' ? saved : 'manual';
+  } catch {
+    return 'manual';
+  }
+}
+export function saveTriageCadence(cadence: TriageCadence): void {
+  try {
+    localStorage.setItem(TRIAGE_KEY, cadence);
+  } catch {
+    /* It lasts until the app closes. */
+  }
+}
 
 type CombinedSettings = AISettings & MobileNotifySettings & DriveSyncSettings;
 
@@ -55,9 +75,10 @@ const DRIVE_LABEL: Record<DriveStatus, string> = {
   'saved-locally': 'Saved here only',
 };
 
-type SettingsPage = 'main' | 'messages' | 'key' | 'voice' | 'restore' | 'fresh' | 'advanced';
+type SettingsPage = 'main' | 'messages' | 'key' | 'voice' | 'restore' | 'fresh' | 'advanced' | 'servers' | 'log';
 const PAGE_TITLES: Record<SettingsPage, string> = {
   main: 'Settings', messages: 'Messages', key: 'AI key', voice: 'Personality', restore: 'Restore', fresh: 'Start again', advanced: 'Advanced',
+  servers: 'Your own servers', log: 'Everything you logged',
 };
 
 interface DataModalProps {
@@ -93,6 +114,7 @@ export function DataModal({
   const storageRef = useRef(new IndexedDbStorageAdapter());
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(() => isAudioMuted());
+  const [settingsUnsaved, setSettingsUnsaved] = useState(false);
   const [aiSettings, setAiSettings] = useState<CombinedSettings>({
     chatBackend: caps.journalChat ? 'personal-claude' : 'offline-triage',
   });
@@ -104,6 +126,10 @@ export function DataModal({
   const [localProbeMsg, setLocalProbeMsg] = useState<string | null>(null);
   const [localModels, setLocalModels] = useState<string[]>([]);
   const [localProbing, setLocalProbing] = useState(false);
+  /** Only the latest check counts, so a slow answer about one engine cannot fill in another's. */
+  const probeRef = useRef(0);
+  const once = useOneAtATime();
+  const [subscribing, setSubscribing] = useState(false);
 
   const [page, setPage] = useState<SettingsPage>('main');
 
@@ -132,7 +158,7 @@ export function DataModal({
       const next = { ...prev, ...patch };
       void storageRef.current.loadSettings<CombinedSettings>().then((existing) =>
         storageRef.current.saveSettings(existing ? { ...existing, ...patch } : next),
-      );
+      ).then((landed) => setSettingsUnsaved(landed !== 'device'));
       return next;
     });
   };
@@ -174,6 +200,8 @@ export function DataModal({
   };
 
   const handleSubscribePush = async () => {
+    setSubscribing(true);
+    setNotifyMsg(null);
     const res = await subscribeWebPush(
       aiSettings.vapidPublicKey ?? '',
       aiSettings.pushRelayUrl ?? '',
@@ -181,6 +209,7 @@ export function DataModal({
     );
     setNotifyPerm(getNotificationPermission());
     setNotifyMsg(res.message);
+    setSubscribing(false);
   };
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -203,6 +232,7 @@ export function DataModal({
     const baseUrl =
       aiSettings.localLlmUrl?.trim() ||
       (kind === 'openai-compat' ? 'http://127.0.0.1:1234' : 'http://127.0.0.1:11434');
+    const asked = ++probeRef.current;
     setLocalProbing(true);
     setLocalProbeMsg(null);
     try {
@@ -210,10 +240,11 @@ export function DataModal({
         ? ((await (
             await fetch(
               `/__journal-chat?probe=local-llm&kind=${encodeURIComponent(kind)}&baseUrl=${encodeURIComponent(baseUrl)}`,
-              { cache: 'no-store' },
+              { cache: 'no-store', signal: AbortSignal.timeout(5_000) },
             )
           ).json()) as { running?: boolean; models?: string[]; baseUrl?: string; error?: string })
         : await probeLocalLlmClient({ kind, baseUrl });
+      if (asked !== probeRef.current) return;
       const models = Array.isArray(res.models) ? res.models : [];
       setLocalModels(models);
       if (res.running) {
@@ -229,10 +260,11 @@ export function DataModal({
         setLocalProbeMsg(`Nothing answered at ${res.baseUrl ?? baseUrl}. Check that it is running, then try again.`);
       }
     } catch {
+      if (asked !== probeRef.current) return;
       setLocalModels([]);
       setLocalProbeMsg(`Nothing answered at ${baseUrl}. Check that it is running, then try again.`);
     } finally {
-      setLocalProbing(false);
+      if (asked === probeRef.current) setLocalProbing(false);
     }
   };
 
@@ -295,6 +327,7 @@ export function DataModal({
     </label>
   );
 
+  const donate = donatePage();
   return (
     <div className="cs-backdrop is-center" role="dialog" aria-modal="true" aria-label="Settings and Sheet Data" onClick={onClose}>
       <div className="cs-modal cs-settings" onClick={(e) => e.stopPropagation()}>
@@ -313,6 +346,8 @@ export function DataModal({
           </div>
         )}
 
+        {settingsUnsaved ? <p role="alert">Your settings are not saved on this device, and will go back to how they were when you close the app.</p> : null}
+
         {page === 'main' ? (
           <>
             {isPhone ? <FolioLookPicker /> : backdropPicker}
@@ -320,6 +355,20 @@ export function DataModal({
               <input type="checkbox" checked={!muted} onChange={toggleAudio} />
               Sounds
             </label>
+            <button type="button" className="cs-settings-row" onClick={() => { onClose(); window.dispatchEvent(new Event(OPEN_HELP_EVENT)); }}>
+              <span>Help</span>
+              <span className="cs-muted">›</span>
+            </button>
+            <button type="button" className="cs-settings-row" onClick={() => { onClose(); window.dispatchEvent(new Event(OPEN_FEEDBACK_EVENT)); }}>
+              <span>Tell the maker what you think</span>
+              <span className="cs-muted">›</span>
+            </button>
+            {donate ? (
+              <a className="cs-settings-row" href={donate} target="_blank" rel="noopener noreferrer">
+                <span>Leave the maker a tip</span>
+                <span className="cs-muted">›</span>
+              </a>
+            ) : null}
             {row('messages')}
             {row('key', hasKey ? 'Added' : 'Not added')}
             {row('voice')}
@@ -340,7 +389,8 @@ export function DataModal({
             {row('fresh')}
             {row('advanced')}
             <button type="button" className="cs-btn cs-btn-gold" onClick={() => void saveBackup()}>Save a backup</button>
-            <p className="cs-muted">Keep the file off this device. Uninstalling the app deletes everything here. Keys and sign-ins are left out.</p>
+            <p className="cs-muted">Keep the file off this device. {isNativeApp() ? 'Uninstalling the app' : 'Clearing this site’s data in your browser'} deletes everything here. Keys and sign-ins are left out.</p>
+            {!isNativeApp() && storageDurability === 'device' && <KeepDataRow />}
           </>
         ) : null}
 
@@ -358,7 +408,7 @@ export function DataModal({
                 </button>
               </div>
               <ScheduledMessages />
-              {notifyMsg && <div className="cs-muted" style={{ fontSize: '0.8rem' }}>{notifyMsg}</div>}
+              {notifyMsg && <div className="cs-muted" style={{ fontSize: textSize('0.8rem') }}>{notifyMsg}</div>}
             </>
           ) : (
             <>
@@ -366,6 +416,7 @@ export function DataModal({
                 {notifyPerm === 'granted' ? 'Send a test' : 'Allow notifications'}
               </button>
               {checkInPicker}
+              <p className="cs-muted">This sets when Check-in shows as due. This browser won’t send a notification, but the phone app uses the same hours for its reminders.</p>
               {notifyMsg && <p className="cs-muted" role="status">{notifyMsg}</p>}
             </>
           )
@@ -374,7 +425,9 @@ export function DataModal({
         {page === 'key' ? (
           hasKey ? (
             <>
-              <p>Your Gemini key is on this device. Your messages, sheet, my notes about you and summaries of past chats go to Google when we chat.</p>
+              <p>Your Gemini key is on this device. Your messages, sheet, my notes about you, summaries of past chats and any matching journal or Check-in notes go to Google when we chat.</p>
+              <p>{GOOGLE_USE.free}</p>
+              <p>{GOOGLE_USE.paid}</p>
               <button type="button" className="cs-btn" onClick={removeKey}>Remove or change my key</button>
             </>
           ) : <KeySetup onReady={addKey} onSkip={() => setPage('main')} />
@@ -406,18 +459,16 @@ export function DataModal({
             >
               Show the welcome again
             </button>
-            {isPhone && (
-              <button
-                type="button"
-                className="cs-btn"
-                onClick={() => {
-                  onClose();
-                  openQuickstart();
-                }}
-              >
-                Open the quickstart
-              </button>
-            )}
+            <button
+              type="button"
+              className="cs-btn"
+              onClick={() => {
+                onClose();
+                openQuickstart();
+              }}
+            >
+              Open the quickstart
+            </button>
             <button
               type="button"
               className="cs-btn"
@@ -441,6 +492,51 @@ export function DataModal({
               Start a new blank sheet
             </button>
           </>
+        ) : null}
+
+        {page === 'servers' ? (
+          <>
+            <input
+              className="cs-input"
+              type="text"
+              placeholder="Google OAuth Web Client ID (...apps.googleusercontent.com)"
+              value={aiSettings.googleClientId ?? ''}
+              onChange={(e) => updateAiSettings({ googleClientId: e.target.value })}
+            />
+            <input
+              className="cs-input"
+              type="url"
+              placeholder="Optional Android PWA Push Relay URL (https://...)"
+              value={aiSettings.pushRelayUrl ?? ''}
+              onChange={(e) => updateAiSettings({ pushRelayUrl: e.target.value })}
+            />
+            <input
+              className="cs-input"
+              type="text"
+              placeholder="Optional VAPID Public Key for background mobile push"
+              value={aiSettings.vapidPublicKey ?? ''}
+              onChange={(e) => updateAiSettings({ vapidPublicKey: e.target.value })}
+            />
+            <div>
+              <button type="button" className="cs-btn" disabled={subscribing} onClick={() => void once(handleSubscribePush)}>
+                {subscribing ? 'Setting up…' : 'Sync Mobile Web Push Schedule'}
+              </button>
+            </div>
+            {notifyMsg && <p className="cs-muted" role="status">{notifyMsg}</p>}
+          </>
+        ) : null}
+
+        {page === 'log' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                {[...sheet.rawLog].reverse().map((raw) => (
+                  <div key={raw.id} style={{ fontSize: textSize('0.8rem'), borderBottom: '1px solid rgba(212,169,72,0.1)', paddingBottom: '0.2rem' }}>
+                    <span className="cs-muted" style={{ fontSize: textSize('0.72rem'), marginRight: '0.4rem' }}>
+                      {Number.isNaN(Date.parse(raw.at)) ? raw.at : new Date(raw.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                    <span>{raw.text}</span>
+                  </div>
+                ))}
+              </div>
         ) : null}
 
         {page === 'advanced' ? (
@@ -470,7 +566,6 @@ export function DataModal({
                 const llmKind: LocalLlmEndpointKind = aiSettings.localLlmKind === 'openai-compat' ? 'openai-compat' : 'ollama';
                 const defaultUrl = llmKind === 'openai-compat' ? 'http://127.0.0.1:1234' : 'http://127.0.0.1:11434';
                 const defaultModel = llmKind === 'openai-compat' ? 'local-model' : 'qwen2.5:7b';
-                const presets = ['gemma3:4b', 'qwen2.5:7b', 'qwen3:8b', 'qwen2.5:14b'];
                 return (
                   <>
                     <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
@@ -523,29 +618,15 @@ export function DataModal({
                         {localProbing ? 'Checking…' : 'Check models'}
                       </button>
                     </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' }}>
-                      <span className="cs-muted" style={{ fontSize: '0.75rem' }}>Presets:</span>
-                      {presets.map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          className={`cs-btn ${aiSettings.localLlmModel === preset ? 'cs-btn-active' : ''}`}
-                          style={{ padding: '2px 8px', fontSize: '0.75rem' }}
-                          onClick={() => updateAiSettings({ localLlmModel: preset })}
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                    </div>
                     {localModels.length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' }}>
-                        <span className="cs-muted" style={{ fontSize: '0.75rem' }}>Installed:</span>
+                        <span className="cs-muted" style={{ fontSize: textSize('0.75rem') }}>Installed:</span>
                         {localModels.map((m) => (
                           <button
                             key={m}
                             type="button"
                             className={`cs-btn ${aiSettings.localLlmModel === m ? 'cs-btn-gold' : ''}`}
-                            style={{ padding: '2px 8px', fontSize: '0.75rem' }}
+                            style={{ padding: '2px 8px', fontSize: textSize('0.75rem') }}
                             onClick={() => updateAiSettings({ localLlmModel: m })}
                           >
                             {m}
@@ -553,30 +634,17 @@ export function DataModal({
                         ))}
                       </div>
                     )}
-                    <div className="cs-muted" style={{ fontSize: '0.78rem' }}>
+                    <div className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
                       {localProbeMsg ?? 'Only connects to a model running on this computer. Nothing leaves it.'}
                     </div>
                   </>
                 );
               })()}
 
-              {aiSettings.chatBackend === 'byo-gemini' && (
-                <>
-                  <input
-                    className="cs-input"
-                    type="password"
-                    placeholder="Gemini API key (stays on this device)"
-                    value={aiSettings.geminiKey ?? ''}
-                    onChange={(e) => updateAiSettings({ geminiKey: e.target.value })}
-                  />
-                  <div className="cs-muted" style={{ fontSize: '0.78rem' }}>
-                    {caps.journalChat ? 'For sheet commands only here. ' : ''}Your messages, sheet, my notes about you and summaries of past chats go to Google. On a free key they may be used to improve its products and read by people.
-                  </div>
-                </>
-              )}
+              {aiSettings.chatBackend === 'byo-gemini' && row('key', hasKey ? 'Added' : 'Not added')}
             </div>
-            {isPhone ? backdropPicker : <FolioLookPicker />}
-            <label>
+            {/* The phone Sheet has its own look, tabs and header, so these would change nothing there. */}
+            {!isPhone && <><label>
               <span>Section tabs</span>
               <select
                 className="cs-select"
@@ -588,7 +656,7 @@ export function DataModal({
                   ])
                 }
               >
-                <option value="scroll">Jump down one long page</option>
+                <option value="scroll">One long page, tabs open on top</option>
                 <option value="pages">One section per page</option>
               </select>
             </label>
@@ -605,18 +673,6 @@ export function DataModal({
                   applyOperations([{ type: 'updateHeaderConfig', patch: { workdayEnd: e.target.value } }])
                 }
               />
-            </label>
-            <label>
-              <span>Sort the Inbox automatically</span>
-              <select
-                className="cs-select"
-                value={triageCadence}
-                onChange={(e) => onChangeTriageCadence(e.target.value as TriageCadence)}
-              >
-                <option value="manual">Only when I ask</option>
-                <option value="15m">Every 15 minutes</option>
-                <option value="1h">Every hour</option>
-              </select>
             </label>
             <label className="cs-settings-check">
               <input
@@ -638,38 +694,20 @@ export function DataModal({
               />
               Show my character’s title
             </label>
-            {isNativeApp() ? null : (
-              <div className="cs-settings-chat">
-                <span>Your own sync and push servers</span>
-                <input
-                  className="cs-input"
-                  type="text"
-                  placeholder="Google OAuth Web Client ID (...apps.googleusercontent.com)"
-                  value={aiSettings.googleClientId ?? ''}
-                  onChange={(e) => updateAiSettings({ googleClientId: e.target.value })}
-                />
-                <input
-                  className="cs-input"
-                  type="url"
-                  placeholder="Optional Android PWA Push Relay URL (https://...)"
-                  value={aiSettings.pushRelayUrl ?? ''}
-                  onChange={(e) => updateAiSettings({ pushRelayUrl: e.target.value })}
-                />
-                <input
-                  className="cs-input"
-                  type="text"
-                  placeholder="Optional VAPID Public Key for background mobile push"
-                  value={aiSettings.vapidPublicKey ?? ''}
-                  onChange={(e) => updateAiSettings({ vapidPublicKey: e.target.value })}
-                />
-                <div>
-                  <button type="button" className="cs-btn" onClick={() => void handleSubscribePush()}>
-                    Sync Mobile Web Push Schedule
-                  </button>
-                </div>
-                {notifyMsg && <p className="cs-muted" role="status">{notifyMsg}</p>}
-              </div>
-            )}
+            </>}
+            <label>
+              <span>Sort the Inbox automatically</span>
+              <select
+                className="cs-select"
+                value={triageCadence}
+                onChange={(e) => onChangeTriageCadence(e.target.value as TriageCadence)}
+              >
+                <option value="manual">Only when I ask</option>
+                <option value="15m">Every 15 minutes</option>
+                <option value="1h">Every hour</option>
+              </select>
+            </label>
+            {isNativeApp() ? null : row('servers')}
             {import.meta.env.DEV && caps.localSheet && (
               <button
                 type="button"
@@ -684,21 +722,7 @@ export function DataModal({
                 Reload local-data/my-sheet.json
               </button>
             )}
-            <div className="cs-settings-chat">
-              <strong style={{ fontSize: '0.86rem', color: 'var(--cs-brass)' }}>
-                Everything you logged ({sheet.rawLog.length})
-              </strong>
-              <div style={{ maxHeight: 150, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                {[...sheet.rawLog].reverse().map((raw) => (
-                  <div key={raw.id} style={{ fontSize: '0.8rem', borderBottom: '1px solid rgba(212,169,72,0.1)', paddingBottom: '0.2rem' }}>
-                    <span className="cs-muted" style={{ fontSize: '0.72rem', marginRight: '0.4rem' }}>
-                      {raw.at.slice(0, 16).replace('T', ' ')}
-                    </span>
-                    <span>{raw.text}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            {row('log', `${sheet.rawLog.length}`)}
           </>
         ) : null}
       </div>

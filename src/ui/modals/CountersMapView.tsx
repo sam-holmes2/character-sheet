@@ -1,4 +1,5 @@
 import { useCatalogueView } from '../../state/useCatalogueView';
+import { textSize } from '../textSize';
 import {
   useCallback,
   useLayoutEffect,
@@ -30,6 +31,9 @@ import {
   rankToRoman,
   resolveEnemyArt,
   resolveSkillArt,
+  skillLabel,
+  enemyLabel,
+  enemyCardLine,
 } from '../format';
 
 export interface CountersMapViewProps {
@@ -245,7 +249,7 @@ function WideCountersMap({
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
       <div className="cs-fullscreen-toolbar">
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
-          <span className="cs-muted" style={{ fontSize: '0.8rem' }}>
+          <span className="cs-muted" style={{ fontSize: textSize('0.8rem') }}>
             Framing:
           </span>
           <div className="cs-segmented">
@@ -258,7 +262,7 @@ function WideCountersMap({
                 key={mode}
                 type="button"
                 className={`cs-btn ${framing === mode ? 'cs-btn-gold cs-btn-active' : ''}`}
-                style={{ fontSize: '0.76rem', padding: '0.18rem 0.52rem' }}
+                style={{ fontSize: textSize('0.76rem'), padding: '0.18rem 0.52rem' }}
                 onClick={() => setFraming(mode)}
               >
                 {label}
@@ -269,7 +273,7 @@ function WideCountersMap({
           <button
             type="button"
             className={`cs-btn ${showAllLines ? 'cs-btn-gold cs-btn-active' : ''}`}
-            style={{ fontSize: '0.76rem', padding: '0.18rem 0.56rem' }}
+            style={{ fontSize: textSize('0.76rem'), padding: '0.18rem 0.56rem' }}
             onClick={() => setShowAllLines((v) => !v)}
           >
             {showAllLines ? 'All lines: On' : 'All lines: Off'}
@@ -279,7 +283,7 @@ function WideCountersMap({
             <button
               type="button"
               className="cs-btn"
-              style={{ fontSize: '0.76rem', padding: '0.18rem 0.52rem' }}
+              style={{ fontSize: textSize('0.76rem'), padding: '0.18rem 0.52rem' }}
               onClick={() => setFocusedNode(null)}
             >
               Clear focus
@@ -386,7 +390,7 @@ function WideCountersMap({
           <div
             style={{
               fontFamily: 'var(--cs-font-display)',
-              fontSize: '0.88rem',
+              fontSize: textSize('0.88rem'),
               letterSpacing: '0.08em',
               textTransform: 'uppercase',
               color: '#c99dff',
@@ -416,7 +420,7 @@ function WideCountersMap({
                     alignItems: 'center',
                     gap: '0.4rem',
                     fontFamily: 'var(--cs-font-display)',
-                    fontSize: '0.8rem',
+                    fontSize: textSize('0.8rem'),
                     letterSpacing: '0.06em',
                     textTransform: 'uppercase',
                     color: 'var(--cs-brass)',
@@ -428,13 +432,13 @@ function WideCountersMap({
                     style={{ width: 32, height: 32, objectFit: 'contain' }}
                   />
                   <span>{row.role}</span>
-                  <span className="cs-muted" style={{ fontSize: '0.74rem' }}>
+                  <span className="cs-muted" style={{ fontSize: textSize('0.74rem') }}>
                     ({groupSkills.length})
                   </span>
                 </div>
 
                 {groupSkills.length === 0 ? (
-                  <span className="cs-muted" style={{ fontSize: '0.78rem' }}>
+                  <span className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
                     No {row.role} classes
                   </span>
                 ) : (
@@ -474,7 +478,7 @@ function WideCountersMap({
                         <img
                           className="cs-portrait-frame"
                           src={art}
-                          alt={skill.className}
+                          alt={skillLabel(skill)}
                           onLoad={measureGeometry}
                           style={{
                             width: artBoxStyle.width,
@@ -489,16 +493,16 @@ function WideCountersMap({
                           <Tooltip
                             content={
                               <div>
-                                <strong>{skill.className}</strong> — {skill.name}
+                                <strong>{skillLabel(skill)}</strong>{skill.classArtKey ? ` · ${skill.name}` : null}
                                 <div className="cs-muted" style={{ marginTop: 2 }}>
                                   {skill.description}
                                 </div>
                               </div>
                             }
                           >
-                            <span className="cs-counter-row-name">{skill.className}</span>
+                            <span className="cs-counter-row-name">{skillLabel(skill)}</span>
                           </Tooltip>
-                          <span className="cs-muted cs-counter-row-sub">{skill.name}</span>
+                          <span className="cs-muted cs-counter-row-sub">{skill.classArtKey ? skill.name : 'Your skill'}</span>
                           <span className="cs-counter-row-tags">
                             <span
                               className="cs-belt-badge"
@@ -510,7 +514,7 @@ function WideCountersMap({
                             >
                               {belt.label} {belt.roman}
                             </span>
-                            <span className="cs-muted" style={{ fontSize: '0.74rem' }}>
+                            <span className="cs-muted" style={{ fontSize: textSize('0.74rem') }}>
                               {skill.mastery}%
                             </span>
                           </span>
@@ -520,8 +524,8 @@ function WideCountersMap({
                         <button
                           type="button"
                           className="cs-btn"
-                          style={{ fontSize: '0.72rem', padding: '0.14rem 0.4rem' }}
-                          aria-label={`Open ${skill.className}`}
+                          style={{ fontSize: textSize('0.72rem'), padding: '0.14rem 0.4rem' }}
+                          aria-label={`Open ${skillLabel(skill)}`}
                           onClick={() => onSelectSkill(skill.id)}
                         >
                           Open
@@ -566,7 +570,7 @@ function WideCountersMap({
                 <div
                   style={{
                     fontFamily: 'var(--cs-font-display)',
-                    fontSize: '0.76rem',
+                    fontSize: textSize('0.76rem'),
                     fontWeight: 700,
                     letterSpacing: '0.09em',
                     color,
@@ -574,7 +578,7 @@ function WideCountersMap({
                 >
                   {row.axisTitle}
                 </div>
-                <div className="cs-muted" style={{ fontSize: '0.72rem', marginTop: 2 }}>
+                <div className="cs-muted" style={{ fontSize: textSize('0.72rem'), marginTop: 2 }}>
                   ({row.axisSub})
                 </div>
               </div>
@@ -595,7 +599,7 @@ function WideCountersMap({
           <div
             style={{
               fontFamily: 'var(--cs-font-display)',
-              fontSize: '0.88rem',
+              fontSize: textSize('0.88rem'),
               letterSpacing: '0.08em',
               textTransform: 'uppercase',
               color: '#e86b54',
@@ -626,7 +630,7 @@ function WideCountersMap({
                     alignItems: 'center',
                     gap: '0.4rem',
                     fontFamily: 'var(--cs-font-display)',
-                    fontSize: '0.8rem',
+                    fontSize: textSize('0.8rem'),
                     letterSpacing: '0.06em',
                     textTransform: 'uppercase',
                     color: elColor,
@@ -638,13 +642,13 @@ function WideCountersMap({
                     style={{ width: 32, height: 32, objectFit: 'contain' }}
                   />
                   <span>{row.element}</span>
-                  <span className="cs-muted" style={{ fontSize: '0.74rem' }}>
+                  <span className="cs-muted" style={{ fontSize: textSize('0.74rem') }}>
                     ({groupEnemies.length})
                   </span>
                 </div>
 
                 {groupEnemies.length === 0 ? (
-                  <span className="cs-muted" style={{ fontSize: '0.78rem' }}>
+                  <span className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
                     No {row.element} enemies
                   </span>
                 ) : (
@@ -707,10 +711,10 @@ function WideCountersMap({
                               </div>
                             }
                           >
-                            <span className="cs-counter-row-name">{enemy.name}</span>
+                            <span className="cs-counter-row-name">{enemyLabel(enemy)}</span>
                           </Tooltip>
                           <span className="cs-muted cs-counter-row-sub">
-                            {formatCreatureLabel(enemy.creatureKey)} {rankToRoman(enemy.rank)} · HP {enemy.hp}%
+                            {[enemyCardLine(enemy), `Rank ${rankToRoman(enemy.rank)}`, `${enemy.hp} HP`].filter(Boolean).join(' · ')}
                           </span>
                           {enemy.counter && (
                             <span className="cs-counter-row-note">{enemy.counter}</span>
@@ -721,7 +725,7 @@ function WideCountersMap({
                         <button
                           type="button"
                           className="cs-btn"
-                          style={{ fontSize: '0.72rem', padding: '0.14rem 0.4rem' }}
+                          style={{ fontSize: textSize('0.72rem'), padding: '0.14rem 0.4rem' }}
                           aria-label={`Open ${enemy.name}`}
                           onClick={() => onSelectEnemy(enemy.id)}
                         >

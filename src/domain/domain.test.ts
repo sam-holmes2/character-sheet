@@ -508,13 +508,14 @@ describe('adapters & local triage', () => {
       quest: { kind: 'regular', title: 'Piano', dueTime: '20:15' },
     });
     expect(proposal.operations[2]).toEqual({
-      type: 'toggleQuestDone',
+      type: 'setQuestDone',
+      done: true,
       questId: 'quest-seedlings',
       dateIso: TODAY,
     });
 
-    expect(describeSheetOperation(proposal.operations[0], sheet)).toBe(
-      `Skip "Pack tomorrow’s lunch" on ${TODAY}`,
+    expect(describeSheetOperation(proposal.operations[0], sheet)).toEqual(
+      expect.stringMatching(/^Skip "Pack tomorrow’s lunch" on [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}$/),
     );
     expect(describeSheetOperation(proposal.operations[1], sheet)).toBe(
       'Add regular quest "Piano" at 20:15',
@@ -971,7 +972,8 @@ describe('CS-70 upgraded LocalDeterministicTriageAdapter', () => {
   });
 
   it('supports quest edit, rename, note, delete, pin, and uncomplete', async () => {
-    const sheet = createStarterSheet(TODAY);
+    const starter = createStarterSheet(TODAY);
+    const sheet = { ...starter, quests: starter.quests.map((q) => (q.id === 'quest-packed-lunch' ? { ...q, completedDates: [TODAY] } : q)) };
     const editRes = await adapter.proposeSheetOperations(
       'edit Draft planting plan p2 tomorrow at 14:00 note: start with beans',
       sheet,
@@ -1043,6 +1045,7 @@ describe('CS-70 upgraded LocalDeterministicTriageAdapter', () => {
     expect(checkInRes.operations).toEqual([
       {
         type: 'checkIn',
+        only: true,
         patch: {
           rest: 80,
           move: 65,

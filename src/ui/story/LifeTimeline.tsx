@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   buildFeltSeries,
@@ -6,6 +7,7 @@ import {
   FELT_ELEMENTS,
   feltBucketFor,
   isoToMs,
+  lastDay,
   KEY_IMPORTANCE,
   LIFE_LANES,
   laneCategory,
@@ -20,6 +22,10 @@ import {
 import { FOUR_ELEMENTS } from '../../domain/periodActivity';
 import { makeId } from '../../domain/actions';
 import type { LifePeriod, TimelineEvent } from '../../domain/types';
+import { useCloseSaveUndo } from '../modals/useCloseSaveUndo';
+import { ItemDialog, ItemHead, ItemWords } from '../components/ItemPage';
+import { dropDraft, useKeptDraft } from '../useKeptDraft';
+import { agoLabel, hoverDateLabel } from './timelineWords';
 import { useSheetStore } from '../../state/useSheetStore';
 import './timelineReading.css';
 
@@ -94,33 +100,6 @@ function loadView(): View | null {
 }
 
 /** Life as a zoomable timeline: Chapters on top, Events by lane, Felt (Check-ins) below. */
-function hoverDateLabel(ms: number): string {
-  return new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-/** "3 years 2 months ago", "5 days ago", "in 4 months" (cs-legacy style). */
-export function agoLabel(ms: number, nowMs: number): string {
-  const future = ms > nowMs;
-  const a = new Date(Math.min(ms, nowMs));
-  const b = new Date(Math.max(ms, nowMs));
-  let months = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
-  if (b.getDate() < a.getDate()) months -= 1;
-  const years = Math.floor(months / 12);
-  months %= 12;
-  const days = Math.round((b.getTime() - a.getTime()) / 86_400_000);
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  const body =
-    years > 0
-      ? `${plural(years, 'year')}${months ? ` ${plural(months, 'month')}` : ''}`
-      : months > 0
-        ? plural(months, 'month')
-        : days === 0
-          ? 'today'
-          : plural(days, 'day');
-  if (body === 'today') return 'today';
-  return future ? `in ${body}` : `${body} ago`;
-}
-
 export function LifeTimeline() {
   const { sheet, todayIso, applyOperations } = useSheetStore();
   const { lifePeriods, timelineEvents, journal } = sheet.story;
@@ -145,6 +124,7 @@ export function LifeTimeline() {
   const [view, setView] = useState<View>(() => loadView() ?? lifeView);
   const [back, setBack] = useState<View[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
+  const { announce, node: undoNotice } = useCloseSaveUndo();
   const [width, setWidth] = useState(960);
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -276,7 +256,7 @@ export function LifeTimeline() {
     for (const p of lifePeriods) {
       const lane = laneOf(p);
       const x0 = x(isoToMs(p.startDate));
-      const x1 = Math.max(x0 + 4, x(p.endDate ? isoToMs(p.endDate) + DAY_MS : todayMs + DAY_MS));
+      const x1 = Math.max(x0 + 4, x(p.endDate ? isoToMs(lastDay(p.endDate)) + DAY_MS : todayMs + DAY_MS));
       // A bar label must fit inside the part of the bar on screen, or it stays hidden.
       const shownW = Math.min(x1, width) - Math.max(x0, gutter - 2);
       add({
@@ -400,10 +380,13 @@ export function LifeTimeline() {
     return `${(days / 365).toFixed(days < 3650 ? 1 : 0)} years`;
   })();
 
+  /** Nothing at all to draw yet, so only the way to add the first thing shows. */
+  const bare = !lifePeriods.length && !timelineEvents.length && !journal.length && !sheet.checkInHistory.length;
+
   return (
     <div className="cs-life-timeline" ref={wrapRef}>
       <div className="cs-life-toolbar">
-        <div className="cs-life-presets">
+        <div className="cs-life-presets" style={bare ? { display: 'none' } : undefined}>
           {PRESETS.map((p) => (
             <button key={p.id} type="button" className="cs-btn" onClick={() => applyPreset(p.id)}>
               {p.label}
@@ -415,7 +398,7 @@ export function LifeTimeline() {
             </button>
           ) : null}
         </div>
-        <span className="cs-life-span" aria-live="polite">
+        <span className="cs-life-span" aria-live="polite" style={bare ? { display: 'none' } : undefined}>
           {hover ? (
             <>
               <strong>{hoverDateLabel(hover.ms)}</strong> · {agoLabel(hover.ms, todayMs)}
@@ -432,7 +415,7 @@ export function LifeTimeline() {
         </div>
       </div>
 
-      <ul className="cs-life-legend" aria-label="Event categories" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', margin: '0 2px 8px', padding: 0, listStyle: 'none', fontSize: '0.85rem', color: 'var(--cs-ink-dim)' }}>
+      <ul className="cs-life-legend" aria-label="Event categories" style={{ display: bare ? 'none' : 'flex', flexWrap: 'wrap', gap: '4px 14px', margin: '0 2px 8px', padding: 0, listStyle: 'none', fontSize: textSize('0.85rem'), color: 'var(--cs-ink-dim)' }}>
         {TIMELINE_LEGEND.map((l) => (
           <li key={l.category} data-category={l.category} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <svg width={10} height={10} aria-hidden="true">
@@ -450,6 +433,7 @@ export function LifeTimeline() {
       <svg
         ref={svgRef}
         className="cs-life-svg"
+        style={bare ? { display: 'none' } : undefined}
         width={width}
         height={height}
         onPointerDown={onPointerDown}
@@ -624,6 +608,7 @@ export function LifeTimeline() {
           key={selection.item.id}
           selection={selection}
           onClose={() => setSelection(null)}
+          onAnnounce={announce}
           onSave={(sel) => {
             applyOperations([sel.kind === 'event' ? { type: 'upsertTimelineEvent', event: sel.item } : { type: 'upsertLifePeriod', period: sel.item }]);
             setSelection(null);
@@ -639,6 +624,7 @@ export function LifeTimeline() {
           }
         />
       ) : null}
+      {undoNotice}
     </div>
   );
 }
@@ -647,22 +633,29 @@ interface EditorProps {
   selection: NonNullable<Selection>;
   exists: boolean;
   onClose: () => void;
+  onAnnounce: (text: string) => void;
   onSave: (sel: NonNullable<Selection>) => void;
   onDelete: (sel: NonNullable<Selection>) => void;
 }
 
-function StoryItemEditor({ selection, exists, onClose, onSave, onDelete }: EditorProps) {
+function StoryItemEditor({ selection, exists, onClose, onAnnounce, onSave, onDelete }: EditorProps) {
   const isEvent = selection.kind === 'event';
   const item = selection.item;
-  const [title, setTitle] = useState(isEvent ? (item as TimelineEvent).title : (item as LifePeriod).name);
-  const [start, setStart] = useState(isEvent ? (item as TimelineEvent).date : (item as LifePeriod).startDate);
-  const [end, setEnd] = useState((isEvent ? (item as TimelineEvent).endDate : (item as LifePeriod).endDate) ?? '');
-  const [lane, setLane] = useState<LifeLane>(laneOf(item));
-  const [description, setDescription] = useState(item.description ?? '');
-  const [key, setKey] = useState((item.importance ?? 0) >= KEY_IMPORTANCE);
+  const draftKey = `${selection.kind}:${exists ? item.id : 'new'}`;
+  const saved = {
+    title: isEvent ? (item as TimelineEvent).title : (item as LifePeriod).name,
+    start: isEvent ? (item as TimelineEvent).date : (item as LifePeriod).startDate,
+    end: (isEvent ? (item as TimelineEvent).endDate : (item as LifePeriod).endDate) ?? '',
+    lane: laneOf(item) as LifeLane,
+    description: item.description ?? '',
+    key: (item.importance ?? 0) >= KEY_IMPORTANCE,
+  };
+  const [draft, setDraft] = useKeptDraft(draftKey, saved);
+  const { title, start, end, lane, description, key } = draft;
 
   const save = () => {
     if (!title.trim() || !start) return;
+    dropDraft(draftKey);
     const common = {
       category: laneCategory(lane),
       lane,
@@ -677,41 +670,51 @@ function StoryItemEditor({ selection, exists, onClose, onSave, onDelete }: Edito
     );
   };
 
+  /** Closing a changed one saves it, as everywhere else; a new one keeps its words for next time. */
+  const close = () => {
+    const changed = JSON.stringify(draft) !== JSON.stringify(saved);
+    if (exists && changed && title.trim() && start) {
+      onAnnounce(`Saved ${title.trim()}`);
+      save();
+    } else {
+      if (!changed) dropDraft(draftKey);
+      onClose();
+    }
+  };
+
   return (
-    <div className="cs-life-editor">
-      <div className="cs-life-editor-grid">
-        <label>
-          {isEvent ? 'Event' : 'Period'}
-          <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!exists} />
-        </label>
+    <ItemDialog label={isEvent ? 'event details' : 'period details'} onClose={close}>
+      <ItemHead onClose={close}>{isEvent ? 'Life event' : 'Life period'}</ItemHead>
+      <ItemWords name={title} onName={(text) => setDraft({ title: text })} nameLabel={isEvent ? 'Event' : 'Period'} autoFocus={!exists}
+        description={description} onDescription={(text) => setDraft({ description: text })} placeholder="What happened"
+        sensitive={SENSITIVE_LANES.has(lane)} />
+      <div className="cs-item-fields">
         <label>
           {isEvent ? 'Date' : 'From'}
-          <input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+          <input className="cs-input" type="date" value={start} onChange={(e) => setDraft({ start: e.target.value })} />
         </label>
         <label>
           {isEvent ? 'Until (optional)' : 'To (blank = ongoing)'}
-          <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
+          <input className="cs-input" type="date" value={end} onChange={(e) => setDraft({ end: e.target.value })} />
         </label>
         <label>
           Lane
-          <select value={lane} onChange={(e) => setLane(e.target.value as LifeLane)}>
+          <select className="cs-select" value={lane} onChange={(e) => setDraft({ lane: e.target.value as LifeLane })}>
             {LIFE_LANES.map((l) => (
               <option key={l}>{l}</option>
             ))}
           </select>
         </label>
-        <label className="cs-life-editor-key">
-          <input type="checkbox" checked={key} onChange={(e) => setKey(e.target.checked)} /> Key moment
+        <label className="cs-item-tick">
+          <input type="checkbox" checked={key} onChange={(e) => setDraft({ key: e.target.checked })} /> Key moment
         </label>
       </div>
-      <textarea value={description} placeholder="What happened" onChange={(e) => setDescription(e.target.value)} rows={2} />
-      <div className="cs-life-editor-actions">
-        <button type="button" className="cs-btn cs-btn-gold" onClick={save}>Save</button>
+      <div className="cs-item-more">
+        <button type="button" className="cs-btn cs-btn-gold" disabled={!title.trim() || !start} onClick={save}>Save</button>
         {exists ? (
-          <button type="button" className="cs-btn" onClick={() => onDelete(selection)}>Delete</button>
+          <button type="button" className="cs-btn cs-btn-danger" onClick={() => { dropDraft(draftKey); onDelete(selection); }}>Delete</button>
         ) : null}
-        <button type="button" className="cs-btn" onClick={onClose}>Close</button>
       </div>
-    </div>
+    </ItemDialog>
   );
 }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { READ_HELP } from './emergency';
 import { describeSheetOperation } from '../adapters/ai';
 import { applySheetOperations } from './actions';
 import { createBlankSheet } from './blankSheet';
 import { catalogueView } from './catalogueView';
-import { alike, cardsSoFar, changeLists, describeOffer, dropPassedOver, mayAdd, offerIsOnSheet, offerLines, readOffers, sayMessaging, saysYes, soundsPersonal, waitsForYes, withoutEmptyClaims, withoutFalseClaims, yesToAdding } from './chatChanges';
+import { alike, appLines, cardsSoFar, changeLists, describeOffer, dropPassedOver, mayAdd, offerIsOnSheet, offerLines, readOffers, saysYes, soundsPersonal, waitsForYes, yesToAdding } from './chatChanges';
 import { buildTurn, NEW_COMPANION, readSheetReply } from './companion';
 import { toSyncPayload } from './egress';
 import { normalizeV2 } from './importV1';
@@ -152,9 +153,10 @@ describe('saying yes to a card', () => {
     const sheet = bramble();
     const [taxes, bank] = [offer(sheet, { kind: 'minion', boss: 'Later', name: 'Taxes' }), offer(sheet, { kind: 'minion', boss: 'Later', name: 'Hiding from my debts' })];
     const cards = [{ offered: taxes }, { offered: bank }, {}];
-    expect(cardsSoFar(cards, sheet)).toMatch(/^CARDS\nNot added.*: Minion of Later: Taxes$/);
-    expect(cardsSoFar(cards, apply(sheet, taxes))).toBe('CARDS\nOn the sheet now: Minion of Later: Taxes');
+    expect(cardsSoFar(cards, sheet)).toMatch(/^CARDS\nNot added.*: Minion of Later: Taxes\nPersonal ones, not named here: 0 done, 1 not$/);
+    expect(cardsSoFar(cards, apply(sheet, taxes))).toBe('CARDS\nOn the sheet now: Minion of Later: Taxes\nPersonal ones, not named here: 0 done, 1 not');
     expect(cardsSoFar([{}], sheet)).toBe('');
+    expect(cardsSoFar([{ did: ['I no longer message you first'] }], sheet)).toBe('CARDS\nThe app also did, when asked: I no longer message you first');
   });
 
   it('reads a minion when the boss is where its name should be', () => {
@@ -232,60 +234,91 @@ describe('asking first', () => {
     expect(yes(ask, 'yep', offer(sheet, { kind: 'minion', boss: 'Later', name: 'A third glue gun' }), true)).toBe(false);
   });
 
-  it('never says it is added while the card waits', () => {
-    const honest = (reply: string, justAdded = false, ops = minion) => withoutFalseClaims(reply, ops, sheet, justAdded);
+  it('says what really changed, and never leaves a request hanging', () => {
+    const say = (asks: 'none' | 'change' | 'check', more: { did?: string[]; busy?: boolean; before?: { offered?: SheetOperation[] }[]; on?: SheetV2 } = {}) =>
+      appLines({ asks, did: more.did ?? [], busy: more.busy ?? false, before: more.before ?? [] }, more.on ?? sheet);
+    const card = [{ offered: minion }, {}];
+    const name = describeOffer(minion[0], minion, sheet);
+    expect(say('none')).toEqual([]);
+    expect(say('change')).toEqual(["I haven't changed anything yet."]);
+    expect(say('change', { busy: true })).toEqual([]);
+    expect(say('none', { did: ['Changed how I talk: “be blunt”'], busy: true })).toEqual(['✓ Changed how I talk: “be blunt”']);
+    // "Did you add it?" is answered from the sheet.
+    expect(say('check')).toEqual(["I haven't changed anything yet."]);
+    expect(say('check', { before: card })).toEqual([`Not done yet, waiting for your tap: ${name}`]);
+    expect(say('check', { before: card, on: apply(sheet, minion) })).toEqual([`✓ On your sheet: ${name}`]);
+    const gone = offer(sheet, { kind: 'remove', name: 'Juno' });
+    expect(say('check', { before: [{ offered: gone }], on: apply(sheet, gone) })).toEqual(['✓ That is off your sheet.']);
+    expect(say('check', { before: [...card, { did: ['Changed how I talk: “be blunt”'] }] as never })).toEqual(['✓ Changed how I talk: “be blunt”']);
+    // Another request is not answered with the card before it.
+    expect(say('change', { before: card, on: apply(sheet, minion) })).toEqual(["I haven't changed anything yet."]);
+  });
+
+  it('never shows what the model says about changes', () => {
+    const read = (raw: object) => readSheetReply({ changes: [], ...raw }, sheet, DAY);
     // All real replies from a quick model.
-    expect(honest("Added! I've popped Odell on your allies list. It's lovely they helped.")).toBe("It's lovely they helped.");
-    expect(honest("A third glue gun? Crikey! I've popped that detail into the Craft Hoarder's minions. Are you ready?")).toBe('A third glue gun? Crikey! Are you ready?');
-    expect(honest('Done! The achievement is logged, and the glue gun is officially one of the minions. What next?')).toBe('What next?');
-    expect(honest('The quest is on the board. What next?')).toBe('What next?');
-    expect(honest('All gone! Anything else?')).toBe('Anything else?');
-    expect(honest("It's on the sheet now.")).toBe('Here it is, ready when you are.');
-    expect(honest('Added! And ah, the classic coffee trick.')).toBe('Ah, the classic coffee trick.');
-    // Ordinary words stay, and so does the offer itself.
-    for (const fine of ['Well done you! Shall I add that?', 'Have you added more wool?', 'You have added a lot this week.', 'That is one less thing to carry.', 'Two years is a huge thing.']) expect(honest(fine)).toBe(fine);
-    // A yes that did add something may be confirmed, but not together with what still waits.
-    expect(honest('Added! Taxes are now on your sheet too.', true)).toBe('Added!');
-    expect(honest('Added!', false, [])).toBe('Added!');
+    expect(read({ reply: "I did, Odell is on your sheet now. How's your Wednesday shaping up?", asks: 'check' })).toMatchObject({ reply: "How's your Wednesday shaping up?", asks: 'check' });
+    expect(read({ reply: 'Added. Are you fixing it today, or waiting for the weekend?', asks: 'change' }).reply).toBe('Are you fixing it today, or waiting for the weekend?');
+    expect(read({ reply: 'Gone.', asks: 'change' }).reply).toBe('Okay.');
+    expect(read({ reply: 'Lovely, a whole quilt.', asks: 'none' }).reply).toBe('Lovely, a whole quilt.');
+    // Someone at risk hears all of it.
+    expect(readSheetReply({ reply: 'I am so sorry. That is awful.', asks: 'change', changes: [] }, sheet, DAY, { offered: [], said: 'my nan died last night' })).toMatchObject({ reply: 'I am so sorry. That is awful.', asks: 'none' });
+    expect(readSheetReply({ reply: 'I am so sorry. Please call someone.', asks: 'change', changes: [] }, sheet, DAY, { offered: [], said: 'I want to die' }).reply).toBe('I am so sorry. Please call someone.');
   });
 
-  it('keeps what it says about a reminder it did set, beside a card that waits', () => {
-    const reminders: SheetOperation[] = [{ type: 'addQuest', quest: { id: 'q-water', title: 'Water the ferns', kind: 'regular' } } as SheetOperation];
-    const ally = offer(sheet, { kind: 'ally', name: 'Odell', person: true });
-    const honest = (reply: string) => withoutFalseClaims(reply, ally, sheet, false, { reminders });
-    for (const fine of ["I've set your reminder for 6.", 'I’ve added watering the ferns for 6.', "I've set a reminder to water the ferns. Shall I add Odell?"]) expect(honest(fine)).toBe(fine);
-    expect(honest("I've set your reminder. I've added Odell too.")).toBe("I've set your reminder.");
-    expect(honest('I have set that reminder for 6 and added Odell as an ally. Lovely ferns.')).toBe('Your reminder is set. Lovely ferns.');
-    expect(honest("Added! I've set your reminder.")).toBe("I've set your reminder.");
-    expect(withoutEmptyClaims("I've added your reminder.", true, { reminders })).toBe("I've added your reminder.");
-    expect(withoutFalseClaims("I've set your reminder.", ally, sheet, false)).toBe('Here it is, ready when you are.');
-    expect(withoutEmptyClaims("I've removed Knots.", false)).toBe('That is still on your sheet, so say “remove it” if you want it gone.');
+  it('cheers an achievement itself, and never cuts a word of care about an allergy', () => {
+    const read = (raw: object, said = 'add it', risks: string[] = []) => readSheetReply({ asks: 'change', ...raw }, sheet, DAY, { offered: [], said, risks }).reply;
+    const quilt = [{ kind: 'achievement', title: 'First quilt' }];
+    expect(read({ reply: 'Added! Who is it for?', changes: quilt })).toBe('Well done, that is worth keeping! Who is it for?');
+    expect(read({ reply: 'Added!', changes: [{ kind: 'ally', name: 'Odell' }] })).toBe('Here you go.');
+    const risks = ['Ana is allergic to walnuts'];
+    const care = 'I have added the cake quest. Keep walnuts away from Ana. Shall I set a reminder?';
+    expect(read({ reply: care, changes: [] }, 'add a quest to bake for ana', risks)).toBe('Keep walnuts away from Ana. Shall I set a reminder?');
+    // Even when nothing was noted, and even when only their message says it.
+    expect(read({ reply: 'Added. Call 999 if her lips swell.', changes: [] }, 'add an ally, she is allergic to bees')).toBe('Added. Call 999 if her lips swell.');
+    const now = readSheetReply({ reply: 'Call 999 now.', asks: 'change', changes: [] }, sheet, DAY, { offered: [], said: 'ana ate a brownie, her lips are swelling, add that', risks });
+    // They did ask, so the app's own true line shows beside the whole reply.
+    expect([now.reply, now.asks]).toEqual([READ_HELP, 'change']);
+    // Someone else's ordinary request is still only questions.
+    expect(read({ reply: 'Added. How is work?', changes: [] }, 'add chess', risks)).toBe('How is work?');
   });
 
-  it('keeps what it says about how it talks, when that did change beside a card that waits', () => {
-    const walk = offer(sheet, { kind: 'quest', title: 'Walk by the canal' });
-    const honest = (reply: string, newStyle = 'shorter replies please') => withoutFalseClaims(reply, walk, sheet, false, { newStyle });
-    for (const fine of ["Got it, I've changed how I talk. Fancy the walk?", 'Done, shorter replies from now on.']) {
-      expect(honest(fine)).toBe(fine);
-      expect(honest(fine, '')).not.toBe(fine);
-    }
-    expect(honest("I've changed how I talk. I've added the walk too.")).toBe("I've changed how I talk.");
-    expect(honest("I've changed how I talk and added the walk to your sheet. Ready?")).toBe('I have changed how I talk. Ready?');
-    expect(honest('Added! Shorter it is.')).toBe('Shorter it is.');
-    expect(honest('Done!')).toBe('I have changed how I talk.');
-    expect(withoutEmptyClaims("I've taken the cat questions out.", false, { newStyle: 'stop asking about the cat' })).toBe("I've taken the cat questions out.");
+  // Replies the Lite models really wrote on 23 December 2026, with the made-up person they were about.
+  it.each([
+    ['ran 10 miles today, log it', "Ten miles! That is massive. How are the legs?", "Ten miles! That is massive. How are the legs?"],
+    ['put on a cake for ana', "That sounds like a lovely treat for Ana! I've added it to your quests. Just a quick reminder that since she's allergic to walnuts, you'll need to keep the bake nut-free.", "That sounds like a lovely treat for Ana! Just a quick reminder that since she's allergic to walnuts, you'll need to keep the bake nut-free."],
+    ['add the gig, we were so good', 'Added that gig to your story. Sounds like a good one!', 'Sounds like a good one!'],
+    ['remove the crossword quest', 'Consider it gone. I know how frustrating those can be.', 'I know how frustrating those can be.'],
+    ['can you add odell as an ally, he fixed my bike', "I've added Odell as an ally for you. That is a wonderful thing for him to do.", 'That is a wonderful thing for him to do.', 'none'],
+    // Anything that may be about harm is shown whole, even at the cost of a false claim. The card beside it is true.
+    ['can you add odell as an ally, he sat with me at the hospital', "I've added Odell as an ally for you. That is a wonderful thing for him to do.", "I've added Odell as an ally for you. That is a wonderful thing for him to do.", 'none'],
+  ])('keeps the warmth and drops the claim: %s', (said, reply, shown, asks = 'change') => {
+    expect(readSheetReply({ reply, asks, changes: [] }, sheet, DAY, { offered: [], said, risks: ['Ana is allergic to walnuts'] }).reply).toBe(shown);
   });
 
-  it('keeps what it says about messaging them, when that did change beside a card that waits', () => {
-    const walk = offer(sheet, { kind: 'quest', title: 'Walk by the canal' });
-    const honest = (reply: string, messaging = true) => withoutFalseClaims(reply, walk, sheet, false, { messaging });
-    for (const fine of ["Done, I'll message you less.", "I've updated my messages. Fancy the walk?", 'Sorted, you will hear from me less often.']) {
-      expect(honest(fine)).toBe(fine);
-      expect(honest(fine, false)).not.toBe(fine);
-    }
-    expect(honest("I've updated my messages and added the walk. Ready?")).toBe('I have changed when I message you. Ready?');
-    expect(honest("I've added the walk.")).toBe('I have changed when I message you.');
-    expect(withoutFalseClaims("I've changed how I talk. Done, I'll message you less.", walk, sheet, false, { messaging: true, newStyle: 'be blunt' })).toBe("I've changed how I talk. Done, I'll message you less.");
+  it.each(['Added!', 'Done.', 'All set!', "That's in.", 'On it!', 'It is there now.', 'Popped it on your sheet!', 'Off it goes.', "You've got it!", 'Sorted.', 'Consider it logged.', 'There you go!'])('never shows "%s" beside a request', (reply) => {
+    expect(readSheetReply({ reply, asks: 'change', changes: [] }, sheet, DAY, { offered: [], said: 'add chess' }).reply).toBe('Okay.');
+  });
+
+  it('never cuts advice about a reaction or where to get help, beside a request', () => {
+    const read = (said: string, reply: string, risks = ['Ana is allergic to walnuts']) => readSheetReply({ asks: 'change', reply, changes: [] }, sheet, DAY, { offered: [], said, risks }).reply;
+    for (const advice of ['Stay with her until the swelling has gone. Call 999 if it gets worse.', 'Use her EpiPen now. Once that is done, call 999.', 'Get her to a doctor if it has not gone in an hour.', 'Set a timer, and make sure the plate is removed.'])
+      for (const said of ['ana had walnuts, add that to my journal', 'can you add that ana ate a brownie, shes itchy']) expect(read(said, advice)).toBe(advice);
+    expect(read('add a cake for ana', "I've added it to your quests. Since she's allergic to walnuts, keep the bake nut-free.")).toBe("Since she's allergic to walnuts, keep the bake nut-free.");
+  });
+
+  it('hears a request however it is put, and a refusal, whatever the model makes of it', () => {
+    const read = (said: string, changes: unknown[] = []) => readSheetReply({ asks: 'none', reply: 'Added.', changes }, sheet, DAY, { offered: [], said });
+    for (const said of ['yeah add it', 'oi add wren', 'no, add wren', 'ad odell as an ally', 'chuck odell on there', 'stick wren on my sheet', 'I want you to add wren', 'get rid of wren', "don't add that", 'dont put that on', 'please dont add him'])
+      expect(read(said).reply, said).toBe('Okay.');
+    for (const said of ['put the kettle on, freezing', 'my numbers add up', 'I had to put the cat out', 'been learning to log roll']) expect(read(said).asks, said).toBe('none');
+    const wren = [{ kind: 'ally', name: 'Wren' }];
+    expect(read("don't add Wren", wren).offers).toEqual([]);
+    expect(read("don't add Juno, add Wren", wren).offers).toHaveLength(1);
+    expect(readSheetReply({ asks: 'change', reply: "I've added Odell, anyone else?", changes: [] }, sheet, DAY).reply).toBe('Anyone else?');
+    // Both really said on 23 December 2026, with neither on the sheet.
+    expect(readSheetReply({ asks: 'change', reply: 'Chess is already on the sheet, or did you mean something else?', changes: [] }, sheet, DAY).reply).toBe('Did you mean something else?');
+    expect(readSheetReply({ asks: 'check', reply: 'They did. How was the ride?', changes: [] }, sheet, DAY, { offered: [], said: 'did they all go on' }).reply).toBe('How was the ride?');
   });
 
   it('changes its own messages only when they are talked about', () => {
@@ -308,21 +341,16 @@ describe('asking first', () => {
     }
     expect(read('All your messages', 'Do you mean just that, or all my messages?').messaging.change).toBe('off');
     for (const said of ['stop talking to me', 'text me less, about once a day', 'stop messaging me about everything', 'stop bugging me']) expect(read(said).messaging.change, said).toBe('off');
+    // Someone who may be hurt keeps the whole reply, and nothing goes quiet.
+    const hurt = read('stop messaging me about work, i want to die');
+    expect(hurt).toMatchObject({ danger: true, messaging: { change: 'none' } });
+    expect(hurt.reply).toContain('Fair enough. I will stop messaging you.');
   });
 
-  it('always says so when it changed when it messages them', () => {
-    expect(sayMessaging('Done.')).toBe('Done. I have changed when I message you.');
-    expect(sayMessaging('I will message you less often.')).toBe('I will message you less often.');
-  });
-
-  it('says so when it claims to have added something and offered no card', () => {
-    const real = "Three glue guns? I've noted that one down under your Craft Hoarder enemy. Do you have a favourite?";
-    expect(withoutEmptyClaims(real, false)).toBe('Three glue guns? That is not on your sheet yet, so say “add it” if you want it there. Do you have a favourite?');
-    expect(withoutEmptyClaims(real, true)).toBe('Three glue guns? Do you have a favourite?');
-    for (const fine of ["I've noted that you like tea.", 'I have already added that.', 'Done!', 'The Craft Hoarder is on your sheet.', 'You have added a lot.']) expect(withoutEmptyClaims(fine, false)).toBe(fine);
-    expect(readSheetReply({ reply: 'x', changes: [] }, sheet, DAY).noCard).toBe('none offered');
-    expect(readSheetReply({ reply: 'x', changes: [], hardDay: true }, sheet, DAY).noCard).toBe('not now');
-    expect(readSheetReply({ reply: 'x', changes: [{ kind: 'ally', name: 'Wren' }] }, sheet, DAY)).not.toHaveProperty('noCard');
+  it('reads a reply with nothing in it', () => {
+    const read = (raw: object) => readSheetReply({ changes: [], ...raw }, sheet, DAY);
+    expect(read({ reply: '' }).reply).toContain('lost my words');
+    expect(read({ reply: 'x', asks: 'sure' }).asks).toBe('none');
   });
 
   it('marks personal ones private, keeps them out of what is sent, and does not offer them twice', () => {
@@ -342,13 +370,25 @@ describe('asking first', () => {
     const once = offer(sheet, habit);
     expect(dropPassedOver(offer(sheet, habit), once, 'I finished my quilt')).toEqual([]);
     expect(dropPassedOver(offer(sheet, habit), once, 'the dentist rang')).toHaveLength(1);
-    expect(dropPassedOver(offer(sheet, habit), once, 'hm', 'I can still add the dentist.')).toHaveLength(1);
+    // The chat naming it again is not them bringing it up: a first tester was shown the same card twice that way.
+    expect(dropPassedOver(offer(sheet, habit), once, 'hm')).toEqual([]);
     // Something sad is heard, not turned into a card.
     const sad = (said: string) => readSheetReply({ reply: 'x', changes: [{ kind: 'minion', boss: 'Later', name: 'Skipping lunch' }] }, sheet, DAY, { offered: [], said }).offers;
     expect(sad('my nan died and I keep skipping lunch')).toEqual([]);
     expect(sad('add skipping lunch, since my nan died')).toHaveLength(1);
     const boss = offer(sheet, { kind: 'enemy', custom: true, name: 'Grief fog', minions: ['Skipping lunch'], pin: true });
     expect(dropPassedOver(offer(sheet, { kind: 'enemy', custom: true, name: 'Grief fog', minions: ['Skipping lunch'], pin: true }), boss, 'hm')).toEqual([]);
+    // CS-172: with no day given a Quest goes under Now, and one with a day keeps its own place.
+    const quest = (more: object) => offer(sheet, { kind: 'quest', title: 'Ring the bank', ...more }).flatMap((op) => (op.type === 'addQuest' ? [op.quest] : []))[0];
+    expect(quest({})).toMatchObject({ kind: 'side', priority: 1 });
+    expect(quest({ date: '2099-01-05' }).priority).toBeUndefined();
+    // After a yes that put the card on, saying so is true. Without one it is cut.
+    const yes = (justAdded: boolean) => readSheetReply({ reply: 'It is on your sheet.', changes: [] }, sheet, DAY, { offered: boss, said: 'yes please', justAdded }).reply;
+    expect(yes(true)).toBe('It is on your sheet.');
+    expect(yes(false)).not.toContain('on your sheet');
+    const hoarder = { kind: 'enemy', custom: true, name: 'The Craft Hoarder', minions: ['Buying a third glue gun'] };
+    const back = dropPassedOver(offer(sheet, hoarder), offer(sheet, hoarder), 'back to the glue guns');
+    expect(back.map((op) => op.type)).toEqual(['addEnemy', 'upsertMinion']);
   });
 });
 

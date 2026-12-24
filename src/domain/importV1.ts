@@ -1,3 +1,4 @@
+import { localDay } from './localDay';
 import { ALLY_ART } from '../assets/allyArt';
 import { DEFAULT_ACTIVITY_MENUS, withoutRetiredMenu } from './activityMenu';
 import { cumulativeXpForLevel } from './belts';
@@ -5,6 +6,7 @@ import { PlainError } from './plainError';
 import type { ModeEntry } from './modeInference';
 import type { Recurrence } from './recurrence';
 import { LEGACY_REST_KINDS, REST_KINDS, type RestSession } from './restTimers';
+import { targetKey } from './sportSettings';
 import {
   DEFAULT_HEADER_CONFIG,
   HARNESSES,
@@ -41,8 +43,10 @@ import {
   type TimelineEvent,
   type XpLogEntry,
   type XpSourceType,
+  type BinnedQuest,
 } from './types';
-import { WORKOUT_DAYS, type RoutineExercise, type WorkoutEntry, type WorkoutPlan, type WorkoutRoutines, type WorkoutSession } from './workout';
+import { EQUIPMENT_IDS } from './exerciseLibrary';
+import { WORKOUT_DAYS, STORED_SECTIONS, type RoutineExercise, type SavedWorkout, type WorkoutEntry, type WorkoutPart, type WorkoutPlan, type WorkoutRoutines, type WorkoutSession } from './workout';
 
 type AnyRec = Record<string, unknown>;
 
@@ -72,7 +76,14 @@ function normalizeIsoDate(raw: unknown): string {
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
   const dmy = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
   if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
-  return new Date().toISOString().slice(0, 10);
+  return localDay(new Date());
+}
+
+/** A date that may be only a year or a month: both are kept as written, never turned into today. */
+function pastDate(raw: unknown): string {
+  const [, year, month] = /^(\d{4})(?:-(\d{2}))?$/.exec(asStr(raw).trim()) ?? [];
+  if (!year) return normalizeIsoDate(raw);
+  return month && +month >= 1 && +month <= 12 ? `${year}-${month}` : year; // a month that does not exist leaves the year
 }
 
 function normalizeElement(raw: unknown): ElementId {
@@ -275,6 +286,7 @@ const quest: Shape<Quest> = {
   todoistId: opt(str),
   recurrence: opt(obj(recurrence)),
   nextDue: opt(day),
+  lateTick: opt(obj<{ on: string; due: string }>({ on: need(day), due: need(day) })),
   dueDate: opt(day),
   notes: opt(str),
   labels: opt(list(str)),
@@ -435,9 +447,11 @@ const headerConfig: Shape<HeaderConfig> = {
   workdayEnd: opt(str),
   navMode: opt(oneOf(['scroll', 'pages'])),
 };
-const workoutSession: Shape<WorkoutSession> = {
+const workoutPart: Shape<WorkoutPart> = {
   id: need(id),
   day: need(oneOf(WORKOUT_DAYS)),
+  workoutId: opt(id),
+  workoutName: opt(str),
   date: need(day),
   startedAt: need(str, ''),
   finishedAt: opt(str),
@@ -446,7 +460,8 @@ const workoutSession: Shape<WorkoutSession> = {
       obj<WorkoutEntry>({
         key: need(id),
         name: need(str, ''),
-        section: need(oneOf(['warmup', 'main', 'cooldown']), 'main'),
+        section: need(oneOf(STORED_SECTIONS), 'main'),
+        finisher: opt(bool),
         done: need(bool, false),
         weightEdited: opt(bool),
         weight: opt(str),
@@ -457,21 +472,35 @@ const workoutSession: Shape<WorkoutSession> = {
     [],
   ),
   note: opt(str),
+  keptApart: opt(bool),
 };
-const routine = need(
-  list(
-    obj<RoutineExercise>({
-      key: need(id),
-      name: need(str, ''),
-      weight: opt(str),
-      cue: opt(str),
-      nextWeight: opt(str),
-      nextReps: opt(str),
-      nextNote: opt(str),
-    }),
-  ),
-  [],
-);
+const workoutSession: Shape<WorkoutSession> = {
+  ...workoutPart,
+  parts: opt(list(obj(workoutPart))),
+};
+const routineExercise = obj<RoutineExercise>({
+  key: need(id),
+  name: need(str, ''),
+  weight: opt(str),
+  cue: opt(str),
+  dose: opt(str),
+  nextWeight: opt(str),
+  nextReps: opt(str),
+  nextNote: opt(str),
+});
+const routine = need(list(routineExercise), []);
+/** An id this version does not know is left out rather than refusing the whole plan. */
+const equipment: Parse = (v) => (Array.isArray(v) ? EQUIPMENT_IDS.filter((e) => v.includes(e)) : BAD);
+const savedWorkout: Shape<SavedWorkout> = {
+  id: need(id),
+  name: need(str, 'Workout'),
+  warmup: routine,
+  main: routine,
+  cooldown: routine,
+  equipment: opt(equipment),
+  updatedAt: need(str, ''),
+  removedAt: opt(str),
+};
 const workoutPlan: Shape<WorkoutPlan> = {
   routines: opt(obj<WorkoutRoutines>({ warmup: routine, pull: routine, push: routine, cooldown: routine })),
   cues: opt(dict(str)),
@@ -481,6 +510,11 @@ const workoutPlan: Shape<WorkoutPlan> = {
   liftsPerWeek: opt(num),
   sportPerWeek: opt(num),
   dayNames: opt(dict(str)),
+  removedDays: opt(list(oneOf(WORKOUT_DAYS))),
+  order: opt(list(str)),
+  workouts: opt(list(obj(savedWorkout))),
+  finishers: opt(list(routineExercise)),
+  equipment: opt(equipment),
 };
 /** Older rest logs and ops may still name meditation, yin or nap. */
 export const restKind = oneOf([...REST_KINDS, ...LEGACY_REST_KINDS]);
@@ -510,8 +544,10 @@ const SHEET: Shape<SheetV2> = {
   checkIn: need(obj(measures), createDefaultCheckIn()),
   checkInHistory: need(list(obj<CheckInReading>({ date: need(day), measures: need(obj(measures), {}), note: opt(str) })), []),
   skills: need(rows('skill', skill), []),
+  retiredSkills: opt(rows('retired-skill', skill)),
   enemies: need(rows('enemy', enemy), []),
   quests: need(rows('quest', quest), []),
+  questBin: opt(rows<BinnedQuest>('bin', { id: need(id), removedAt: need(str, ''), quest: need(obj(quest)), children: need(list(obj(quest)), []) })),
   calendarEvents: need(
     rows<CalendarEvent>('event', { id: need(id), title: need(str, ''), startIso: need(str, ''), endIso: need(str, ''), location: opt(str) }),
     [],
@@ -577,6 +613,13 @@ export function missingSheetPart(doc: AnyRec): string | null {
   return null;
 }
 
+/** A plan saved under the sport's own target name keeps that number as sportPerWeek. The name comes
+ * from the private settings, so the shared code never holds it. */
+export function carrySportTarget(plan: AnyRec, key: string): AnyRec {
+  if (key === 'sportPerWeek' || plan.sportPerWeek !== undefined || typeof plan[key] !== 'number') return plan;
+  return { ...plan, sportPerWeek: plan[key] };
+}
+
 /** Parse an untrusted v2 doc and fill fields added after it was saved, so older saves keep loading. */
 export function normalizeV2(raw: AnyRec): SheetV2 {
   const withText = (v: unknown) =>
@@ -586,11 +629,25 @@ export function normalizeV2(raw: AnyRec): SheetV2 {
       ...raw,
       ...('skills' in raw ? { skills: withText(raw.skills) } : {}),
       ...('enemies' in raw ? { enemies: withText(raw.enemies) } : {}),
+      ...('retiredSkills' in raw ? { retiredSkills: withText(raw.retiredSkills) } : {}),
+      ...(asRecord(raw.workoutPlan) ? { workoutPlan: carrySportTarget(raw.workoutPlan as AnyRec, targetKey) } : {}),
     }),
     false,
   ) as SheetV2;
+  const level = sheet.level ?? 1;
+  // An older app keeps an emptied field as null, which is not the same as never having one.
+  const withoutNulls = (q: Quest) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== null)) as unknown as Quest;
   return {
     ...sheet,
+    // Left missing, the next XP gained would be added to nothing and saved as "not a number".
+    name: sheet.name ?? 'Adventurer',
+    title: sheet.title ?? '',
+    level,
+    xpTotal: sheet.xpTotal ?? cumulativeXpForLevel(level),
+    xpToNext: sheet.xpToNext ?? 500,
+    // Missing stays missing: an empty list here would hide that the sheet is broken (missingSheetPart).
+    ...(sheet.quests ? { quests: sheet.quests.map(withoutNulls) } : {}),
+    ...(sheet.questBin ? { questBin: sheet.questBin.map((b) => ({ ...b, quest: withoutNulls(b.quest) })) } : {}),
     headerConfig: { ...DEFAULT_HEADER_CONFIG, ...(sheet.headerConfig ?? {}) },
     checkInHistory: sheet.checkInHistory ?? [],
     calendarEvents: sheet.calendarEvents ?? [],
@@ -602,7 +659,7 @@ export function normalizeV2(raw: AnyRec): SheetV2 {
     allies: sheet.allies ?? [],
     inventory: sheet.inventory ?? [],
     story: sheet.story ?? { journal: [], timelineEvents: [], lifePeriods: [] },
-    activityMenus: sheet.activityMenus ? withoutRetiredMenu(sheet.activityMenus) : structuredClone(DEFAULT_ACTIVITY_MENUS),
+    activityMenus: sheet.activityMenus ? withoutRetiredMenu(sheet.activityMenus) : [],
   };
 }
 
@@ -1070,7 +1127,7 @@ export function importV1ToV2(raw: unknown): SheetV2 {
       return {
         id,
         title,
-        ...(dateRaw ? { date: normalizeIsoDate(dateRaw) } : {}),
+        ...(dateRaw ? { date: pastDate(dateRaw) } : {}),
         ...(asStr(rec.description) ? { description: asStr(rec.description) } : {}),
         ...(Number.isFinite(importance) ? { importance } : {}),
         ...(featuredAch.has(id) ? { featured: true } : {}),
@@ -1122,7 +1179,7 @@ export function importV1ToV2(raw: unknown): SheetV2 {
       kind,
       artKey,
       description: asStr(rec.description ?? rec.note ?? rec.reason ?? rec.story),
-      ...(meaningfulRaw ? { meaningfulDate: normalizeIsoDate(meaningfulRaw) } : {}),
+      ...(meaningfulRaw ? { meaningfulDate: pastDate(meaningfulRaw) } : {}),
       ...(Boolean(rec.pinnedToHeader) || headerAlliesSet.has(id) ? { pinnedToHeader: true } : {}),
       ...(Boolean(rec.equippedScene) || (equippedSceneId !== '' && id === equippedSceneId)
         ? { equippedScene: true }
@@ -1189,8 +1246,8 @@ export function importV1ToV2(raw: unknown): SheetV2 {
       const imp = Number(rec.importance);
       return {
         id: asStr(rec.id) || `tl-${idx + 1}`,
-        date: normalizeIsoDate(rec.date ?? rec.startDate),
-        ...(rec.endDate ? { endDate: normalizeIsoDate(rec.endDate) } : {}),
+        date: pastDate(rec.date ?? rec.startDate),
+        ...(rec.endDate ? { endDate: pastDate(rec.endDate) } : {}),
         title,
         category: normalizeTimelineCategory(rec.category),
         ...(asStr(rec.description ?? rec.desc) ? { description: asStr(rec.description ?? rec.desc) } : {}),
@@ -1209,8 +1266,8 @@ export function importV1ToV2(raw: unknown): SheetV2 {
       return {
         id: asStr(rec.id) || `period-${idx + 1}`,
         name,
-        startDate: normalizeIsoDate(rec.startDate ?? rec.date),
-        ...(rec.endDate ? { endDate: normalizeIsoDate(rec.endDate) } : {}),
+        startDate: pastDate(rec.startDate ?? rec.date),
+        ...(rec.endDate ? { endDate: pastDate(rec.endDate) } : {}),
         category: normalizeTimelineCategory(rec.category),
         ...(asStr(rec.description ?? rec.desc) ? { description: asStr(rec.description ?? rec.desc) } : {}),
       };

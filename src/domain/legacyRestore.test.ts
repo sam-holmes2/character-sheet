@@ -33,3 +33,31 @@ describe('legacy allies and achievements replay', () => {
     }
   });
 });
+
+describe('minions in an approved replay (CS-564)', () => {
+  const start = createStarterSheet('2026-12-24');
+  const enemy = start.enemies[0];
+  const other = start.enemies[1];
+  const [batch] = sanitizeReplays([{ id: 'rp_2026-12-24-test-minions', label: 'x', ops: [
+    { type: 'upsertMinion', enemyId: enemy.id, minion: { id: 'minion-legacy-late-night-snacking', name: ' Late night snacking ' } },
+    { type: 'upsertMinion', enemyId: enemy.id, minion: { id: 'minion-legacy-a-named-friend', name: 'Script from a friend', sensitive: true } },
+    { type: 'upsertMinion', enemyId: enemy.id, minion: { id: '../evil', name: 'X' } },
+    { type: 'upsertMinion', enemyId: enemy.id, minion: { id: 'minion-legacy-long', name: 'x'.repeat(121) } },
+    { type: 'upsertMinion', enemyId: '', minion: { id: 'minion-legacy-nowhere', name: 'Nowhere' } },
+  ] }]);
+
+  it('keeps clean minions, trims names and drops bad ids, long names and missing enemies', () => {
+    expect(batch.ops).toEqual([
+      { type: 'upsertMinion', enemyId: enemy.id, minion: { id: 'minion-legacy-late-night-snacking', name: 'Late night snacking' } },
+      { type: 'upsertMinion', enemyId: enemy.id, minion: { id: 'minion-legacy-a-named-friend', name: 'Script from a friend', sensitive: true } },
+    ]);
+  });
+
+  it('lands each minion once however often it replays, and leaves other enemies alone', () => {
+    const once = applySheetOperations(start, batch.ops, '2026-12-24').sheet;
+    const twice = applySheetOperations(once, batch.ops, '2026-12-24').sheet;
+    const mine = twice.enemies.find((e) => e.id === enemy.id)!;
+    expect(mine.minions?.map((m) => m.name)).toEqual([...(enemy.minions ?? []).map((m) => m.name), 'Late night snacking', 'Script from a friend']);
+    expect(twice.enemies.find((e) => e.id === other.id)).toEqual(other);
+  });
+});

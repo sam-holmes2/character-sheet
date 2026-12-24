@@ -1,5 +1,6 @@
 import { ownWindDown, parseHHMM } from './activityMenu';
 import { dueTimeForDate, isQuestDone, openDates, remindsFor } from './questSchedule';
+import { mentionsSensitive } from './egress';
 import type { SheetV2 } from './types';
 
 export const QUEST_NOTIFICATION_ID_BASE = 100_000;
@@ -151,7 +152,7 @@ export interface PlanNotificationOptions {
 }
 
 /** Two weeks, so reminders keep coming if the app is not opened for a while. */
-const REMINDER_DAYS = 14;
+export const REMINDER_DAYS = 14;
 const MAX_PLANNED_QUESTS = 60;
 
 /** Pure notification schedule derived from the current sheet, user prefs, and local time. */
@@ -167,6 +168,7 @@ export function planNotifications(
   const todayIso = nowLocal.slice(0, 10);
 
   if (prefs.questsEnabled) {
+    const namesHidden = mentionsSensitive(sheet);
     const due = sheet.quests
       .filter((quest) => !quest.parentId && remindsFor(quest) && (quest.dueTime || quest.dueTimeByWeekday))
       .flatMap((quest) => openDates(quest, todayIso, REMINDER_DAYS).map((dateIso) => ({ quest, dateIso, atMs: localDateTimeMs(dateIso, dueTimeForDate(quest, dateIso) ?? '') ?? 0 })))
@@ -189,7 +191,7 @@ export function planNotifications(
           ? { title: `${together.length} quests to do now`, body: together.map((item) => item.quest.title).join(', '), route: { kind: 'quests', questIds: together.map((item) => item.quest.id) } }
           : { title: quest.title, body: quest.nextStep || 'Quest reminder from Character Sheet', route: { kind: 'quest', questId: quest.id } }),
         atMs,
-        ...(together.some((item) => item.quest.sensitive) ? { sensitive: true } : {}),
+        ...(together.some(({ quest: q }) => q.sensitive || namesHidden(`${q.title}\n${q.nextStep ?? ''}`)) ? { sensitive: true } : {}),
       });
     }
   }

@@ -3,8 +3,11 @@
  * time, workouts, rest, completed quests, timeline events) and Subjective (how it felt: the
  * 4-Element Check-in and its notes). Pure; reads only the sheet.
  */
+import { dayOf } from './localDay';
+import { addDays } from './recurrence';
 import { minutesByMode, modeSegments, type ModeId } from './modeInference';
 import type { SheetV2, MeasureId, TimelineEvent } from './types';
+import { isWorkoutDone } from './workout';
 
 /** The 4-Element Check-in, in element order (Air, Fire, Earth, Water), named by class role as in Check-in. */
 export const FOUR_ELEMENTS: readonly { id: MeasureId; label: string; color: string }[] = [
@@ -32,12 +35,12 @@ export interface PeriodActivity {
   };
 }
 
-const inWindow = (iso: string | undefined, start: string, end: string) => !!iso && iso.slice(0, 10) >= start && iso.slice(0, 10) <= end;
+const inWindow = (iso: string | undefined, start: string, end: string) => !!iso && dayOf(iso) >= start && dayOf(iso) <= end;
 const localMs = (iso: string) => new Date(`${iso}T00:00:00`).getTime();
 
 export function periodActivity(sheet: SheetV2, start: string, end: string, nowMs = Date.now()): PeriodActivity {
   const fromMs = localMs(start);
-  const toMs = Math.min(nowMs, localMs(end) + 86_400_000);
+  const toMs = Math.min(nowMs, localMs(addDays(end, 1)));
   const minutes = minutesByMode(modeSegments(sheet.modeLog ?? [], fromMs, toMs));
   const modeMinutes = (Object.entries(minutes) as [ModeId, number][])
     .filter(([mode, m]) => m > 0 && mode !== 'Sleep')
@@ -71,7 +74,7 @@ export function periodActivity(sheet: SheetV2, start: string, end: string, nowMs
     end,
     objective: {
       modeMinutes,
-      workouts: (sheet.workoutLog ?? []).filter((w) => inWindow(w.date, start, end)).length,
+      workouts: (sheet.workoutLog ?? []).filter((w) => isWorkoutDone(w) && inWindow(w.date, start, end)).length,
       restMinutes,
       questsCompleted,
       questCompletions: questsCompleted.reduce((a, q) => a + q.count, 0),

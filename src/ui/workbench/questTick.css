@@ -1,0 +1,15 @@
+/* CS-53: one tick per Quest; the explicit outcomes open from it on hold or right-click. */
+.cs-quest-tick { position:relative }
+.cs-quest-tick-menu {
+  position:absolute; z-index:30; top:calc(100% + 4px); right:0;
+  display:grid; gap:4px; padding:6px; min-width:9.5rem;
+  background:#16110d; border:1px solid #b18b5f; border-radius:6px; box-shadow:0 6px 18px #000a;
+}
+.cs-quest-side .cs-quest-tick-menu .cs-outcome-btn {
+  width:100%!important; height:auto!important; min-height:40px!important; justify-content:flex-start;
+  display:flex; flex-direction:row; align-items:center; gap:.5rem; padding:0 .6rem; font-size:1rem; border-radius:4px;
+}
+/* CS-558: an untouched tick is an empty circle; pointing at it shows a faint tick. */
+.cs-quest-side .cs-outcome-btn.o-none { color:#8ee8ac; border-color:rgba(214,196,160,.45) }
+.cs-quest-side .cs-outcome-btn.o-none:hover .cs-outcome-glyph::after { content:'✓'; opacity:.35 }
+.cs-quest-tick-late { font-size:1rem; color:var(--cs-quest-gold); white-space:nowrap }

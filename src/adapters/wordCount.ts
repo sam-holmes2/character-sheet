@@ -1,3 +1,4 @@
+import { dayOf } from '../domain/localDay';
 import { addDaysIso } from '../domain/belts';
 import type { SheetV2 } from '../domain/types';
 import {
@@ -53,7 +54,7 @@ export class LocalDevWordCountAdapter implements WordCountAdapter {
     let flight = clientInflight.get(days);
     if (!flight) {
       flight = (async () => {
-        const res = await fetch(`/__local-word-counts.json?days=${days}`);
+        const res = await fetch(`/__local-word-counts.json?days=${days}`, { signal: AbortSignal.timeout(120_000) });
         if (!res.ok) return new Map<string, DailyWordCountEntry>();
         const data = (await res.json()) as { days?: DailyWordCountEntry[] };
         const byDate = new Map((data.days ?? []).map((d) => [d.date, d]));
@@ -100,7 +101,7 @@ export function mergeSheetWritingIntoDailyCounts(
   const sheetSamples: WordSample[] = [];
 
   for (const item of sheet.rawLog) {
-    const date = item.at.slice(0, 10);
+    const date = dayOf(item.at);
     const words = countWords(item.text);
     if (words > 0) sheetSamples.push({ date, words });
   }

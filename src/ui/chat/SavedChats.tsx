@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { deleteChat, listChats, saveChat, savePastedChat, type LoggedChat } from '../../adapters/chatLog';
+import { deleteChat, listChats, saveChat, savePastedChat, type LoggedChat, type LoggedMessage } from '../../adapters/chatLog';
+import { describeOffer, offerIsOnSheet } from '../../domain/chatChanges';
+import type { SheetV2 } from '../../domain/types';
+import { useSheetStore } from '../../state/useSheetStore';
 import { GrowingTextarea } from '../components/GrowingTextarea';
 import './savedChats.css';
 
@@ -43,10 +46,20 @@ export function useSavedChats(chats: readonly LiveChat[], enabled: boolean): boo
   return ok;
 }
 
+/** What the app knows about a reply, so an old "Added!" is never the only word on it. */
+const appTold = (m: LoggedMessage, sheet: SheetV2): string[] => [
+  ...(m.app ?? []),
+  ...(m.offered ?? []).flatMap((op) => {
+    const line = describeOffer(op, m.offered!, sheet);
+    return line ? [`${line} (${offerIsOnSheet(op, sheet) ? 'done' : 'not on your sheet now'})`] : [];
+  }),
+];
+
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 /** The player's own past chats: read, delete, or bring one in from another AI app. */
 export function SavedChats({ saving, onDeleted }: { saving: boolean; onDeleted?: (id: string) => void }) {
+  const { sheet } = useSheetStore();
   const [open, setOpen] = useState(false);
   const [chats, setChats] = useState<LoggedChat[]>([]);
   const [readingId, setReadingId] = useState<string | null>(null);
@@ -88,6 +101,7 @@ export function SavedChats({ saving, onDeleted }: { saving: boolean; onDeleted?:
                   <time dateTime={m.at}>{when(m.at)}</time>
                   <br />
                   {m.text}
+                  {appTold(m, sheet).map((line) => <span key={line} className="cs-saved-chat-app">{line}</span>)}
                 </p>
               ))}
               <button

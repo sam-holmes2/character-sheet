@@ -1,8 +1,13 @@
+import { NEWER_SHEET } from './driveWords';
 import {
   OP_EGRESS,
   applyRecord,
+  compareRecords,
+  holdsAllSince,
+  keptFrom,
   makeRecord,
   materialise,
+  nextBase,
   toCheckpoint,
   type Checkpoint,
   type OpRecord,
@@ -10,6 +15,8 @@ import {
 } from '../domain/opLog';
 import { applySheetOperations, type ActionResult } from '../domain/actions';
 import { SYNC_KEYS, toSyncPayload } from '../domain/egress';
+import { dayOf } from '../domain/localDay';
+import { asV204, LATER_KEYS, laterRowsOp, opsForLog, putRight, replayLater } from '../domain/olderSync';
 import {
   BAD,
   SHAPES,
@@ -74,6 +81,8 @@ export function wrap<T>(payload: T): Envelope<T> {
 /** Parses an envelope at the boundary; anything else is refused rather than guessed at. */
 export function unwrap(text: string): unknown {
   const parsed = JSON.parse(text) as Partial<Envelope<unknown>>;
+  // A later form of the file is not damage, so nothing here may write over it.
+  if (typeof parsed?.v === 'number' && parsed.v > 1) throw new Error(NEWER_SHEET);
   if (parsed?.v !== 1 || parsed.enc !== 'none' || !('payload' in parsed)) {
     throw new Error('Unsupported Drive envelope');
   }
@@ -105,8 +114,10 @@ type RowsWithId = { [K in keyof SheetV2]-?: NonNullable<SheetV2[K]> extends { id
 const ID_LISTS: Readonly<Record<RowsWithId, true>> = {
   earnedTitles: true,
   skills: true,
+  retiredSkills: true,
   enemies: true,
   quests: true,
+  questBin: true,
   calendarEvents: true,
   inbox: true,
   rawLog: true,
@@ -145,11 +156,16 @@ const revertPatch: Parse = (v, strict) => {
 
 /** What each synced op must carry. A new op, or a new field on one, fails typecheck until it is listed. */
 const OP_SHAPES: { readonly [K in SyncOpType]: Shape<Omit<Op<K>, 'type'>> } = {
-  checkIn: { patch: need(obj(SHAPES.measures)), note: opt(str), dateIso: opt(day) },
+  checkIn: { patch: need(obj(SHAPES.measures)), note: opt(str), dateIso: opt(day), only: opt(bool) },
   toggleQuestDone: { questId: need(id), dateIso: opt(day) },
   setQuestDone: { questId: need(id), dateIso: opt(day), done: need(bool) },
   appendInboxEntry: { text: need(str), parentId: opt(str) },
-  revert: { patches: need(list(revertPatch)) },
+  // A change from a newer version still than this one is left out, and its patches are used, as v2.0.4 does.
+  revert: {
+    patches: need(list(revertPatch)),
+    change: opt((v) => { const op = parseOp(v, true); return op === BAD ? undefined : op; }),
+    copyOnly: opt(oneOf([true])),
+  },
   submitInboxOutline: {
     nodes: need(list(obj<OutlineNode>({ id: need(id), text: need(str), depth: need(num) }))),
     atIso: opt(instant),
@@ -165,6 +181,7 @@ const OP_SHAPES: { readonly [K in SyncOpType]: Shape<Omit<Op<K>, 'type'>> } = {
   removeImportBatch: { batch: need(str) },
   mergeQuests: { targetId: need(id), sourceIds: need(list(id)) },
   removeQuest: { questId: need(id) },
+  restoreQuest: { questId: need(id) },
   updateQuest: { questId: need(id), patch: need(questPatch) },
   shiftQuestOccurrence: {
     questId: need(id),
@@ -183,7 +200,7 @@ const OP_SHAPES: { readonly [K in SyncOpType]: Shape<Omit<Op<K>, 'type'>> } = {
   },
   upsertMinion: { enemyId: need(id), minion: need(obj(SHAPES.minion)) },
   removeMinion: { enemyId: need(id), minionId: need(id) },
-  removeRow: { targetKind: need(oneOf(['skill', 'enemy', 'achievement'])), id: need(id) },
+  removeRow: { targetKind: need(oneOf(['skill', 'enemy', 'achievement', 'title'])), id: need(id) },
   editDetails: {
     targetKind: need(oneOf(['ally', 'item', 'achievement', 'event', 'period'])),
     id: need(id),
@@ -201,15 +218,15 @@ const OP_SHAPES: { readonly [K in SyncOpType]: Shape<Omit<Op<K>, 'type'>> } = {
   setTitle: { title: need(str) },
   upsertTitle: { title: need(obj(SHAPES.earnedTitle)) },
   wearTitle: { titleId: need(orNull(str)) },
-  togglePin: { targetKind: need(pinKind), id: need(id) },
-  toggleSensitive: { targetKind: need(pinKind), id: need(id) },
+  togglePin: { targetKind: need(pinKind), id: need(id), on: opt(bool) },
+  toggleSensitive: { targetKind: need(pinKind), id: need(id), on: opt(bool) },
   markInboxStatus: { entryId: need(id), status: need(oneOf(['pending', 'triaged', 'chatted'])), resolutionNote: opt(str) },
   removeInboxEntry: { entryId: need(id) },
   setFeaturedAchievement: { achievementId: need(id) },
   upsertAchievement: { achievement: need(obj<Op<'upsertAchievement'>['achievement']>(achievementFields)) },
   upsertAlly: { ally: need(obj<Op<'upsertAlly'>['ally']>({ ...SHAPES.ally, id: opt(str) })) },
   removeAlly: { allyId: need(id) },
-  togglePinAlly: { allyId: need(id) },
+  togglePinAlly: { allyId: need(id), on: opt(bool) },
   pinHeaderAlly: {
     name: need(str),
     fallback: opt(
@@ -252,9 +269,19 @@ const parseOp: Parse = (raw) => {
   const type = (raw as { type?: unknown } | null)?.type;
   if (typeof type !== 'string' || !Object.hasOwn(OP_SHAPES, type)) return BAD;
   const op = obj(OP_SHAPES[type as SyncOpType] as Shape<object>)(raw, true);
-  if (op !== BAD && type === 'updateQuest') delete (op as { patch: { id?: unknown } }).patch.id; // a patch never renames
+  if (op !== BAD && type === 'updateQuest') {
+    const { patch } = op as { patch: Record<string, unknown> };
+    delete patch.id; // a patch never renames
+    for (const k of Object.keys(patch)) patch[k] ??= undefined;
+  }
   return op;
 };
+
+/** A change as it would be synced, or nothing when part of it is missing or odd. */
+export function readOp(raw: unknown): SheetOperation | undefined {
+  const op = parseOp(raw, true);
+  return op === BAD ? undefined : (op as SheetOperation);
+}
 
 /** It keys the per-device cursor and names a Drive folder, so it is never `__proto__` or a path. */
 const deviceKey: Parse = (v) => (typeof v === 'string' && /^[\w-]{1,80}$/.test(v) && !(v in {}) ? v : BAD);
@@ -281,12 +308,25 @@ function parseCheckpoint(raw: unknown): Checkpoint {
   const cp = raw as Partial<Checkpoint> | null;
   const sheet = cp?.sheet;
   if (!sheet || typeof sheet !== 'object') throw new Error('Drive checkpoint refused: it has no sheet');
+  if (typeof sheet.version === 'number' && sheet.version > 2) throw new Error(NEWER_SHEET);
   const missing = missingSheetPart(sheet as Record<string, unknown>);
   if (missing) throw new Error(`Drive checkpoint refused: ${missing}`);
   const cursor = dict(whole(0, Number.MAX_SAFE_INTEGER))(cp.opsCursor ?? {}, true);
   if (cursor === BAD) throw new Error('Drive checkpoint refused: its ops cursor is malformed');
-  return { sheet, opsCursor: cursor as Checkpoint['opsCursor'] };
+  const knows = Array.isArray(cp.knows) ? LATER_KEYS.filter((k) => cp.knows!.includes(k)) : [];
+  const base = cp.base;
+  const baseCursor = base && dict(whole(0, Number.MAX_SAFE_INTEGER))(base.opsCursor ?? {}, true);
+  const usable = !!base?.sheet && baseCursor !== BAD && !missingSheetPart(base.sheet as Record<string, unknown>);
+  return {
+    sheet,
+    opsCursor: cursor as Checkpoint['opsCursor'],
+    knows,
+    ...(cp.unchecked === true ? { unchecked: true } : {}),
+    ...(usable ? { base: { sheet: base!.sheet, opsCursor: baseCursor as Checkpoint['opsCursor'] } } : {}),
+  };
 }
+
+const unknownTo = (cp: Checkpoint): string[] => LATER_KEYS.filter((k) => !cp.knows?.includes(k));
 
 function withSafeLinks<T>(quest: T): T {
   const raw = (quest as { links?: unknown } | null)?.links;
@@ -330,6 +370,67 @@ function cleanStored(state: OpSyncState): OpSyncState {
 }
 
 /** Shard text -> records; bad or local-only lines are dropped, never applied. */
+/** A backup restored on v2.0.4 can bring back a Quest that is still in the bin here. The list wins. */
+function listedOnce(sheet: Partial<SheetV2>): Partial<SheetV2> {
+  const listed = new Set(sheet.quests?.map((q) => q.id));
+  return sheet.questBin ? { ...sheet, questBin: sheet.questBin.filter((b) => !listed.has(b.id)) } : sheet;
+}
+
+const latestOf = (latest: string | undefined, recs: readonly OpRecord[]): string | undefined =>
+  recs.reduce((max, r) => (!max || r.at > max ? r.at : max), latest);
+
+/** The sheet in a shared copy about to be replaced, or null when it is too damaged to open. */
+function sheetIn(text: string): Partial<SheetV2> | null {
+  try {
+    return parseCheckpoint(unwrap(text)).sheet;
+  } catch {
+    return null;
+  }
+}
+
+/** How far each device's changes go in a shared copy about to be replaced. Null when it is too damaged to say. */
+function countsIn(text: string): Checkpoint['opsCursor'] | null {
+  let held: Partial<Checkpoint> | null;
+  try {
+    held = unwrap(text) as Partial<Checkpoint> | null;
+  } catch (err) {
+    if (String(err).includes(NEWER_SHEET)) throw err;
+    return null;
+  }
+  const version = (held?.sheet as { version?: unknown } | undefined)?.version;
+  if (typeof version === 'number' && version > 2) throw new Error(NEWER_SHEET);
+  const cursor = held?.opsCursor && dict(whole(0, Number.MAX_SAFE_INTEGER))(held.opsCursor, true);
+  return !cursor || cursor === BAD ? null : (cursor as Checkpoint['opsCursor']);
+}
+
+/** The same counts worked out from the log, including changes this version cannot read. */
+function countsInLog(texts: string[]): Checkpoint['opsCursor'] {
+  const counts: Checkpoint['opsCursor'] = {};
+  for (const line of texts.flatMap((t) => t.split('\n'))) {
+    if (!line.trim()) continue;
+    try {
+      const raw = unwrap(line) as Partial<OpRecord> | null;
+      if (typeof raw?.deviceId === 'string' && Number.isSafeInteger(raw.seq)) counts[raw.deviceId] = Math.max(counts[raw.deviceId] ?? 0, raw.seq!);
+    } catch {
+      // a torn or foreign line holds no count
+    }
+  }
+  return counts;
+}
+
+/** True when a line past the shared copy names a change this version cannot read. A torn line does not count. */
+function hasUnread(text: string, cursor: Checkpoint['opsCursor']): boolean {
+  return text.split('\n').some((line) => {
+    if (!line.trim()) return false;
+    try {
+      const raw = unwrap(line) as Partial<OpRecord> | null;
+      return typeof raw?.deviceId === 'string' && typeof raw.seq === 'number' && raw.seq > (cursor[raw.deviceId] ?? 0) && !parseRecord(raw);
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function parseShard(text: string): OpRecord[] {
   const out: OpRecord[] = [];
   for (const line of text.split('\n')) {
@@ -351,7 +452,10 @@ export function shardName(rec: OpRecord): string {
 /** The last line of defence before a record leaves the device. */
 export function serialiseForShard(rec: OpRecord): string {
   if (OP_EGRESS[rec.op.type] !== 'sync') throw new Error(`Refusing to push local-only op ${rec.op.type}`);
-  return JSON.stringify(wrap(rec));
+  const { op } = rec;
+  // JSON leaves out a field a change empties, so the other device would keep the old date. Null is read as empty everywhere.
+  const sent = op.type === 'updateQuest' ? { ...rec, op: { ...op, patch: Object.fromEntries(Object.entries(op.patch).map(([k, v]) => [k, v ?? null])) } } : rec;
+  return JSON.stringify(wrap(sent));
 }
 
 // ---------------------------------------------------------------- transport
@@ -427,6 +531,8 @@ export interface OpSyncState {
   checkpointEtag: string | null;
   /** Shard listing cursor. */
   pulledAfter: string | null;
+  /** The latest time on any change seen here, so one made now sorts after it even if this clock is behind. */
+  latest?: string;
   /** Set by rebase (Import / Reset): the next sync overwrites Drive's checkpoint with ours. */
   forceCheckpoint?: boolean;
 }
@@ -450,7 +556,7 @@ export function freshState(baseline: SheetV2, deviceId: string = newDeviceId()):
     seq: 0,
     outbox: [],
     known: [],
-    checkpoint: { sheet: toSyncPayload(baseline), opsCursor: {} },
+    checkpoint: { sheet: toSyncPayload(baseline), opsCursor: {}, knows: LATER_KEYS },
     checkpointEtag: null,
     pulledAfter: null,
   };
@@ -499,6 +605,8 @@ export class IndexedDbOpSyncStore implements OpSyncStore {
       tx.objectStore(IndexedDbOpSyncStore.STORE).put(state, 'v1');
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      // A full device aborts without an error. Left waiting, no later save could ever start.
+      tx.onabort = () => reject(tx.error);
     });
   }
 }
@@ -519,6 +627,12 @@ export interface SyncResult {
 
 export class OpSyncEngine {
   private saving: Promise<void> = Promise.resolve();
+  /** The sheet an Import, Restore or Reset put here last. A sync that started before it must not finish with older data. */
+  private replacedBy: SheetV2 | null = null;
+  /** Told after each save whether it landed. One that did not is lost if the app closes before the next that does. */
+  onSaved?: (ok: boolean) => void;
+  /** Given a shared sheet this device has not seen, before a restore here writes over it. */
+  onReplacing?: (sheet: Partial<SheetV2>) => Promise<void>;
 
   private constructor(
     private state: OpSyncState,
@@ -557,31 +671,53 @@ export class OpSyncEngine {
     seq: number,
     at: string,
     day: string,
-  ): { result: ActionResult; rec: OpRecord | null } {
+  ): { result: ActionResult; recs: OpRecord[] } {
     const op = withSafeOpLinks(rawOp);
     if (OP_EGRESS[op.type] !== 'sync') {
-      return { result: applySheetOperations(sheet, [op], day), rec: null };
+      return { result: applySheetOperations(sheet, [op], day), recs: [] };
     }
     const rec = makeRecord(this.state.deviceId, seq, op, sheet, at, day);
-    return { result: applyRecord(sheet, rec), rec };
+    const result = applyRecord(sheet, rec);
+    const recs = opsForLog(rec.op, sheet, result.sheet).map((logged, i) => makeRecord(this.state.deviceId, seq + i, logged, sheet, at, day));
+    return { result, recs };
   }
 
-  record(sheet: SheetV2, op: SheetOperation, at: string, day: string): ActionResult {
-    const { result, rec } = this.applyOne(sheet, op, this.state.seq + 1, at, day);
-    if (rec) {
-      this.state = {
-        ...this.state,
-        seq: rec.seq,
-        outbox: [...this.state.outbox, rec],
-        known: [...this.state.known, rec],
-      };
-      this.persist();
-    }
+  /** `at`, or just after the latest change seen if this clock is behind it. A clock over a day fast is not followed. */
+  private after(at: string): string {
+    const latest = this.state.latest;
+    const ahead = latest ? Date.parse(latest) - Date.parse(at) : -1;
+    return ahead >= 0 && ahead < 86_400_000 ? new Date(Date.parse(latest!) + 1).toISOString() : at;
+  }
+
+  record(sheet: SheetV2, op: SheetOperation, time: string, day: string): ActionResult {
+    const at = this.after(time);
+    const { result, recs } = this.applyOne(sheet, op, this.state.seq + 1, at, day);
+    this.log(recs);
     return result;
   }
 
+  private log(recs: readonly OpRecord[]): void {
+    if (recs.length === 0) return;
+    this.state = {
+      ...this.state,
+      seq: recs[recs.length - 1].seq,
+      outbox: [...this.state.outbox, ...recs],
+      known: [...this.state.known, ...recs],
+      latest: latestOf(this.state.latest, recs),
+    };
+    this.persist();
+  }
+
+  /** Logs rows that came with a whole sheet, not from a change, so the log still holds everything v2.0.4 would leave out. */
+  private logLaterRows(before: Partial<SheetV2>, after: Partial<SheetV2>): void {
+    const op = laterRowsOp(before, after);
+    const at = this.after(new Date().toISOString());
+    if (op) this.log([makeRecord(this.state.deviceId, this.state.seq + 1, op, after as SheetV2, at, dayOf(at))]);
+  }
+
   /** Several ops as one user action: one result, aggregated like applySheetOperations, persisted once. */
-  recordAll(sheet: SheetV2, ops: readonly SheetOperation[], at: string, day: string): ActionResult {
+  recordAll(sheet: SheetV2, ops: readonly SheetOperation[], time: string, day: string): ActionResult {
+    const at = this.after(time);
     let current = sheet;
     let xpGained = 0;
     let leveledUp = false;
@@ -589,25 +725,15 @@ export class OpSyncEngine {
     let seq = this.state.seq;
     const added: OpRecord[] = [];
     for (const op of ops) {
-      const { result: step, rec } = this.applyOne(current, op, seq + 1, at, day);
-      if (rec) {
-        seq = rec.seq;
-        added.push(rec);
-      }
+      const { result: step, recs } = this.applyOne(current, op, seq + 1, at, day);
+      seq += recs.length;
+      added.push(...recs);
       current = step.sheet;
       xpGained += step.xpGained;
       leveledUp = leveledUp || step.leveledUp;
       if (!notices.includes(step.notice)) notices.push(step.notice);
     }
-    if (added.length > 0) {
-      this.state = {
-        ...this.state,
-        seq,
-        outbox: [...this.state.outbox, ...added],
-        known: [...this.state.known, ...added],
-      };
-      this.persist();
-    }
+    this.log(added);
     return {
       sheet: current,
       undoSnapshot: sheet,
@@ -623,6 +749,7 @@ export class OpSyncEngine {
    * unpushed local records are dropped. The UI warns before calling this.
    */
   rebase(sheet: SheetV2): void {
+    const before = materialise(this.state.checkpoint, this.state.known, null).sheet;
     const opsCursor = { ...this.state.checkpoint.opsCursor };
     for (const rec of this.state.known) opsCursor[rec.deviceId] = Math.max(opsCursor[rec.deviceId] ?? 0, rec.seq);
     opsCursor[this.state.deviceId] = Math.max(opsCursor[this.state.deviceId] ?? 0, this.state.seq);
@@ -630,9 +757,11 @@ export class OpSyncEngine {
       ...this.state,
       outbox: [],
       known: [],
-      checkpoint: { sheet: toSyncPayload(sheet), opsCursor },
+      checkpoint: { sheet: toSyncPayload(sheet), opsCursor, knows: LATER_KEYS },
       forceCheckpoint: true,
     };
+    this.logLaterRows(before, sheet);
+    this.replacedBy = sheet;
     this.persist();
   }
 
@@ -642,13 +771,17 @@ export class OpSyncEngine {
    */
   joinShared(): void {
     this.state = freshState(this.state.checkpoint.sheet as SheetV2);
+    this.replacedBy = this.state.checkpoint.sheet as SheetV2;
     this.persist();
   }
 
   /** Serialised writes, so a slow save can never land after a newer one. */
   private persist(): Promise<void> {
     const snapshot = this.state;
-    this.saving = this.saving.then(() => this.store.save(snapshot)).catch(() => undefined);
+    this.saving = this.saving
+      .then(() => this.store.save(snapshot))
+      .then(() => true, () => false)
+      .then((ok) => this.onSaved?.(ok));
     return this.saving;
   }
 
@@ -657,11 +790,48 @@ export class OpSyncEngine {
     return this.saving;
   }
 
+  /** Counts for every other device. This one's own are known, and it may have changed things since the restore. */
+  private async countLog(): Promise<Checkpoint['opsCursor']> {
+    const texts: string[] = [];
+    for (const shard of await this.drive.listShards(null)) texts.push((await this.drive.readShard(shard.name)) ?? '');
+    const { [this.state.deviceId]: _own, ...others } = countsInLog(texts);
+    return others;
+  }
+
+  private async push(): Promise<number> {
+    let pushed = 0;
+    const groups = new Map<string, OpRecord[]>();
+    for (const rec of this.state.outbox) {
+      const name = shardName(rec);
+      groups.set(name, [...(groups.get(name) ?? []), rec]);
+    }
+    for (const [name, recs] of groups) {
+      await this.drive.appendShard(name, recs.map(serialiseForShard));
+      const done = new Set(recs.map((r) => r.id));
+      this.state = { ...this.state, outbox: this.state.outbox.filter((r) => !done.has(r.id)) };
+      pushed += recs.length;
+      await this.persist();
+    }
+    return pushed;
+  }
+
   /** Push the outbox, pull other devices' shards, rebuild the sheet, then try to compact. */
   async sync(local: SheetV2): Promise<SyncResult> {
+    for (;;) {
+      this.replacedBy = null;
+      const result = await this.syncOnce(local);
+      if (result) return result;
+      local = this.replacedBy ?? local; // replaced while that ran: start again from what is here now
+    }
+  }
+
+  /** Null when the sheet was replaced while this ran. Nothing read before that is kept. */
+  private async syncOnce(local: SheetV2): Promise<SyncResult | null> {
+    const replaced = () => this.replacedBy !== null;
     let pushed = 0;
     let pulled = 0;
     let online = true;
+    let corrected = false; // the shared copy needs writing again even if nothing new came
     let error: string | undefined;
     const fail = (err: unknown) => {
       online = false;
@@ -670,31 +840,34 @@ export class OpSyncEngine {
 
     // 1. Push: group by shard, append, clear only what was written.
     try {
-      const groups = new Map<string, OpRecord[]>();
-      for (const rec of this.state.outbox) {
-        const name = shardName(rec);
-        groups.set(name, [...(groups.get(name) ?? []), rec]);
-      }
-      for (const [name, recs] of groups) {
-        await this.drive.appendShard(name, recs.map(serialiseForShard));
-        const done = new Set(recs.map((r) => r.id));
-        this.state = { ...this.state, outbox: this.state.outbox.filter((r) => !done.has(r.id)) };
-        pushed += recs.length;
-        await this.persist();
-      }
+      pushed += await this.push();
     } catch (err) {
       fail(err);
     }
+    if (replaced()) return null;
 
     // 2. Pull: newer checkpoint first, then shards changed since the last pull.
     if (online) {
       try {
         let remote = await this.drive.readCheckpoint();
+        if (replaced()) return null;
         if (this.state.forceCheckpoint) {
+          // What that copy already holds is replaced too, so it must not be played back on top of ours.
+          const theirs = remote ? (countsIn(remote.text) ?? (await this.countLog())) : {};
+          if (replaced()) return null;
+          const opsCursor = { ...this.state.checkpoint.opsCursor };
+          for (const [device, seq] of Object.entries(theirs)) opsCursor[device] = Math.max(opsCursor[device] ?? 0, seq);
+          this.state = { ...this.state, checkpoint: { ...this.state.checkpoint, opsCursor } };
+          if (remote && remote.etag !== this.state.checkpointEtag) {
+            const unseen = sheetIn(remote.text);
+            if (unseen) await this.onReplacing?.(unseen);
+            if (replaced()) return null;
+          }
           // Import / Reset: our checkpoint replaces Drive's, whatever it holds.
           const ok = await this.drive.writeCheckpoint(JSON.stringify(wrap(this.state.checkpoint)), remote?.etag ?? null);
           if (ok) {
             remote = await this.drive.readCheckpoint();
+            if (replaced()) return null;
             this.state = { ...this.state, checkpointEtag: remote?.etag ?? null, forceCheckpoint: false };
           }
         }
@@ -703,43 +876,73 @@ export class OpSyncEngine {
         } else if (!remote) {
           // First device ever: its pre-op baseline becomes the shared checkpoint.
           if (await this.drive.writeCheckpoint(JSON.stringify(wrap(this.state.checkpoint)), null)) {
-            this.state = { ...this.state, checkpointEtag: (await this.drive.readCheckpoint())?.etag ?? null };
+            const etag = (await this.drive.readCheckpoint())?.etag ?? null;
+            if (replaced()) return null;
+            this.state = { ...this.state, checkpointEtag: etag };
+            this.logLaterRows({}, this.state.checkpoint.sheet);
+            pushed += await this.push();
           }
-        } else if (remote.etag !== this.state.checkpointEtag) {
-          this.adoptCheckpoint(parseCheckpoint(unwrap(remote.text)), remote.etag);
+        } else if (remote.etag !== this.state.checkpointEtag || unknownTo(this.state.checkpoint).length > 0) {
+          const shared = parseCheckpoint(unwrap(remote.text));
+          const cp = await this.checked(shared, replaced);
+          if (!cp) return null;
+          this.adoptCheckpoint(cp, remote.etag);
+          corrected = cp !== shared;
+          pushed += await this.push();
         }
+        // Updated from a version that did not keep them: read the log again from the start.
+        if (!holdsAllSince(this.state.checkpoint, this.state.known)) this.state = { ...this.state, pulledAfter: null };
         const shards = await this.drive.listShards(this.state.pulledAfter);
+        const kept = keptFrom(this.state.checkpoint);
         const seen = new Set(this.state.known.map((r) => r.id));
         const fresh: OpRecord[] = [];
         let newest = this.state.pulledAfter;
+        let held: string | null = null;
         for (const shard of shards) {
           const text = await this.drive.readShard(shard.name);
+          if (hasUnread(text ?? '', this.state.checkpoint.opsCursor) && (held === null || shard.modified < held)) held = shard.modified;
           for (const rec of parseShard(text ?? '')) {
-            if (seen.has(rec.id) || rec.seq <= (this.state.checkpoint.opsCursor[rec.deviceId] ?? 0)) continue;
+            if (seen.has(rec.id) || rec.seq <= (kept[rec.deviceId] ?? 0)) continue;
             seen.add(rec.id);
             fresh.push(rec);
           }
           if (newest === null || shard.modified > newest) newest = shard.modified;
         }
-        pulled = fresh.length;
-        this.state = { ...this.state, known: [...this.state.known, ...fresh], pulledAfter: newest };
+        if (replaced()) return null;
+        // A change this version cannot read yet: look at that file again next time, or an update would never see it.
+        // Files before it are done with, so one line that can never be read does not have them all read every time.
+        if (held !== null) {
+          const until = held;
+          newest = shards.reduce((last, s) => (s.modified < until && (last === null || s.modified > last) ? s.modified : last), this.state.pulledAfter);
+        }
+        pulled = fresh.filter((r) => r.seq > (this.state.checkpoint.opsCursor[r.deviceId] ?? 0)).length;
+        this.state = { ...this.state, known: [...this.state.known, ...fresh], pulledAfter: newest, latest: latestOf(this.state.latest, fresh) };
         await this.persist();
       } catch (err) {
         fail(err);
       }
     }
 
+    if (replaced()) return null;
+
     // 3. Rebuild from checkpoint + every known record (works offline too).
     const built = materialise(this.state.checkpoint, this.state.known, local);
 
     // 4. Compact: only records already in Drive may be folded into the checkpoint.
     let compacted = false;
-    if (online && this.state.outbox.length === 0 && built.applied > 0) {
-      const next = toCheckpoint(built);
+    if (online && this.state.outbox.length === 0 && (built.applied > 0 || corrected)) {
+      const soon = new Date(Date.now() + 86_400_000).toISOString(); // a clock further ahead than this is wrong
+      const now = this.state.latest && this.state.latest < soon ? this.state.latest : soon;
+      const next: Checkpoint = {
+        ...toCheckpoint(built),
+        ...(this.state.checkpoint.unchecked ? { unchecked: true } : {}),
+        base: nextBase(this.state.checkpoint, this.state.known, now),
+      };
       try {
         const ok = await this.drive.writeCheckpoint(JSON.stringify(wrap(next)), this.state.checkpointEtag);
         if (ok) {
           const remote = await this.drive.readCheckpoint();
+          if (replaced()) return null;
           this.adoptCheckpoint(next, remote?.etag ?? null);
           await this.persist();
           compacted = true;
@@ -747,6 +950,7 @@ export class OpSyncEngine {
       } catch {
         // keep the records; compaction retries next sync
       }
+      if (replaced()) return null;
     }
 
     return {
@@ -769,13 +973,46 @@ export class OpSyncEngine {
     return materialise(this.state.checkpoint, this.state.known, local).sheet;
   }
 
+  /**
+   * A shared copy written by v2.0.4 has lost the parts it does not know, and made some changes its own way. A device that
+   * holds every change since the last good copy works both out again. Any other, such as one just joining, rebuilds the lost
+   * parts from the log and marks the copy as unchecked.
+   */
+  private async checked(cp: Checkpoint, replaced: () => boolean): Promise<Checkpoint | null> {
+    const keys = unknownTo(cp);
+    const mine = this.state.checkpoint;
+    if (keys.length === 0 && (!cp.unchecked || mine.unchecked)) return cp;
+    const covered: OpRecord[] = [];
+    for (const shard of await this.drive.listShards(null)) {
+      for (const rec of parseShard((await this.drive.readShard(shard.name)) ?? '')) {
+        if (rec.seq <= (cp.opsCursor[rec.deviceId] ?? 0)) covered.push(rec);
+      }
+    }
+    if (replaced()) return null;
+    const ops = covered.sort(compareRecords).map((r) => r.op);
+    if (!this.neverSynced && unknownTo(mine).length === 0) {
+      const real = materialise(mine, covered, null);
+      if (Object.entries(cp.opsCursor).every(([device, seq]) => (real.opsCursor[device] ?? 0) >= seq)) {
+        const older = materialise({ ...mine, base: undefined }, covered.map((r) => ({ ...r, op: asV204(r.op) })), null).sheet;
+        const lost = replayLater([real.sheet], [], keys);
+        this.logLaterRows(replayLater([], ops, keys), lost);
+        return { sheet: listedOnce({ ...putRight(cp.sheet, older, real.sheet), ...lost }), opsCursor: cp.opsCursor, knows: LATER_KEYS, ...(mine.unchecked ? { unchecked: true } : {}) };
+      }
+    }
+    // Before its first sync a device's own sheet is not part of the shared one.
+    const own = this.neverSynced ? [] : [mine.sheet];
+    const lost = replayLater([...own, cp.sheet], ops, keys);
+    this.logLaterRows(replayLater([], ops, keys), lost);
+    return { sheet: listedOnce({ ...cp.sheet, ...lost }), opsCursor: cp.opsCursor, knows: LATER_KEYS, unchecked: true };
+  }
+
   private adoptCheckpoint(cp: Checkpoint, etag: string | null): void {
     const cursor = cp.opsCursor ?? {};
     this.state = {
       ...this.state,
-      checkpoint: { sheet: cp.sheet ?? {}, opsCursor: cursor },
+      checkpoint: { ...cp, sheet: cp.sheet ?? {}, opsCursor: cursor },
       checkpointEtag: etag,
-      known: this.state.known.filter((r) => r.seq > (cursor[r.deviceId] ?? 0)),
+      known: this.state.known.filter((r) => r.seq > (keptFrom(cp)[r.deviceId] ?? 0)),
     };
   }
 }

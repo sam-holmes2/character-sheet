@@ -23,10 +23,7 @@
 }
 .cs-quickstart-body { padding: 0.8rem 0.9rem 0.9rem; }
 .cs-quickstart-body p { margin: 0 0 0.7rem; }
-.cs-quickstart-cast { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.45rem; margin: 0 0 0.8rem; padding: 0; list-style: none; text-align: center; }
-.cs-quickstart-cast li { padding: 0.45rem 0.25rem; background: var(--qs-panel); border: 1.5px solid var(--qs-edge); border-radius: 6px; }
-.cs-quickstart-cast img { display: block; width: 100%; height: 88px; object-fit: contain; object-position: bottom; }
-.cs-quickstart-cast strong { display: block; font-family: var(--cs-font-display); font-variant: small-caps; }
+.cs-key-none { min-height: 44px; margin-bottom: 0.9rem; }
 .cs-quickstart-steps { margin: 0 0 0.7rem; padding-left: 1.3rem; }
 .cs-quickstart-field { display: flex; flex-direction: column; gap: 0.3rem; margin: 0 0 0.8rem; }
 .cs-quickstart-field input,
@@ -38,3 +35,56 @@
 .cs-quickstart-file { position: relative; display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; cursor: pointer; }
 .cs-quickstart-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .cs-quickstart-file:focus-within { outline: 2px solid var(--qs-head); outline-offset: 2px; }
+
+/* First steps: name, first Quest, Skill and Enemy. The phone asks one at a time; the web lays them out as an open book. */
+.cs-first h3 { margin: 0 0 0.5rem; font: 700 1.2rem/1.25 var(--cs-font-display); color: var(--qs-head); outline: none; }
+.cs-first-count { color: var(--qs-ink); opacity: 0.8; }
+.cs-quickstart-body .cs-first-count { margin: 0 0 0.2rem; }
+.cs-first-grid { display: grid; gap: 0.45rem; overflow-y: auto; overscroll-behavior: contain; padding: 3px; }
+.cs-first-tile { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.4rem 0.25rem; color: inherit; font: 1rem/1.15 var(--cs-font-body); text-align: center; background: var(--qs-panel); border: 1.5px solid var(--qs-edge); border-radius: 6px; cursor: pointer; }
+.cs-first-tile img { width: 100%; height: 72px; object-fit: contain; object-position: bottom; }
+.cs-first-tile em { font-family: var(--cs-font-display); font-style: normal; color: var(--qs-head); }
+.cs-first-tile span { color: #cdb48a; }
+.cs-first-tile[aria-pressed='true'] { background: #5a4316; border-color: var(--cs-quest-gold); box-shadow: 0 0 0 1px var(--cs-quest-gold); }
+.cs-first-tile:focus-visible { outline: 2px solid var(--qs-head); outline-offset: 1px; }
+.cs-quickstart-body .cs-first-about { margin: 0.6rem 0 0.7rem; min-height: 1.4em; line-height: 1.4; }
+.cs-first-nav { display: flex; gap: 0.5rem; margin-bottom: 0.9rem; }
+.cs-first-nav .is-next { flex: 1; }
+.cs-first-ways { padding-top: 0.8rem; border-top: 1px solid var(--qs-edge); }
+.cs-first-ways > p { margin: 0.4rem 0 0.3rem; }
+.cs-first-links { display: flex; flex-wrap: wrap; column-gap: 1.2rem; }
+.cs-first-links.is-back { align-items: center; }
+.cs-quickstart-body .is-back > strong { flex-basis: 100%; }
+.cs-quickstart.is-web .cs-quickstart-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 2rem; }
+.cs-first-links > button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* The picture greets once; after that the question needs the room, so Next stays clear of Check-in and any message. */
+.cs-quickstart:has(.cs-first.is-phone:not([data-step='1'])) .cs-quickstart-banner { display: none; }
+/* On a phone the first steps have the screen to themselves: nothing unfinished shows under or over the question. */
+.cs-app.is-phone:has(.cs-quickstart.is-first) :is(.csm-bar, .csm-fab, .csf-checkin, .csm-status, .csm-header),
+.csf-page:has(> .cs-quickstart.is-first) > :not(.cs-quickstart) { display: none; }
+.cs-app.is-phone:has(.cs-quickstart.is-first) { padding-bottom: 0; }
+.csf-page:has(> .cs-quickstart.is-first) { min-height: 100dvh; padding-bottom: calc(9px + env(safe-area-inset-bottom)); }
+.csf-page > .cs-quickstart.is-first { min-height: calc(100dvh - 18px - env(safe-area-inset-bottom)); }
+.cs-first.is-phone .cs-first-grid { grid-template-columns: repeat(3, 1fr); max-height: calc(100dvh - 21rem); }
+
+/* Undo and the floating bar would sit over the last lines, and nothing is there to undo or move yet. */
+.cs-app:not(.is-phone):has(.cs-quickstart.is-first) :is(.cs-floating-dock, .cs-floating-undo) { display: none; }
+.cs-quickstart.is-web { margin: 0 0 12px; border-radius: 8px; }
+.cs-quickstart.is-web .cs-quickstart-banner { padding: 2.4rem 1.6rem 0.6rem; }
+.cs-quickstart.is-web .cs-quickstart-banner h2 { font-size: 1.7rem; }
+.cs-quickstart.is-web .cs-quickstart-body { padding: 1rem 1.6rem 1.2rem; }
+.cs-first.is-web { display: grid; grid-template-columns: minmax(17rem, 2fr) 3fr; gap: 2.4rem; }
+.cs-first.is-web .cs-first-page + .cs-first-page { padding-left: 2.4rem; border-left: 1px solid var(--qs-edge); }
+.cs-first.is-web .cs-first-page { min-width: 0; }
+.cs-first.is-web .cs-first-ways { margin-top: 1rem; }
+.cs-first.is-web .cs-first-grid { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); max-height: 21rem; }
+.cs-first.is-web .cs-first-tile img { height: 84px; }
+.cs-first-tabs { display: flex; gap: 0.5rem; margin-bottom: 0.9rem; }
+.cs-first-examples { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1rem; }
+.cs-first-examples .cs-btn[aria-pressed='true'],
+.cs-first-tabs .cs-btn[aria-pressed='true'] { background: #5a4316; border-color: var(--cs-quest-gold); }
+@media (max-width: 860px) {
+  .cs-first.is-web { grid-template-columns: 1fr; gap: 1.4rem; }
+  .cs-first.is-web .cs-first-page + .cs-first-page { padding: 1.4rem 0 0; border-left: 0; border-top: 1px solid var(--qs-edge); }
+}

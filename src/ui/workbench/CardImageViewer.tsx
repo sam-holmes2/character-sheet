@@ -9,7 +9,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** CS-519: fills the reader with one picture. The question's own answer and feedback fields stay beside it. */
+/** CS-519: fills the reader with one picture. The question and its answers stay beside it. */
 export function CardImageViewer({ images, src, onPick, onClose }: Props) {
   const [actual, setActual] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -41,7 +41,7 @@ export function CardImageViewer({ images, src, onPick, onClose }: Props) {
     <div className={`cs-card-viewer ${typing ? 'is-typing' : ''}`} role="group" aria-label="Full screen image"
       onClick={() => setTyping(false)}>
       <div className="cs-card-viewer-bar">
-        <button type="button" ref={back} onClick={onClose}>‹ Back to question</button>
+        <button type="button" ref={back} onClick={onClose}>Smaller picture</button>
         {images.length > 1 && images.map((i, n) => (
           <button key={i.src} type="button" aria-pressed={i === image} onClick={() => onPick(i.src)}>
             {i.label ?? `Image ${n + 1}`}

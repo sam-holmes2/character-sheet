@@ -8,131 +8,25 @@
  * Google's answers are stand-ins: nothing leaves the emulator.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { _android as android, type Page } from 'playwright-core';
+import { APP, adb, attach, back, bar, close, keyboardRounds, keyboardUp, openApp, page, picture, sh, sleep, stopApp, tap, turned, type, until, usePhone, where } from './phone.ts';
 
-const APP = 'uk.samholmes.charactersheet';
 const { values: args } = parseArgs({
   options: { from: { type: 'string' }, to: { type: 'string' }, serial: { type: 'string', default: 'emulator-5580' }, out: { type: 'string' } },
 });
 const { from, to, serial } = args;
 if (!from || !to || !existsSync(from) || !existsSync(to)) throw new Error('Give two debug APKs: --from <last release> --to <new build>');
-if (!serial.startsWith('emulator-')) throw new Error(`${serial} is not an emulator. This test erases the app, so it never runs on a real phone.`);
-const sdk = process.env.ANDROID_HOME;
-if (!sdk) throw new Error('Set ANDROID_HOME to the Android SDK folder.');
-if (!execFileSync(join(sdk, 'platform-tools', 'adb'), ['devices']).toString().includes(`${serial}\tdevice`)) {
-  throw new Error(`${serial} is not running. Start it with: $ANDROID_HOME/emulator/emulator -avd <name> -port ${serial.replace('emulator-', '')}`);
-}
 const out = args.out ?? mkdtempSync(join(tmpdir(), 'cs-phone-'));
-mkdirSync(out, { recursive: true });
-
-const adb = (...a: string[]) => execFileSync(join(sdk, 'platform-tools', 'adb'), ['-s', serial, ...a], { maxBuffer: 1e8 });
-const sh = (command: string) => adb('shell', command).toString();
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const picture = (name: string) => writeFileSync(join(out, `${name}.png`), adb('exec-out', 'screencap', '-p'));
-async function until(what: string, ready: () => boolean | Promise<boolean>, ms = 12_000): Promise<void> {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (await ready()) return;
-  picture('stuck');
-  throw new Error(`Waited too long for ${what}. See stuck.png in ${out}`);
-}
+await usePhone(serial, out);
 
 const failures: string[] = [];
 function check(what: string, ok: boolean, detail = ''): void {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}${ok || !detail ? '' : `: ${detail}`}`);
   if (!ok) failures.push(what);
 }
-
-type Box = [left: number, top: number, right: number, bottom: number];
-/** Where Android itself says a system bar or the keyboard is, in screen pixels. */
-function bar(type: 'ime' | 'statusBars' | 'navigationBars'): Box | undefined {
-  const found = [...sh('dumpsys window').matchAll(new RegExp(`type=${type}\\b[^\\n]*?frame=\\[(-?\\d+),(-?\\d+)\\]\\[(\\d+),(\\d+)\\]`, 'g'))];
-  return found.map((m) => m.slice(1).map(Number) as Box).filter((b) => b[3] > b[1]).pop();
-}
-const keyboardUp = () => /mInputShown=true/.test(sh('dumpsys input_method'));
-
-let page!: Page;
-let close: () => Promise<void> = async () => {};
-async function attach(): Promise<void> {
-  const device = (await android.devices()).find((d) => d.serial() === serial);
-  if (!device) throw new Error(`${serial} is not running`);
-  close = () => device.close();
-  page = await (await device.webView({ pkg: APP })).page();
-  page.setDefaultTimeout(8000);
-}
-async function openApp(): Promise<void> {
-  await close().catch(() => {});
-  sh(`am start -W -n ${APP}/.MainActivity`);
-  await attach();
-  await until('the app to draw', () => page.evaluate(() => document.querySelectorAll('button').length > 0));
-  await page.evaluate(() => {
-    const real = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-      const url = String(input instanceof Request ? input.url : input);
-      if (!url.includes('generativelanguage.googleapis.com')) return real(input, init);
-      if (!url.includes(':generateContent')) {
-        return Response.json({ models: [{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }] });
-      }
-      // The app also asks Google to write its next notifications. That is not an answer to the chat.
-      if (String(init?.body).includes('write your next messages now')) return Response.json({ candidates: [{ content: { parts: [{ text: '{"messages":[]}' }] } }] });
-      (window as unknown as { asked: string }).asked = String(init?.body ?? '');
-      const { next = {}, slow = 0 } = window as unknown as { next?: object; slow?: number };
-      Object.assign(window, { next: {}, slow: 0 });
-      await new Promise((r) => setTimeout(r, slow));
-      const answer = { reply: 'Made-up answer: that sounds like a good day.', options: [], changes: [], remember: [], summary: '', asked: [], settled: [], style: '', depth: 'unchanged', hardDay: false, interviewDone: false, messaging: 'none', ...next };
-      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }] });
-    };
-  });
-  await sleep(1000);
-}
-const stopApp = () => sh(`am force-stop ${APP}`);
-
-/** The page starts below the status bar and, sideways, after the camera cut-out. Slow to ask, so kept until the phone turns. */
-let corner: [number, number] | null = null;
-function pageCorner(): [number, number] {
-  const view = sh('dumpsys activity top').match(/CapacitorWebView\{[^}]*? (-?\d+),(-?\d+)-(\d+),(\d+)/);
-  return view ? [Number(view[1]), Number(view[2])] : [0, bar('statusBars')?.[3] ?? 0];
-}
-/** The first visible match in the top pop-up, or on the page when none is open, in screen pixels. */
-async function where(selector: string, text = '', scroll = false): Promise<Box | null> {
-  const found = await page.evaluate(([css, words, bring]) => {
-    const root = [...document.querySelectorAll('[role=dialog], dialog[open]')].pop() ?? document;
-    const el = [...root.querySelectorAll<HTMLElement>(css)]
-      .find((e) => e.getClientRects().length && `${e.getAttribute('aria-label') ?? ''} ${e.innerText}`.includes(words));
-    if (!el) return null;
-    if (bring) el.scrollIntoView({ block: 'nearest' });
-    const r = el.getBoundingClientRect();
-    return [r.left, r.top, r.right, r.bottom].map((n) => n * devicePixelRatio);
-  }, [selector, text, scroll] as const);
-  if (!found) return null;
-  corner ??= pageCorner();
-  const [dx, dy] = corner;
-  return [found[0] + dx, found[1] + dy, found[2] + dx, found[3] + dy];
-}
-async function tap(selector: string, text = ''): Promise<void> {
-  // At some hours the app offers an activity by itself. People close it and carry on.
-  if (await page.evaluate(() => !!document.querySelector('[role=dialog][aria-label=Activity]'))) {
-    sh('input keyevent 4');
-    await sleep(1000);
-  }
-  await until(`${selector} ${text}`, async () => (await where(selector, text)) !== null);
-  await where(selector, text, true);
-  await sleep(300);
-  const box = (await where(selector, text))!;
-  sh(`input tap ${Math.round((box[0] + box[2]) / 2)} ${Math.round((box[1] + box[3]) / 2)}`);
-  await sleep(700);
-}
-const type = async (words: string) => {
-  await until('the keyboard', keyboardUp);
-  sh(`input text "${words.replaceAll(' ', '%s')}"`);
-  await sleep(700);
-};
-const back = async () => {
-  sh('input keyevent 4');
-  await sleep(1000);
-};
 
 const LOG = '.cs-journal-log';
 const LATEST = `${LOG} .cs-journal-msg:last-of-type`;
@@ -243,8 +137,8 @@ const TYPING: [screen: string, taps: [selector: string, text?: string][]][] = [
   ['armor', [['.csf-tiles button', 'Armor'], ['button', 'Add'], ['button', 'Custom item']]],
   ['story', [['.csf-tiles button', 'Story'], ['button', '+ Event']]],
   ['check-in', [['.csf-checkin']]],
-  ['settings-personality', [['.csf-more button', 'Settings'], ['.cs-settings-row', 'Personality']]],
-  ['settings-advanced', [['.csf-more button', 'Settings'], ['.cs-settings-row', 'Advanced']]],
+  ['settings-personality', [['.csm-settings'], ['.cs-settings-row', 'Personality']]],
+  ['settings-advanced', [['.csm-settings'], ['.cs-settings-row', 'Advanced']]],
 ];
 /** Marks the boxes of the top pop-up, or of the page when none is open, and names them. */
 const markFields = () => page.evaluate(() => {
@@ -353,7 +247,7 @@ async function openAlly(): Promise<void> {
 const rotate = async (sideways: boolean) => {
   sh('settings put system accelerometer_rotation 0');
   sh(`settings put system user_rotation ${sideways ? 1 : 0}`);
-  corner = null;
+  turned();
   await sleep(2500);
 };
 
@@ -459,6 +353,8 @@ try {
   await back();
   await chatFits('chat-back', false);
   check('back: the first press keeps the chat and the draft', (await draft()) === 'Half a thought', String(await draft()));
+  const stuck = await keyboardRounds(CHAT_BOX, 6);
+  check('keyboard: the chat fills the screen again each time it closes', stuck.length === 0, stuck.join('; '));
 
   // Another app, then back again.
   await tap(CHAT_BOX);
@@ -595,7 +491,7 @@ try {
   await toSheet();
 
   // Check-in reminders off and on, without restarting.
-  await tap('.csf-more button', 'Settings');
+  await tap('.csm-settings');
   await tap('.cs-settings-row', 'Messages');
   const choose = async (label: string, choice: RegExp) => {
     await page.evaluate((words) => document.querySelectorAll('label').forEach((l) => l.toggleAttribute('data-here', l.innerText.includes(words))), label);
@@ -649,7 +545,7 @@ try {
 
   // A backup of everything, restored into a fresh install.
   sh('rm -f /sdcard/Download/character-sheet-backup*');
-  await tap('.csf-more button', 'Settings');
+  await tap('.csm-settings');
   const kept = await records();
   await tap('button', 'Save a backup');
   await tapAndroid(/^save$/i);
@@ -669,7 +565,7 @@ try {
   adb('install', to);
   await openApp();
   await toSheet();
-  await tap('.csf-more button', 'Settings');
+  await tap('.csm-settings');
   await tap('.cs-settings-row', 'Restore');
   // While attached, Playwright answers the app's confirm box itself, so let go before choosing the file.
   const file1 = (await where('input[type=file]', '', true))!;

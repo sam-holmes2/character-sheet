@@ -81,7 +81,7 @@ describe('habitHeatmap', () => {
     expect(groups[1]!.rows.map((r) => `${r.priority}:${r.shortTitle}`)).toEqual(['1:Evening meditation', '2:Yoga']);
   });
 
-  it('splits combined Push / Pull strength quest into separate Push and Pull rows backed by workoutLog', () => {
+  it('splits a Quest for the whole plan into a row per workout, by its own name, backed by workoutLog', () => {
     const quests: Quest[] = [
       makeHabit({
         id: 'push',
@@ -93,15 +93,19 @@ describe('habitHeatmap', () => {
       }),
     ];
     const workoutLog: WorkoutSession[] = [
-      { id: 'workout-1', day: 'pull', date: '2026-12-13', startedAt: '2026-12-13T10:00:00.000Z', finishedAt: '2026-12-13T10:45:00.000Z', entries: [] },
-      { id: 'workout-2', day: 'push', date: '2026-12-15', startedAt: '2026-12-15T10:00:00.000Z', finishedAt: '2026-12-15T10:45:00.000Z', entries: [] },
-      { id: 'workout-3', day: 'pull', date: '2026-12-17', startedAt: '2026-12-17T10:00:00.000Z', finishedAt: '2026-12-17T10:45:00.000Z', entries: [] },
+      { id: 'workout-1', day: 'pull', date: '2026-12-13', startedAt: '2026-12-13T10:00:00.000Z', finishedAt: '2026-12-13T10:45:00.000Z', entries: [{ key: 'main:demo', name: 'Example lift', section: 'main', done: true }] },
+      { id: 'workout-2', day: 'push', date: '2026-12-15', startedAt: '2026-12-15T10:00:00.000Z', finishedAt: '2026-12-15T10:45:00.000Z', entries: [{ key: 'main:demo', name: 'Example lift', section: 'main', done: true }] },
+      { id: 'workout-3', day: 'pull', date: '2026-12-17', startedAt: '2026-12-17T10:00:00.000Z', finishedAt: '2026-12-17T10:45:00.000Z', entries: [{ key: 'main:demo', name: 'Example lift', section: 'main', done: true }] },
       { id: 'workout-open', day: 'push', date: '2026-12-19', startedAt: '2026-12-19T10:00:00.000Z', entries: [] }, // unfinished
     ];
 
-    const model = buildHabitHeatmap(quests, '2026-12-19', '30d', workoutLog);
+    const model = buildHabitHeatmap(quests, '2026-12-19', '30d', workoutLog, {
+      routines: { warmup: [], pull: [{ key: 'pull:row', name: 'Row' }], push: [{ key: 'push:press', name: 'Press' }], cooldown: [] },
+      dayNames: { push: 'Front day' }, order: ['push', 'pull'],
+    });
+    expect(buildHabitHeatmap(quests, '2026-12-19', '30d', workoutLog.map((s) => ({ ...s, entries: [] }))).rows.map((r) => r.id)).toEqual(['push']);
     expect(model.rows.map((r) => [r.id, r.shortTitle, r.group])).toEqual([
-      ['push:push', 'Push', 'Move'],
+      ['push:push', 'Front day', 'Move'],
       ['push:pull', 'Pull', 'Move'],
     ]);
 
@@ -110,7 +114,7 @@ describe('habitHeatmap', () => {
     expect(pushRow.completedCount).toBe(1);
     expect(pushRow.cells.find((c) => c.dateIso === '2026-12-15')?.status).toBe('late');
     expect(pushRow.cells.find((c) => c.dateIso === '2026-12-13')?.status).toBe('unscheduled');
-    // Last finished was Pull (2026-12-17), so nextWorkoutDay is Push -> only Push is pending today.
+    // Last finished was Pull (2026-12-17), so the next workout is Push -> only Push is pending today.
     expect(pushRow.cells.find((c) => c.dateIso === '2026-12-19')?.status).toBe('pending');
     expect(pullRow.cells.find((c) => c.dateIso === '2026-12-19')?.status).toBe('unscheduled');
 

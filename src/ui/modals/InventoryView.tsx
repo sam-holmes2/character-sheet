@@ -1,12 +1,17 @@
 import './inventoryGallery.css';
+import { textSize } from '../textSize';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { InventoryItem, InventoryKind } from '../../domain/types';
 import { useIsPhone } from '../mobile/useIsPhone';
 import { useCatalogueView } from '../../state/useCatalogueView';
+import { useCloseSaveUndo } from './useCloseSaveUndo';
 import { coreItemFor, coreItemsOfKind } from '../../domain/armoury';
 import { InventoryPair } from '../workbench/InventoryPanel';
 import { inventoryItemArt, inventoryLabel } from '../../assets/inventoryArt';
+import { GrowingTextarea } from '../components/GrowingTextarea';
+import { ItemHead } from '../components/ItemPage';
 import { EditorPopout } from '../components/EditorPopout';
+import { dropDraft, keepDraft, readDraft } from '../useKeptDraft';
 
 /**
  * CS-432: the plot's user units are screen pixels. Its viewBox follows the rendered width, so every
@@ -291,7 +296,11 @@ interface EditorState {
   alignment: number;
   personalContext: string;
   linkedIds: string[];
+  /** CS-386: the score was saved before or moved here, so a displayed default is never saved on close. */
+  scoreChosen?: boolean;
 }
+
+const newItem = (kind: InventoryKind) => `inventory:new:${kind}`;
 
 export function InventoryView() {
   const {
@@ -303,6 +312,10 @@ export function InventoryView() {
   const [gallery, setGallery] = useState<'item' | 'icon' | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [linksOpen, setLinksOpen] = useState(false);
+  // CS-386: an existing item's close-save payload as it opened, so an unchanged close saves nothing.
+  const opened = useRef<string | null>(null);
+  const [closeError, setCloseError] = useState('');
+  const { announce, node: undoNotice } = useCloseSaveUndo();
 
   useEffect(() => {
     if (!editor) return;
@@ -313,7 +326,7 @@ export function InventoryView() {
         e.stopImmediatePropagation();
         if (gallery) setGallery(null);
         else if (linksOpen) setLinksOpen(false);
-        else setEditor(null);
+        else dismissRef.current();
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -352,9 +365,13 @@ export function InventoryView() {
   );
 
   const openAddEditor = (kind: InventoryKind) => {
+    opened.current = null;
+    setCloseError('');
     setLinksOpen(false);
-    setGallery('item');
-    setEditor({
+    // What was typed before this closed by accident is still here.
+    const was = readDraft<EditorState>(newItem(kind));
+    setGallery(was ? null : 'item');
+    setEditor(was ?? {
       kind,
       editingItem: null,
       name: '',
@@ -371,7 +388,7 @@ export function InventoryView() {
     setLinksOpen(false);
     setGallery(null);
     const hasScore = typeof item.alignment === 'number';
-    setEditor({
+    const next: EditorState = {
       kind: item.kind,
       editingItem: item,
       gearArt: item.gearArt,
@@ -381,7 +398,11 @@ export function InventoryView() {
       alignment: hasScore ? item.alignment! : 50,
       personalContext: item.personalContext ?? '',
       linkedIds: [...(item.linkedIds ?? [])],
-    });
+      scoreChosen: hasScore,
+    };
+    opened.current = JSON.stringify(itemPayload(next, true));
+    setCloseError('');
+    setEditor(next);
   };
 
   const toggleLinkedId = (targetId: string) => {
@@ -397,31 +418,71 @@ export function InventoryView() {
     });
   };
 
+  /** The upsert for this draft. On close (`onClose`), an untouched default score is left out. */
+  const itemPayload = (draft: EditorState, onClose: boolean) => {
+    const sameKindCount = sheet.inventory.filter(
+      (i) => i.kind === draft.kind,
+    ).length;
+    // Read live: Move up and Move down can reorder while this editor is open.
+    const priority = sheet.inventory.find((i) => i.id === draft.editingItem?.id)?.priority ?? sameKindCount + 1;
+    const cleanCtx = draft.personalContext.trim();
+    const keepScore = draft.assessed && (!onClose || !!draft.scoreChosen);
+    return {
+      ...(draft.editingItem ? { id: draft.editingItem.id } : {}),
+      kind: draft.kind,
+      ...(draft.gearArt ? { gearArt: draft.gearArt } : {}),
+      name: draft.name.trim(),
+      description: draft.description.trim(),
+      priority,
+      ...(keepScore ? { alignment: draft.alignment } : {}),
+      ...(cleanCtx ? { personalContext: cleanCtx } : {}),
+      ...(draft.linkedIds.length > 0 ? { linkedIds: draft.linkedIds } : {}),
+    };
+  };
+
   const handleSaveEditor = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editor || gallery) return;
-    const cleanName = editor.name.trim();
-    if (!cleanName) return;
-
-    const sameKindCount = sheet.inventory.filter(
-      (i) => i.kind === editor.kind,
-    ).length;
-    const priority = sheet.inventory.find((i) => i.id === editor.editingItem?.id)?.priority ?? sameKindCount + 1;
-    const cleanCtx = editor.personalContext.trim();
-
-    upsertInventoryItem({
-      ...(editor.editingItem ? { id: editor.editingItem.id } : {}),
-      kind: editor.kind,
-      ...(editor.gearArt ? { gearArt: editor.gearArt } : {}),
-      name: cleanName,
-      description: editor.description.trim(),
-      priority,
-      ...(editor.assessed ? { alignment: editor.alignment } : {}),
-      ...(cleanCtx ? { personalContext: cleanCtx } : {}),
-      ...(editor.linkedIds.length > 0 ? { linkedIds: editor.linkedIds } : {}),
-    });
+    if (!editor.name.trim()) return;
+    upsertInventoryItem(itemPayload(editor, false));
+    if (!editor.editingItem) dropDraft(newItem(editor.kind));
     setEditor(null);
   };
+
+  useEffect(() => {
+    if (!editor || editor.editingItem) return;
+    if (editor.name.trim() || editor.description.trim() || editor.personalContext.trim() || editor.linkedIds.length) keepDraft(newItem(editor.kind), editor);
+    else dropDraft(newItem(editor.kind));
+  }, [editor]);
+
+  /** Explicit Cancel: discard the draft. */
+  const cancelEditor = () => {
+    if (editor && !editor.editingItem) dropDraft(newItem(editor.kind));
+    setEditor(null);
+  };
+
+  /**
+   * CS-386: Escape or an outside click. A changed, valid existing item saves once with one Undo;
+   * an unchanged one just closes, and so does a new one, which is still there next time; an invalid change stays open so nothing is lost.
+   */
+  const dismiss = () => {
+    if (!editor) return;
+    const payload = itemPayload(editor, true);
+    if (!editor.editingItem || opened.current === null || JSON.stringify(payload) === opened.current) {
+      setEditor(null);
+      return;
+    }
+    if (!payload.name) {
+      setGallery(null);
+      setCloseError('Add a name to save these changes, or Cancel to discard them.');
+      return;
+    }
+    announce(`Saved ${payload.name}`);
+    upsertInventoryItem(payload);
+    setEditor(null);
+  };
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
 
   const editorConfig = editor
     ? SECTION_CONFIGS.find((c) => c.kind === editor.kind) ?? SECTION_CONFIGS[0]
@@ -483,7 +544,7 @@ export function InventoryView() {
               >
                 <div
                   className="cs-muted"
-                  style={{ fontSize: '0.78rem', fontWeight: 600 }}
+                  style={{ fontSize: textSize('0.78rem'), fontWeight: 600 }}
                 >
                   Not scored yet
                 </div>
@@ -493,7 +554,7 @@ export function InventoryView() {
                       key={item.id}
                       type="button"
                       className="cs-btn cs-btn-gold"
-                      style={{ fontSize: '0.76rem', padding: '0.16rem 0.5rem' }}
+                      style={{ fontSize: textSize('0.76rem'), padding: '0.16rem 0.5rem' }}
                       onClick={() => openEditEditor(item, true)}
                     >
                       Score {inventoryLabel(item)}
@@ -548,7 +609,7 @@ export function InventoryView() {
                           <button
                             type="button"
                             className="cs-btn"
-                            style={{ fontSize: '0.74rem', padding: '0.14rem 0.46rem' }}
+                            style={{ fontSize: textSize('0.74rem'), padding: '0.14rem 0.46rem' }}
                             onClick={() => openEditEditor(item)}
                           >
                             Edit
@@ -557,7 +618,7 @@ export function InventoryView() {
                       </div>
 
                       {item.description && (
-                        <div style={{ fontSize: '0.86rem', color: 'var(--cs-ink-muted)' }}>
+                        <div style={{ fontSize: textSize('0.86rem'), color: 'var(--cs-ink-muted)' }}>
                           {item.description}
                         </div>
                       )}
@@ -566,7 +627,7 @@ export function InventoryView() {
                         <div
                           className="cs-muted"
                           style={{
-                            fontSize: '0.82rem',
+                            fontSize: textSize('0.82rem'),
                             fontStyle: 'italic',
                             borderLeft: `2px solid ${cfg.accent}`,
                             paddingLeft: '0.45rem',
@@ -587,7 +648,7 @@ export function InventoryView() {
                           <>
                             <span
                               className="cs-muted"
-                              style={{ fontSize: '0.76rem', minWidth: 102 }}
+                              style={{ fontSize: textSize('0.76rem'), minWidth: 102 }}
                             >
                               {cfg.metricLabel}: {item.alignment}%
                             </span>
@@ -613,7 +674,7 @@ export function InventoryView() {
                           <button
                             type="button"
                             className="cs-btn cs-btn-gold"
-                            style={{ fontSize: '0.74rem', padding: '0.12rem 0.45rem' }}
+                            style={{ fontSize: textSize('0.74rem'), padding: '0.12rem 0.45rem' }}
                             onClick={() => openEditEditor(item, true)}
                           >
                             Score it
@@ -648,56 +709,164 @@ export function InventoryView() {
           role="dialog"
           aria-modal="true"
           aria-label={editor.editingItem ? 'Edit Inventory Item' : 'Add Inventory Item'}
-          onClick={() => setEditor(null)}
+          onClick={dismiss}
         >
           <form
             className="cs-modal cs-modal-wide cs-object-editor"
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleSaveEditor}
           >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '0.5rem',
-              }}
-            >
-              <strong
-                style={{
-                  fontFamily: 'var(--cs-font-display)',
-                  fontSize: '1.05rem',
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                  color: editorConfig.accent,
-                }}
-              >
-                {editor.editingItem
-                  ? `Edit ${editor.kind === 'essential' ? 'Armor' : 'Weapon'}`
-                  : `Add ${editor.kind === 'essential' ? 'Armor' : 'Weapon'}`}
-              </strong>
-              <button
-                type="button"
-                className="cs-btn"
-                onClick={() => setEditor(null)}
-              >
-                Cancel
-              </button>
-            </div>
+            <ItemHead onClose={cancelEditor} closeLabel="Cancel">
+              {`${editor.editingItem ? 'Edit' : 'Add'} ${editor.kind === 'essential' ? 'Armor' : 'Weapon'}`}
+            </ItemHead>
+            <div className={gallery ? undefined : 'cs-item-columns'}>
+              <div className="cs-item-who">
+                {!gallery && (
+                  <div className="cs-item-words">
+                    {/* One line, unlike other names: it offers the gear list while you type. */}
+                    <input
+                      className="cs-item-name"
+                      aria-label="Name"
+                      type="text"
+                      required
+                      placeholder={
+                        editor.kind === 'essential'
+                          ? 'e.g. Regular Meals'
+                          : 'e.g. Honesty'
+                      }
+                      list={`cs-core-${editor.kind}`}
+                      value={editor.name}
+                      onChange={(e) => {
+                        const name = e.target.value;
+                        const core = coreItemFor(editor.kind, name);
+                        setCloseError('');
+                        setEditor((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                name,
+                                // Picking a common-core item fills its description unless one was typed.
+                                description: core && !prev.description.trim() ? core.description : prev.description,
+                              }
+                            : prev,
+                        );
+                      }}
+                    />
+                    <datalist id={`cs-core-${editor.kind}`}>
+                      {coreItemsOfKind(editor.kind)
+                        .filter((c) => !sheet.inventory.some((i) => i.kind === c.kind && heldCoreItem(i.kind, i.name) === c))
+                        .map((c) => (
+                          <option key={c.icon} value={c.gearName} label={c.value} />
+                        ))}
+                    </datalist>
+                    <GrowingTextarea className="cs-item-description" aria-label="Description" placeholder="What it means to you"
+                      value={editor.description}
+                      onChange={(e) => setEditor((prev) => (prev ? { ...prev, description: e.target.value } : prev))} />
+                  </div>
+                )}
+                <div className="cs-gear-preview">
+                  {inventoryItemArt(editor) && <img src={inventoryItemArt(editor)} alt="" />}
+                  {/* Said once: hidden while the name field above it already shows the same words in full. */}
+                  <strong style={!gallery && inventoryLabel(editor) === editor.name.trim() && editor.name.trim().length <= 22 ? { display: 'none' } : undefined}>{inventoryLabel(editor)}</strong>
+                </div>
+                <div className="cs-item-more">
+                  {!editor.editingItem && (
+                    <button type="button" className="cs-btn" aria-expanded={gallery === 'item'}
+                      onClick={() => setGallery(gallery === 'item' ? null : 'item')}>
+                      {gallery === 'item' ? (editor.name ? 'Back to details' : 'Custom item') : 'Browse gear'}
+                    </button>
+                  )}
+                  <button type="button" className="cs-btn" aria-expanded={gallery === 'icon'}
+                    onClick={() => setGallery(gallery === 'icon' ? null : 'icon')}>
+                    {gallery === 'icon' ? 'Back to details' : 'Choose icon'}
+                  </button>
+                </div>
+              </div>
+              {!gallery && (
+                <div className="cs-item-rest">
+                  <div className="cs-item-score">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={editor.assessed}
+                        onChange={(e) =>
+                          setEditor((prev) =>
+                            prev ? { ...prev, assessed: e.target.checked } : prev,
+                          )
+                        }
+                      />
+                      <span>{editorConfig.metricLabel}</span>
+                    </label>
+                    {editor.assessed && <strong>{editor.alignment}%</strong>}
+                    {editor.assessed && (
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={editor.alignment}
+                        aria-label={editorConfig.metricLabel}
+                        onChange={(e) =>
+                          setEditor((prev) =>
+                            prev
+                              ? { ...prev, alignment: Number(e.target.value), scoreChosen: true }
+                              : prev,
+                          )
+                        }
+                      />
+                    )}
+                  </div>
 
-            <div className="cs-gear-preview">
-              {inventoryItemArt(editor) && <img src={inventoryItemArt(editor)} alt="" />}
-              <strong>{inventoryLabel(editor)}</strong>
-              {!editor.editingItem && (
-                <button type="button" className="cs-btn" aria-expanded={gallery === 'item'}
-                  onClick={() => setGallery(gallery === 'item' ? null : 'item')}>
-                  {gallery === 'item' ? (editor.name ? 'Back to details' : 'Custom item') : 'Browse gear'}
-                </button>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
+                    <span className="cs-muted" style={{ fontSize: textSize('0.76rem') }}>
+                      In your week
+                    </span>
+                    <textarea
+                      className="cs-textarea"
+                      rows={2}
+                      placeholder="How it shows up"
+                      value={editor.personalContext}
+                      onChange={(e) =>
+                        setEditor((prev) =>
+                          prev ? { ...prev, personalContext: e.target.value } : prev,
+                        )
+                      }
+                    />
+                  </label>
+
+                  <EditorPopout label={`Links (${editor.linkedIds.length})`}
+                    title="Links" open={linksOpen} onOpenChange={setLinksOpen}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '0.3rem',
+                        maxHeight: 150,
+                        overflowY: 'auto',
+                        padding: '0.42rem',
+                        background: 'var(--cs-bg-deep)',
+                        border: '1px solid var(--cs-border)',
+                        borderRadius: '2px',
+                      }}
+                    >
+                      {linkedTargets.map((target) => {
+                        const active = editor.linkedIds.includes(target.id);
+                        return (
+                          <button
+                            key={target.id}
+                            type="button"
+                            className={`cs-btn ${active ? 'cs-btn-active' : ''}`}
+                            style={{ fontSize: textSize('0.74rem'), padding: '0.16rem 0.45rem' }}
+                            aria-pressed={active}
+                            onClick={() => toggleLinkedId(target.id)}
+                          >
+                            {target.group}: {target.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </EditorPopout>
+                </div>
               )}
-              <button type="button" className="cs-btn" aria-expanded={gallery === 'icon'}
-                onClick={() => setGallery(gallery === 'icon' ? null : 'icon')}>
-                {gallery === 'icon' ? 'Back to details' : 'Choose icon'}
-              </button>
             </div>
             {gallery ? (
               <div className="cs-gear-grid" role="group" aria-label={gallery === 'icon' ? 'Choose icon' : 'Choose gear'}>
@@ -722,197 +891,29 @@ export function InventoryView() {
                     </button>
                   );
                 })}
+                {gallery === 'icon' && ([
+                  [undefined, 'Automatic'],
+                  editor.kind === 'loot' ? ['axe', 'Axe'] : ['plate', 'Plate'],
+                  ['none', 'None'],
+                ] as const).map(([gearArt, label]) => {
+                  const art = inventoryItemArt({ kind: editor.kind, name: editor.name, gearArt });
+                  return (
+                    <button type="button" key={label} aria-pressed={editor.gearArt === gearArt}
+                      onClick={() => { setEditor({ ...editor, gearArt }); setGallery(null); }}>
+                      {art && <img src={art} alt="" />}
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
-                  <span className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                    Name
-                  </span>
-                  <input
-                    className="cs-input"
-                    type="text"
-                    required
-                    placeholder={
-                      editor.kind === 'essential'
-                        ? 'e.g. Regular Meals'
-                        : 'e.g. Honesty'
-                    }
-                    list={`cs-core-${editor.kind}`}
-                    value={editor.name}
-                    onChange={(e) => {
-                      const name = e.target.value;
-                      const core = coreItemFor(editor.kind, name);
-                      setEditor((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              name,
-                              // Picking a common-core item fills its description unless one was typed.
-                              description: core && !prev.description.trim() ? core.description : prev.description,
-                            }
-                          : prev,
-                      );
-                    }}
-                  />
-                  <datalist id={`cs-core-${editor.kind}`}>
-                    {coreItemsOfKind(editor.kind)
-                      .filter((c) => !sheet.inventory.some((i) => i.kind === c.kind && heldCoreItem(i.kind, i.name) === c))
-                      .map((c) => (
-                        <option key={c.icon} value={c.gearName} label={c.value} />
-                      ))}
-                  </datalist>
-                </label>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <span className="cs-muted">Item icon</span>
-                  <select
-                    className="cs-input"
-                    value={editor.gearArt ?? ''}
-                    style={{ minWidth: 0, flex: 1 }}
-                    onChange={(e) => setEditor({ ...editor, gearArt: e.target.value || undefined })}
-                  >
-                    <option value="">Automatic</option>
-                    <option value="none">None</option>
-                    {coreItemsOfKind(editor.kind).map((core) => (
-                      <option key={core.icon} value={core.icon}>{core.gearName}</option>
-                    ))}
-                    {editor.kind === 'loot'
-                      ? <option value="axe">Axe</option>
-                      : <option value="plate">Plate</option>}
-                  </select>
-                </label>
-
-                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
-                  <span className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                    Description
-                  </span>
-                  <input
-                    className="cs-input"
-                    type="text"
-                    placeholder="What it means to you"
-                    value={editor.description}
-                    onChange={(e) =>
-                      setEditor((prev) =>
-                        prev ? { ...prev, description: e.target.value } : prev,
-                      )
-                    }
-                  />
-                </label>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '0.35rem',
-                    padding: '0.55rem 0.65rem',
-                    background: 'var(--cs-bg-deep)',
-                    border: '1px solid var(--cs-border)',
-                    borderRadius: '2px',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                    }}
-                  >
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.35rem',
-                        fontSize: '0.84rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={editor.assessed}
-                        onChange={(e) =>
-                          setEditor((prev) =>
-                            prev ? { ...prev, assessed: e.target.checked } : prev,
-                          )
-                        }
-                      />
-                      <span>{editorConfig.metricLabel}</span>
-                    </label>
-                    {editor.assessed && (
-                      <span className="cs-chip cs-chip-gold">{editor.alignment}%</span>
-                    )}
-                  </div>
-
-                  {editor.assessed && (
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={editor.alignment}
-                      aria-label={editorConfig.metricLabel}
-                      onChange={(e) =>
-                        setEditor((prev) =>
-                          prev
-                            ? { ...prev, alignment: Number(e.target.value) }
-                            : prev,
-                        )
-                      }
-                    />
-                  )}
-                </div>
-
-                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
-                  <span className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                    In your week
-                  </span>
-                  <textarea
-                    className="cs-textarea"
-                    rows={2}
-                    placeholder="How it shows up"
-                    value={editor.personalContext}
-                    onChange={(e) =>
-                      setEditor((prev) =>
-                        prev ? { ...prev, personalContext: e.target.value } : prev,
-                      )
-                    }
-                  />
-                </label>
-
-                <EditorPopout label={`Links (${editor.linkedIds.length})`}
-                  title="Links" open={linksOpen} onOpenChange={setLinksOpen}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '0.3rem',
-                      maxHeight: 150,
-                      overflowY: 'auto',
-                      padding: '0.42rem',
-                      background: 'var(--cs-bg-deep)',
-                      border: '1px solid var(--cs-border)',
-                      borderRadius: '2px',
-                    }}
-                  >
-                    {linkedTargets.map((target) => {
-                      const active = editor.linkedIds.includes(target.id);
-                      return (
-                        <button
-                          key={target.id}
-                          type="button"
-                          className={`cs-btn ${active ? 'cs-btn-gold cs-btn-active' : ''}`}
-                          style={{ fontSize: '0.74rem', padding: '0.16rem 0.45rem' }}
-                          aria-pressed={active}
-                          onClick={() => toggleLinkedId(target.id)}
-                        >
-                          {target.group}: {target.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </EditorPopout>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem' }}>
+                {closeError && (
+                  <p role="alert" style={{ margin: 0, color: 'var(--cs-quest-gold)' }}>
+                    {closeError}
+                  </p>
+                )}
+                <div className="cs-item-foot">
                   {editor.editingItem && <ItemTools item={editor.editingItem} close={() => setEditor(null)} />}
                   <button
                     type="submit"
@@ -927,6 +928,7 @@ export function InventoryView() {
           </form>
         </div>
       )}
+      {undoNotice}
     </div>
   );
 }

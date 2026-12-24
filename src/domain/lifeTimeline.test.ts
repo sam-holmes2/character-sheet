@@ -5,6 +5,7 @@ import {
   categoryColor,
   importLifeData,
   isoToMs,
+  lastDay,
   KEY_IMPORTANCE,
   laneOf,
   packTracks,
@@ -93,4 +94,8 @@ describe('Story life timeline', () => {
     expect(categoryColor(events[3]!.category)).toBe(categoryColor(events[4]!.category));
     expect(new Set(events.map((e) => categoryColor(e.category))).size).toBe(4);
   });
+});
+
+it('an end date that is only a year or a month runs to its last day', () => {
+  expect(['2019', '2019-02', '2020-02', '2019-05-04'].map(lastDay)).toEqual(['2019-12-31', '2019-02-28', '2020-02-29', '2019-05-04']);
 });

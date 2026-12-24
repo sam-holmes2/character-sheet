@@ -1,0 +1,12 @@
+/* CS-66: the Quest bin inside the Character Sheet overview. */
+.cs-quest-bin { border-top: 1px solid var(--cs-border); padding: .62rem; }
+.cs-quest-bin h2 { margin: 0 0 .4rem; font: 600 1rem var(--cs-font-display); color: var(--cs-brass); }
+.cs-quest-bin h2 span { color: var(--cs-ink-muted, inherit); font-family: var(--cs-font-body); }
+.cs-quest-bin ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; }
+.cs-quest-bin li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.cs-quest-bin li > span { min-width: 0; overflow-wrap: anywhere; }
+.cs-quest-bin small { display: block; font-size: 1rem; color: var(--cs-ink-muted, inherit); }
+.cs-overview .cs-quest-bin .cs-quest-bin-restore {
+  flex: none; width: auto; min-width: 44px; min-height: 44px; padding: 0 .9rem; text-align: center;
+  border: 1px solid var(--cs-border); border-radius: 4px; color: var(--cs-quest-gold);
+}

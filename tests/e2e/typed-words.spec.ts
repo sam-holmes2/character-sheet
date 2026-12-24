@@ -46,7 +46,7 @@ test.describe('Typed words are kept', () => {
   test('a step typed without Enter is saved with its quest, once', async ({ page }) => {
     await page.goto('/');
     await page.locator('.csm-bar [data-tab=quests]').click();
-    await page.locator('.csm-more-btn').first().click();
+    await page.locator('.csm-quest-open').first().click();
     const editor = page.getByRole('dialog', { name: 'quest details' });
     await editor.getByLabel('New step').fill('Buy compost');
     await editor.getByRole('button', { name: 'Save', exact: true }).click();
@@ -70,5 +70,51 @@ test.describe('Typed words are kept', () => {
     await expect(editor.getByLabel('Next Step'), 'typed words stay').toHaveValue('Ring the harbour');
     await editor.getByRole('button', { name: 'Save Main Quest' }).click();
     await expect.poll(async () => JSON.parse(await savedSheetJson(page)).mainQuest).toMatchObject({ title: oldTitle, nextStep: 'Ring the harbour' });
+  });
+
+  test('a new story event comes back after Story is closed', async ({ page }) => {
+    await page.goto('/');
+    const story = page.locator('[data-tile=story]');
+    const close = page.getByRole('button', { name: 'Close', exact: true });
+    await story.click();
+    await page.getByRole('button', { name: '+ Event' }).click();
+    await page.getByLabel('Event', { exact: true }).fill('Moved to the coast');
+    await close.last().click(); // the event's own page, then Story
+    await close.first().click();
+    await expect(page.getByRole('button', { name: '+ Event' })).toBeHidden();
+    await story.click();
+    await page.getByRole('button', { name: '+ Event' }).click();
+    await expect(page.getByLabel('Event', { exact: true })).toHaveValue('Moved to the coast');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => savedSheetJson(page)).toContain('Moved to the coast');
+    await page.getByRole('button', { name: '+ Event' }).click();
+    await expect(page.getByLabel('Event', { exact: true })).toHaveValue('');
+  });
+
+  test('a new journal entry and an edit to an old one come back after Story is closed', async ({ page }) => {
+    await page.goto('/');
+    const openEntries = async () => {
+      await page.locator('[data-tile=story]').click();
+      await page.getByRole('button', { name: 'Journal', exact: true }).click();
+      await page.getByRole('tab', { name: 'Entries', exact: true }).click();
+    };
+    const closeStory = () => page.getByRole('button', { name: 'Close', exact: true }).first().click();
+    const words = page.getByPlaceholder('What happened, or what are you thinking?');
+    await openEntries();
+    await page.getByRole('button', { name: '+ Record' }).click();
+    await words.fill('Found a quiet beach');
+    await closeStory();
+    await openEntries();
+    await page.getByRole('button', { name: '+ Record' }).click();
+    await expect(words).toHaveValue('Found a quiet beach');
+    await page.getByRole('button', { name: 'Save Entry' }).click();
+    const row = page.getByTestId('journal-entry').filter({ hasText: 'Found a quiet beach' });
+    await row.getByTestId('journal-edit').click();
+    await page.getByTestId('journal-edit-text').fill('Found a quiet beach at dawn');
+    await closeStory();
+    await openEntries();
+    await expect(page.getByTestId('journal-edit-text')).toHaveValue('Found a quiet beach at dawn');
+    await page.getByTestId('journal-edit-save').click();
+    await expect.poll(() => savedSheetJson(page)).toContain('Found a quiet beach at dawn');
   });
 });

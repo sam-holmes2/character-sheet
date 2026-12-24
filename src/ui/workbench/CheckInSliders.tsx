@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent } from 'react';
 import { CHECKIN_MEASURES, type MeasureId, type MeasureMeta } from '../../domain/types';
+import { answerOf, answeredAt } from '../../domain/checkIn';
+import type { KeyIdeaId } from '../../domain/keyIdeas';
 import { useSheetStore } from '../../state/useSheetStore';
+import { ChatHelp } from '../chat/ChatHelp';
 import { ELEMENT_ART, ELEMENT_COLORS, ROLE_ART } from '../format';
+import { Explain } from '../welcome/Explain';
+
+const ROLE_IDEA: Record<MeasureMeta['role'], KeyIdeaId> = { Lead: 'lead', DPS: 'dps', Tank: 'tank', Support: 'support' };
 
 /** Keep the position visible even when an offline cache misses the painted icon. */
 function CheckInIcon({ src, color }: { src: string; color: string }) {
@@ -34,8 +40,12 @@ function clientXToPercent(clientX: number, rect: DOMRect): number {
 export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
   const { sheet, todayIso, recordCheckIn, applyOperations } = useSheetStore();
   const [optionsOpen, setOptionsOpen] = useState(false);
+  /** The day this opened. Today moves on at midnight, and help must not vanish while someone is still writing. */
+  const [openedOn] = useState(todayIso);
   const [dateIso, setDateIso] = useState(todayIso);
-  const [draft, setDraft] = useState<Record<MeasureId, number>>(sheet.checkIn);
+  /** Only what was answered on this day. Anything missing shows as unset and is never saved. */
+  const [draft, setDraft] = useState<Partial<Record<MeasureId, number>>>(() => sheet.checkInHistory.find(r => r.date === todayIso)?.measures ?? {});
+  const [nothingYet, setNothingYet] = useState(false);
   const [note, setNote] = useState(() => sheet.checkInHistory.find(r => r.date === todayIso)?.note ?? '');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const draggingRef = useRef<{ id: MeasureId; pointerId: number; lastVal: number } | null>(null);
@@ -47,13 +57,14 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
 
   useEffect(() => {
     const dayReading = sheet.checkInHistory.find((r) => r.date === dateIso);
-    setDraft(dateIso === todayIso ? sheet.checkIn : { ...sheet.checkIn, ...dayReading?.measures });
+    setDraft(dayReading?.measures ?? {});
+    setNothingYet(false);
     const stored = dayReading?.note ?? '';
     const last = matched.current;
     matched.current = { dateIso, note: stored };
     setNote((typed) => (last.dateIso !== dateIso || typed.trim() === last.note ? stored : typed));
     setNowMs(Date.now());
-  }, [sheet.checkIn, sheet.checkInHistory, todayIso, dateIso]);
+  }, [sheet.checkInHistory, todayIso, dateIso]);
 
   const checkedInToday = sheet.xpLog.some(
     (entry) => entry.sourceType === 'checkin' && entry.date === dateIso,
@@ -69,7 +80,7 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
   const cadenceMs = (sheet.headerConfig.checkInCadenceHours ?? 4) * 3_600_000;
 
   const isMeasureDue = (id: MeasureId): boolean => {
-    const updatedIso = sheet.measureUpdatedAt?.[id] ?? sheet.lastCheckInAt;
+    const updatedIso = answeredAt(sheet, id);
     if (!updatedIso) return true;
     const ms = new Date(updatedIso).getTime();
     if (!Number.isFinite(ms)) return true;
@@ -82,19 +93,13 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
     recordCheckIn({ [id]: val }, trimmed !== savedNote ? trimmed : undefined, dateIso);
   };
 
-  const buildVitalsPatch = (): Partial<Record<MeasureId, number>> => {
-    const patch: Partial<Record<MeasureId, number>> = {};
-    for (const m of CHECKIN_MEASURES) {
-      patch[m.id] = draft[m.id];
-    }
-    return patch;
-  };
-
+  // Each slider saves as it is moved, so only the note can still be waiting here.
   const handleSaveNoteAndClose = () => {
-    const trimmed = note.trim();
-    if (trimmed !== savedNote || (!checkedInToday && dateIso === todayIso)) {
-      recordCheckIn(trimmed !== savedNote ? {} : buildVitalsPatch(), trimmed !== savedNote ? trimmed : undefined, dateIso);
+    if (!reading && !note.trim()) {
+      setNothingYet(true);
+      return;
     }
+    flushNote();
     onSaved?.();
   };
 
@@ -128,7 +133,10 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
   };
 
   const renderSlider = (meta: MeasureMeta) => {
-    const val = draft[meta.id];
+    const answer = draft[meta.id];
+    const unset = answer === undefined;
+    // An unset handle waits, faded, where it was last left.
+    const val = answer ?? answerOf(sheet, meta.id) ?? 50;
     const color = ELEMENT_COLORS[meta.element];
     const handleArt = ELEMENT_ART[meta.element];
     const due = isMeasureDue(meta.id);
@@ -136,15 +144,15 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
     return (
       <div
         key={meta.id}
-        className={`cs-juicy-slider is-vitals is-minimal ${due ? 'is-due' : ''}`}
+        className={`cs-juicy-slider is-vitals is-minimal ${due ? 'is-due' : ''} ${unset ? 'is-unset' : ''}`}
       >
         <div className="cs-juicy-head-center">
           <span className="cs-juicy-name">
             <span className="cs-reading-label">{meta.label}</span>
             <CheckInIcon src={ROLE_ART[meta.role]} color={color} />
-            <span className="cs-juicy-title" style={{ color }}>{meta.role}</span>
+            <span className="cs-juicy-title" style={{ color }}><Explain idea={ROLE_IDEA[meta.role]}>{meta.role}</Explain></span>
           </span>
-          <strong className="cs-juicy-val" style={{ color }}>{val}</strong>
+          <strong className="cs-juicy-val" style={{ color }}>{unset ? 'Not set' : val}</strong>
         </div>
 
         <p className="cs-juicy-prompt">{meta.definition}</p>
@@ -162,13 +170,14 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
             onPointerUp={(e) => handlePointerUp(e, meta.id)}
             onPointerCancel={() => {
               draggingRef.current = null;
+              setDraft(reading?.measures ?? {}); // a drag cut short was never an answer
             }}
           >
             <div className="cs-juicy-groove is-vitals">
               <div
                 className="cs-juicy-fill"
                 style={{
-                  width: `${val}%`,
+                  width: unset ? 0 : `${val}%`,
                   background: `linear-gradient(90deg, ${color}88, ${color})`,
                   boxShadow: `0 0 12px ${color}66`,
                 }}
@@ -185,7 +194,7 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
               style={{ left: `${val}%` }}
               aria-hidden="true"
             >
-              <span className="cs-juicy-pill">{val}</span>
+              {!unset && <span className="cs-juicy-pill">{val}</span>}
               <CheckInIcon src={handleArt} color={color} />
             </div>
 
@@ -196,6 +205,13 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
               max={100}
               value={val}
               aria-label={`${meta.label} (${meta.role}): ${meta.lowLabel} to ${meta.highLabel}`}
+              aria-valuetext={unset ? 'Not set' : String(val)}
+              onKeyDown={(e) => {
+                if (!unset || (e.key !== 'Enter' && e.key !== ' ')) return;
+                e.preventDefault();
+                setDraft((prev) => ({ ...prev, [meta.id]: val }));
+                commitSingleMeasure(meta.id, val);
+              }}
               onChange={(e) => {
                 const next = Number(e.target.value);
                 setDraft((prev) => ({ ...prev, [meta.id]: next }));
@@ -217,6 +233,11 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+      {CHECKIN_MEASURES.some((m) => draft[m.id] === undefined) && (
+        <p className="cs-juicy-prompt is-kept">
+          Answer any you like.{CHECKIN_MEASURES.some((m) => draft[m.id] === undefined && answerOf(sheet, m.id) != null) ? ' Tap a faded handle for the same as last time.' : ''}
+        </p>
+      )}
       <div className="cs-checkin-stack">
         {CHECKIN_MEASURES.map(renderSlider)}
       </div>
@@ -225,11 +246,14 @@ export function CheckInSliders({ onSaved, flushRef }: CheckInSlidersProps) {
         className="cs-input"
         type="text"
         value={note}
-        onChange={(e) => setNote(e.target.value)}
+        onChange={(e) => { setNote(e.target.value); setNothingYet(false); }}
         placeholder="Optional note"
         aria-label="Check-in note"
         style={{ minWidth: 0, fontSize: '1rem' }}
       />
+      {dateIso >= openedOn ? <ChatHelp said={[note]} playerName={sheet.name} /> : null}
+
+      {nothingYet && <p className="cs-juicy-prompt is-kept" role="status">Nothing to save yet. Move a slider or write a note first.</p>}
 
       {optionsOpen && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>

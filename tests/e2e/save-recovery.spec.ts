@@ -20,8 +20,9 @@ test('device loss keeps a private copy available without claiming a local save',
 
 test('local quota failure plus offline Drive never claims a local save', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csf-more button:has(img[src*="uiSettings"]):visible').first().click();
+  await page.locator('.cs-dock-btn:has(img[src*="uiSettings"]):visible, .csm-settings:visible').first().click();
   await page.locator('.cs-modal').getByRole('button', { name: 'Advanced' }).click();
+  await page.locator('.cs-modal').getByRole('button', { name: /^Your own servers/ }).click();
   await page.getByPlaceholder(/Google OAuth/).fill('verify.apps.googleusercontent.com');
   await page.locator('.cs-modal').getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Sign in and sync' }).click();

@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import { ClassCard } from '../components/ClassCard';
 import {
@@ -6,7 +7,7 @@ import {
   sortSkillsByFocusPriority,
 } from '../../domain/belts';
 import { Tooltip } from '../components/Tooltip';
-import { SECTION_EMBLEMS, resolveSkillArt } from '../format';
+import { SECTION_EMBLEMS, resolveSkillArt, skillLabel } from '../format';
 
 interface SkillsPanelProps {
   onSelectSkill: (skillId: string) => void;
@@ -50,7 +51,7 @@ export function SkillsPanel({ onSelectSkill, onOpenDomain }: SkillsPanelProps) {
             const tip = (
               <div>
                 <strong>
-                  {skill.className} · Rank {belt.roman} ({belt.label} {skill.mastery}%)
+                  {skillLabel(skill)} · Rank {belt.roman} ({belt.label} {skill.mastery}%)
                 </strong>
                 <div>
                   Importance {skill.importance}% · Focus score {focusScore}
@@ -60,7 +61,7 @@ export function SkillsPanel({ onSelectSkill, onOpenDomain }: SkillsPanelProps) {
                     {skill.description}
                   </div>
                 )}
-                <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: '0.74rem' }}>
+                <div style={{ color: 'var(--cs-brass)', marginTop: '0.2rem', fontSize: textSize('0.74rem') }}>
                   {prog.toNextBelt > 0
                     ? `${prog.toNextBelt}% to Rank ${['I', 'II', 'III', 'IV', 'V'][belt.index + 1] ?? 'V'} (${prog.ceiling}%)`
                     : 'Rank V reached (90%+)'}
@@ -72,8 +73,8 @@ export function SkillsPanel({ onSelectSkill, onOpenDomain }: SkillsPanelProps) {
               <Tooltip key={skill.id} content={tip}>
                 <ClassCard
                   art={art}
-                  title={skill.className}
-                  subtitle={skill.name}
+                  title={skillLabel(skill)}
+                  subtitle={skill.classArtKey ? skill.name : 'Your skill'}
                   accent={belt.trim ?? belt.fill}
                   rank={{ tier: belt.index + 1, within: prog.pctInTier, label: `Rank ${belt.roman} of V` }}
                   badge={

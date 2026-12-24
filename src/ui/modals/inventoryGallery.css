@@ -14,7 +14,7 @@
 .cs-inventory-view .cs-object-editor .cs-gear-preview img {
   flex: 0 0 100%;
   width: 100%;
-  height: clamp(240px, 32dvh, 300px);
+  height: clamp(240px, 38dvh, 360px);
   object-fit: contain;
   background: radial-gradient(ellipse at bottom, #573c24, #120c08);
 }
@@ -55,5 +55,3 @@
   .cs-gear-grid button { padding: .28rem .12rem; font-size: .85rem; overflow-wrap: anywhere; }
   .cs-gear-grid img { width: min(54px, 100%); }
 }
-
-.cs-inventory-view .cs-object-editor > .cs-gear-grid:last-child { position: static; background: transparent; }

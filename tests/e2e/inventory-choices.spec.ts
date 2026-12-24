@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { coreItemsOfKind } from '../../src/domain/armoury';
 import type { InventoryKind } from '../../src/domain/types';
 import { expect, savedSheetJson, test } from './fixtures';
-import { openSection } from './sections';
+import { openSection, startBlank } from './sections';
 
 /** CS-239: Add Weapon and Add Armor show the remaining catalogue without typing, on a fictional blank sheet. */
 test.use({ welcomeSeen: false });
@@ -51,7 +51,7 @@ test.describe('inventory-choices', () => {
       }
     };
     await page.goto('/', { waitUntil: 'load' });
-    await page.getByRole('button', { name: 'Start my own sheet' }).click();
+    await startBlank(page);
     await expect.poll(() => savedSheetJson(page)).toContain('"name":"Adventurer"');
     await openSection(page, 'Inventory', isMobile);
 

@@ -1,12 +1,21 @@
-import { AT_RISK_REPLY, REAL_PEOPLE, soundsAtRisk } from '../domain/atRisk';
+import { localDay } from '../domain/localDay';
+import { REAL_PEOPLE, soundsHeavy } from '../domain/atRisk';
+import { helpFirst } from '../domain/emergency';
 import { sheetForAI, sheetForEndpoint, toSyncPayload } from '../domain/egress';
 import { askGemini } from './gemini';
 import { addDaysIso, dayOfWeekFromIso } from '../domain/belts';
 import { nextOccurrence, parseRecurrence, type Recurrence } from '../domain/recurrence';
-import { newEnemyOperation } from '../domain/actions';
+import { dayName, newEnemyOperation } from '../domain/actions';
+import { finishedOnce } from '../domain/chatChanges';
+import { keepPrivate } from '../domain/keepPrivate';
+import { WHEN } from '../domain/noKeyChat';
+import { questDueField } from '../domain/questDue';
+import { dueTimeForDate, openDates } from '../domain/questSchedule';
+import { readOp } from './opSync';
 import { CORE_BESTIARY } from '../domain/bestiary';
 import {
   type Enemy,
+  MEASURE_META,
   type MeasureId,
   type NewQuestInput,
   type Quest,
@@ -20,6 +29,8 @@ export interface AIProposal {
   summary: string;
   operations: SheetOperation[];
   reply: string;
+  /** Why something they plainly asked for was left alone. */
+  cannot?: string;
 }
 
 export interface AIAdapter {
@@ -52,15 +63,42 @@ export interface AISettings {
 /** CS-230: roster creation and player wording are the player's own saves, never a model's. */
 const PLAYER_ONLY_OPS: ReadonlySet<SheetOperation['type']> = new Set(['addSkill', 'addEnemy', 'editRosterText', 'upsertMinion', 'removeMinion', 'removeRow', 'editDetails']);
 
+/** A model writes null for what it leaves out, in any change and in a new Quest or patch inside it. */
+const withoutNulls = (value: object): object => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null));
+const withoutBlanks = (op: unknown): unknown => {
+  if (!op || typeof op !== 'object' || Array.isArray(op)) return op;
+  const inner = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? withoutNulls(v) : v);
+  const { quest, patch, ...rest } = withoutNulls(op) as { quest?: unknown; patch?: unknown };
+  return { ...rest, ...(quest !== undefined ? { quest: inner(quest) } : {}), ...(patch !== undefined ? { patch: inner(patch) } : {}) };
+};
+
+/** A patch with nothing in it and no words beside it would be offered, tapped and change nothing. */
+const changesNothing = (op: SheetOperation): boolean =>
+  'patch' in op && !Object.keys(op.patch).length && !('note' in op && op.note);
+
 export function modelOperations(raw: unknown): SheetOperation[] {
-  return Array.isArray(raw) ? (raw as SheetOperation[]).filter((op) => !PLAYER_ONLY_OPS.has(op?.type)) : [];
+  return Array.isArray(raw) ? raw.flatMap((op) => readOp(withoutBlanks(op)) ?? []).filter((op) => !PLAYER_ONLY_OPS.has(op.type) && !changesNothing(op)) : [];
 }
 
-export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): string {
+/** The reply, and what in it was left undone, since the model may say it is done. */
+function honestReply(raw: unknown, reply: string): string {
+  const left = Array.isArray(raw) ? raw.length - modelOperations(raw).length : 0;
+  return left ? `${reply}\n\n${left === 1 ? 'One change was' : `${left} changes were`} not made: I can’t do ${left === 1 ? 'it' : 'those'} from this chat. You can on the sheet itself.` : reply;
+}
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** `todayIso` lets it name a day that is not today, such as a Quest done yesterday. */
+export function describeSheetOperation(op: SheetOperation, sheet: SheetV2, todayIso?: string): string {
+  const onDay = (iso: string | undefined) => (iso && todayIso && iso !== todayIso ? ` on ${dayName(iso)}` : '');
   switch (op.type) {
     case 'addQuest': {
       const timeSuffix = op.quest.dueTime ? ` at ${op.quest.dueTime}` : '';
-      return `Add ${op.quest.kind} quest "${op.quest.title}"${timeSuffix}`;
+      const { recurrence: rule, nextDue, dueDate } = op.quest;
+      const daysOfWeek = op.quest.daysOfWeek ?? [];
+      const repeats = rule?.text ? `, ${rule.text.replace(/^(?!every)/, 'every ').replace(/ at \d.*$/, '')}` : daysOfWeek.length === 7 ? ', every day' : daysOfWeek.length ? `, every ${daysOfWeek.map((d) => DAY_NAMES[d]).join(', ')}` : '';
+      const first = rule ? nextDue : dueDate;
+      return `Add ${op.quest.kind} quest "${op.quest.title}"${timeSuffix}${repeats}${first ? `${rule ? ', from' : ' on'} ${dayName(first)}` : ''}${op.quest.sensitive ? ', kept private' : ''}`;
     }
     case 'importQuests':
       return `Import ${op.quests.length} quests (${op.batch})`;
@@ -72,14 +110,19 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
     }
     case 'removeQuest': {
       const q = sheet.quests.find((item) => item.id === op.questId);
-      return `Remove "${q?.title ?? op.questId}"`;
+      const under = sheet.quests.filter((item) => item.parentId === op.questId).length;
+      return `Remove "${q?.title ?? op.questId}"${under ? `, with the ${under === 1 ? 'smaller Quest' : `${under} smaller Quests`} under it` : ''}`;
+    }
+    case 'restoreQuest': {
+      const b = sheet.questBin?.find((item) => item.id === op.questId);
+      return `Restore "${b?.quest.title ?? op.questId}"`;
     }
     case 'shiftQuestOccurrence': {
       const q = sheet.quests.find((item) => item.id === op.questId);
       const label = q?.title ?? op.questId;
       return op.toDateIso === 'skip'
-        ? `Skip "${label}" on ${op.fromDateIso}`
-        : `Shift "${label}" from ${op.fromDateIso} to ${op.toDateIso}`;
+        ? `Skip "${label}" on ${dayName(op.fromDateIso)}`
+        : `Move "${label}" from ${dayName(op.fromDateIso)} to ${dayName(op.toDateIso)}`;
     }
     case 'toggleQuestDone': {
       const q = sheet.quests.find((item) => item.id === op.questId);
@@ -87,7 +130,7 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
     }
     case 'setQuestDone': {
       const q = sheet.quests.find((item) => item.id === op.questId);
-      return `Mark "${q?.title ?? op.questId}" ${op.done ? 'complete' : 'not done'}`;
+      return `Mark "${q?.title ?? op.questId}" ${op.done ? 'complete' : 'not done'}${onDay(op.dateIso)}`;
     }
     case 'revert':
       return 'Undo a change';
@@ -97,7 +140,7 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
       return `Submit ${op.nodes.length} Inbox bullets`;
     case 'setQuestOutcome': {
       const q = sheet.quests.find((item) => item.id === op.questId);
-      return `Log "${q?.title ?? op.questId}" as ${op.outcome.replace('_', ' ')}`;
+      return `Log "${q?.title ?? op.questId}" as ${op.outcome.replace('_', ' ')}${onDay(op.dateIso)}`;
     }
     case 'backfillQuestHistory': {
       const q = sheet.quests.find((item) => item.id === op.questId);
@@ -111,17 +154,19 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
       const q = sheet.quests.find((item) => item.id === op.questId);
       const changes: string[] = [];
       if (op.patch.priority) changes.push(`P${op.patch.priority}`);
-      if (op.patch.dueDate) changes.push(`due ${op.patch.dueDate}`);
+      if (op.patch.dueDate) changes.push(`due ${dayName(op.patch.dueDate)}`);
       if (op.patch.dueTime) changes.push(`at ${op.patch.dueTime}`);
+      for (const [day, time] of Object.entries(op.patch.dueTimeByWeekday ?? {})) if (time !== q?.dueTimeByWeekday?.[Number(day)]) changes.push(`at ${time} on ${DAY_NAMES[Number(day)]}`);
       if (op.patch.recurrence?.text) changes.push(op.patch.recurrence.text);
       if (op.patch.notes !== undefined) changes.push('note');
       const suffix = changes.length > 0 ? ` (${changes.join(', ')})` : '';
+      if (q && op.patch.title && op.patch.title !== q.title) return `Rename "${q.title}" to "${op.patch.title}"${suffix}`;
       return `Update quest "${op.patch.title ?? q?.title ?? op.questId}"${suffix}`;
     }
     case 'checkIn': {
       const pairs = Object.entries(op.patch)
         .filter(([, v]) => typeof v === 'number')
-        .map(([k, v]) => `${k} ${v}`);
+        .map(([k, v]) => `${MEASURE_META.find((m) => m.id === k)?.label ?? k} ${v}`);
       return pairs.length > 0 ? `Save check-in (${pairs.join(', ')})` : 'Save check-in';
     }
     case 'adjustSkillMastery': {
@@ -204,7 +249,8 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
       const list = op.targetKind === 'quest' ? sheet.quests.map((q) => ({ id: q.id, n: q.title }))
         : op.targetKind === 'skill' ? sheet.skills.map((s) => ({ id: s.id, n: s.className }))
         : sheet.enemies.map((e) => ({ id: e.id, n: e.name }));
-      return `Toggle sensitive on "${list.find((x) => x.id === op.id)?.n ?? op.id}"`;
+      const name = list.find((x) => x.id === op.id)?.n;
+      return name ? `Toggle sensitive on "${name}"` : 'Keep it private';
     }
     case 'togglePinAlly': {
       const ally = sheet.allies.find((a) => a.id === op.allyId);
@@ -246,7 +292,7 @@ export function describeSheetOperation(op: SheetOperation, sheet: SheetV2): stri
     case 'logMode':
       return `Set mode to ${op.entry.mode}`;
     case 'saveWorkout':
-      return `${op.session.finishedAt ? 'Log' : 'Save'} ${op.session.day} workout on ${op.session.date}`;
+      return `${op.session.finishedAt ? 'Log' : 'Save'} ${op.session.workoutName ?? 'workout'} on ${op.session.date}`;
     case 'discardWorkout':
       return 'Discard a workout session';
     case 'setWorkoutPlan':
@@ -275,7 +321,7 @@ const WEEKDAY_MAP: Record<string, number> = {
   monday: 1, mon: 1,
   tuesday: 2, tue: 2, tues: 2,
   wednesday: 3, wed: 3,
-  thursday: 4, thu: 4, thurs: 4,
+  thursday: 4, thu: 4, thur: 4, thurs: 4,
   friday: 5, fri: 5,
   saturday: 6, sat: 6,
 };
@@ -287,7 +333,7 @@ function normalizePhrase(raw: string): string {
 function resolveRelativeDate(token: string, todayIso: string): string | null {
   const clean = token.trim().toLowerCase().replace(/^next\s+/, '');
   if (clean === 'today' || clean === 'tonight') return todayIso;
-  if (clean === 'tomorrow') return addDaysIso(todayIso, 1);
+  if (/^(?:tomorrow|tmrw?|tmw)$/.test(clean)) return addDaysIso(todayIso, 1);
   if (clean === 'yesterday') return addDaysIso(todayIso, -1);
   if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
 
@@ -295,7 +341,9 @@ function resolveRelativeDate(token: string, todayIso: string): string | null {
   if (wd !== undefined) {
     const todayWd = dayOfWeekFromIso(todayIso);
     const delta = (wd - todayWd + 7) % 7 || 7;
-    return addDaysIso(todayIso, delta);
+    // "Next thursday", said on a Wednesday, is not tomorrow but the one in next week.
+    const thisWeek = (wd + 6) % 7 > (todayWd + 6) % 7;
+    return addDaysIso(todayIso, delta + (thisWeek && /^next\s/i.test(token.trim()) ? 7 : 0));
   }
   return null;
 }
@@ -335,8 +383,10 @@ function findBestMatch<T>(
   return best;
 }
 
-function findMatchingQuest(text: string, quests: readonly Quest[]): Quest | undefined {
-  return findBestMatch(text, quests, (q) => [q.title, q.gcalKeyword]);
+/** Of two that match as well, the one still to do, or with `finished` the one that is done. */
+function findMatchingQuest(text: string, quests: readonly Quest[], finished = false): Quest | undefined {
+  const order = [...quests].sort((a, b) => (finished ? -1 : 1) * (Number(finishedOnce(a)) - Number(finishedOnce(b))));
+  return findBestMatch(text, order, (q) => [q.title, q.gcalKeyword]);
 }
 
 function findMatchingSkill(text: string, skills: readonly SkillMastery[]): SkillMastery | undefined {
@@ -347,7 +397,27 @@ function findMatchingEnemy(text: string, enemies: readonly Enemy[]): Enemy | und
   return findBestMatch(text, enemies, (e) => [e.name, e.creatureKey, e.id]);
 }
 
-function extractTimeToken(text: string): { dueTime?: string; stripped: string } {
+/** Where a bare hour can only be a time: at the end, or before a day. So "at 3 kings road" keeps its number. */
+const THEN_DAY = '(?=[.,!]*\\s*$|\\s+(?:today|tomorrow|tmrw?|tmw|on|next|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*)\\b)';
+const HALF_PAST = new RegExp(`\\b(?:at\\s+)?half\\s+(?:past\\s+)?([1-6])\\b${THEN_DAY}`, 'gi');
+const BARE_HOUR = new RegExp(`\\bat\\s+([1-6])\\b${THEN_DAY}`, 'gi');
+
+/**
+ * The ways people type a time, as one the reader knows: "7.30pm", "at noon", "half 3", "at 8 tonight", "4/1 9am".
+ * From 1 to 6 means the afternoon. "At 8" could be either, so it stays as they wrote it.
+ */
+const plainTimes = (text: string): string =>
+  text
+    .replace(/\b(at\s+\d{1,2}(?:[:.]\d{2})?)\s+(?:in\s+the\s+(morning|afternoon|evening)|(tonight))\b/gi, (_, at: string, part?: string, tonight?: string) => `${at}${/morning/i.test(part ?? '') ? 'am' : 'pm'}${tonight ? ' tonight' : ''}`)
+    .replace(HALF_PAST, (_, h: string) => `at ${Number(h) + 12}:30`)
+    .replace(BARE_HOUR, (_, h: string) => `at ${Number(h) + 12}:00`)
+    .replace(/(?<!\bon\s)\b\d{1,2}\/\d{1,2}(?=\s+(?:at\s+)?\d{1,2}(?:[:.]\d{2}|\s*[ap]m)\b)/gi, 'on $&')
+    .replace(/\b(\d{1,2})\.(\d{2})(?=\s*(?:am|pm)\b)/gi, '$1:$2')
+    .replace(/\b(at\s+\d{1,2})\.(\d{2})\b/gi, '$1:$2')
+    .replace(/\bat\s+(?:noon|midday)\b/gi, 'at 12:00');
+
+function extractTimeToken(said: string): { dueTime?: string; stripped: string } {
+  const text = plainTimes(said);
   const re24 = /\b(?:at\s+)?(\d{1,2}):(\d{2})(?:\s*(am|pm))?\b/i;
   const re12 = /\b(?:at\s+)?(\d{1,2})\s*(am|pm)\b/i;
   const match24 = re24.exec(text);
@@ -398,12 +468,86 @@ function extractNoteToken(text: string): { notes?: string; stripped: string } {
   };
 }
 
+const WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const DAY = '(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?)';
+const DAY_NAME = '(?:sun|mon|tues|wednes|thurs|fri|satur)day';
+const BETWEEN = '(?:\\s*,\\s*(?:and\\s+)?|\\s*&\\s*|\\s+and\\s+|\\s+)';
+const daysIn = (said: string) => said.match(new RegExp(`\\b${DAY}`, 'gi'))!.map((d) => WEEK[weekdayIn(d)]);
+const weekdayIn = (said: string) => WEEK.findIndex((d) => d.startsWith(said.toLowerCase().slice(0, 3)));
+
+/** Ways people say a repeat, put into the words `parseRecurrence` knows. */
+const REPEAT_SAID: readonly [RegExp, (m: RegExpExecArray) => string][] = [
+  [new RegExp(`\\b(?:on\\s+)?(?:every|the)\\s+(first|1st|second|2nd|third|3rd|fourth|4th|last)\\s+(${DAY})\\s+of\\s+(?:the|every|each)\\s+month\\b`, 'i'), (m) => `every ${m[1]} ${m[2]}`],
+  [/\b(?:on\s+)?(?:the\s+)?(\d{1,2}(?:st|nd|rd|th))\s+of\s+(?:the|every|each)\s+month\b/i, (m) => `every ${m[1]}`],
+  [/\b(?:every|each)\s+month\s+on\s+the\s+(\d{1,2}(?:st|nd|rd|th))\b/i, (m) => `every ${m[1]}`],
+  [new RegExp(`\\bevery\\s+(?:other|second)\\s+(${DAY})\\b`, 'i'), (m) => `every other ${m[1]}`],
+  [new RegExp(`\\b(?:every|each)\\s+(${DAY})\\s*(?:-|–|to)\\s*(${DAY})\\b`, 'i'), (m) => {
+    const [from, to] = [weekdayIn(m[1]), weekdayIn(m[2])];
+    return `every ${Array.from({ length: ((to - from + 7) % 7) + 1 }, (_, i) => WEEK[(from + i) % 7]).join(', ')}`;
+  }],
+  [/\bmon\s*[-–]\s*fri\b/i, () => 'every monday, tuesday, wednesday, thursday, friday'],
+  [new RegExp(`\\b(?:every|each)\\s+(${DAY}(?:${BETWEEN}${DAY})+)\\b`, 'i'), (m) => `every ${daysIn(m[1]).join(', ')}`],
+  [new RegExp(`\\b(?:on\\s+)?(${DAY_NAME}s(?:${BETWEEN}${DAY_NAME}s)+)\\b`, 'i'), (m) => `every ${daysIn(m[1]).join(', ')}`],
+  // "Gym mon wed fri" is a habit. "Party fri and sat", or three days in a row, is one long weekend.
+  [new RegExp(`\\b(?:on\\s+)?(${DAY}(?:${BETWEEN}${DAY}){2,})\\b`, 'i'), (m) => {
+    const days = daysIn(m[1]).map((d) => WEEK.indexOf(d));
+    return days.every((d, i) => !i || d === (days[i - 1] + 1) % 7) ? '' : `every ${daysIn(m[1]).join(', ')}`;
+  }],
+  [/\b(?:on\s+)?(sun|mon|tues|wednes|thurs|fri|satur)days\b/i, (m) => `every ${m[1]}day`],
+  [new RegExp(`\\beach\\s+(day|week|month|year|weekday|${DAY})\\b`, 'i'), (m) => `every ${m[1]}`],
+];
+
+const PART = '(morning|afternoon|evening|night)';
+const PART_REPEAT = new RegExp(`\\b(?:every|each)\\s+(?:single\\s+)?((?:other\\s+)?(?:(?:${DAY}(?:${BETWEEN}${DAY})*|weekday)\\s+)?)${PART}\\b`, 'i');
+/** "Until friday", "except sunday", "this week": a repeat can't hold these, so the words stay as they were typed. */
+const REPEAT_LIMIT = /\b(?:until|till?|'til|except|not\s+(?:on|mon|tue|wed|thu|fri|sat|sun)[a-z]*|apart\s+from|unless|starting|beginning|from\s+(?:next|now|today|tonight|tomorrow|\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|(?:this|next)\s+(?:week|month|year)|(?:this|next)\s+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*|for\s+(?:a|an|the|one|two|three|four|five|six|seven|ten|\d+)\s+(?:next\s+|more\s+)?(?:couple\s+of\s+|few\s+)?(?:nights?|days?|weeks?|months?))\b/i;
+const PARTS_LISTED = new RegExp(`\\b${PART}s?\\b\\s*,|\\bnoon\\s+and\\s+${PART}\\b`, 'i');
+const HOUR_SAID = /\bat\s+(?:\d{1,2}(?:[:.]\d{2})?(?:\s*[ap]m\b)?|noon|midday|midnight)|\b\d{1,2}(?:[:.]\d{2})?\s*[ap]m\b|\b\d{1,2}:\d{2}\b|\b(?:at\s+half|half\s+past)\s+\d{1,2}/gi;
+
+/** "Every night at 10", "each monday evening": the repeat in words the reader knows, with the hour in the right half of the day. Null when one repeat can't hold it. */
+function plainParts(said: string): string | null {
+  const text = said.replace(/\bnightly\b/gi, 'every night').replace(/\b(every|each)\s+single\s+day\b/gi, 'every day');
+  const hit = PART_REPEAT.exec(text);
+  if (!hit) return text;
+  if (REPEAT_LIMIT.test(text) || PARTS_LISTED.test(text) || (text.match(HOUR_SAID)?.length ?? 0) > 1) return null;
+  const part = hit[2].toLowerCase();
+  const which = hit[1].trim().toLowerCase();
+  // Several days are one phrase each way: "every tuesday and thursday night".
+  const rule = !which ? 'every day' : which === 'other' ? 'every other day' : `every ${which}`;
+  // "Every morning and evening": one a day is the nearest repeat, and both stay in its name.
+  const both = new RegExp(`^\\s+and\\s+(?:every\\s+|each\\s+)?${PART}\\b`, 'i').exec(text.slice(hit.index + hit[0].length));
+  if (!both && PART_REPEAT.test(text.slice(hit.index + hit[0].length))) return null;
+  if (both) return text.replace(hit[0] + both[0], `${rule} ${part} and ${both[1].toLowerCase()}`);
+  const half = text.replace(/\b(?:at\s+half\s+(?:past\s+)?|half\s+past\s+)(\d{1,2})\b/i, 'at $1:30');
+  const timed = half.replace(/\bat\s+(\d{1,2})([:.]\d{2})?(?![\d:.]*\d|\s*[ap]m\b)/i, (all, h: string, min = '') => {
+    const hour = Number(h);
+    if (hour < 1 || hour > 12) return all;
+    const morning = part === 'morning' ? hour < 12 : part === 'night' && (hour < 5 || hour === 12);
+    return `at ${h}${min.replace('.', ':')}${morning ? 'am' : 'pm'}`;
+  });
+  if (timed.match(HOUR_SAID)) return timed.replace(hit[0], rule);
+  // With no time, which part of the day it was stays in its name.
+  return `${timed.replace(hit[0], ' ').replace(/[.!\s]+$/, '')} ${part === 'night' ? 'at night' : `in the ${part}`} ${rule}`;
+}
+
 function extractRecurrenceToken(
   text: string,
   todayIso: string,
 ): { recurrence?: Recurrence; nextDue?: string; dueTime?: string; stripped: string } {
   const everyRe =
     /\b(every!?\s+(?:other\s+(?:day|week|month|year)|\d+\s+(?:days?|weeks?|months?|years?)|(?:weekday|workday|weekend|day)|(?:(?:first|1st|second|2nd|third|3rd|fourth|4th|last)\s+)?(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?)(?:\s*(?:,|and)\s*(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?))*|\d{1,2}(?:st|nd|rd|th))(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?)\b/i;
+  for (const [said, phraseOf] of REPEAT_SAID) {
+    const hit = said.exec(text);
+    const phrase = hit && phraseOf(hit);
+    const parsed = phrase && parseRecurrence(phrase, todayIso);
+    if (parsed) {
+      return {
+        recurrence: parsed.rule,
+        nextDue: nextOccurrence(parsed.rule, todayIso) ?? todayIso,
+        stripped: text.replace(hit[0], '').replace(/\s+/g, ' ').trim(),
+      };
+    }
+  }
   const m = everyRe.exec(text);
   if (m) {
     const parsed = parseRecurrence(m[1], todayIso);
@@ -436,22 +580,142 @@ function extractRecurrenceToken(
   return { stripped: text };
 }
 
+const DAY_WORDS = 'today|tonight|tomorrow|tmrw?|tmw|\\d{4}-\\d{2}-\\d{2}|(?:next\\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day';
+const SHORT_DAYS = '(?:next\\s+)?(?:mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)';
+const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const NTH = '(\\d{1,2})(?:st|nd|rd|th)?';
+const LEAD = '\\b(?:(?:due(?:\\s+on)?|on|by|for)\\s+)?';
+/** Nothing after it but a time, so "march 5 km" and "sun cream" are not dates. */
+const AT_END = '(?=[.!]*\\s*$|\\s+at\\b)';
+
+/** The next time that day of the month comes round, or that very day when they say the year. */
+function dayInMonth(day: string, month: string, year: string | undefined, todayIso: string): string | null {
+  const m = /^\d/.test(month) ? Number(month) - 1 : MONTH_NAMES.findIndex((name) => name.startsWith(month.toLowerCase().slice(0, 3)));
+  const from = Number(year ?? todayIso.slice(0, 4));
+  for (let y = from; y <= (year ? from : from + 8); y += 1) {
+    const date = new Date(Date.UTC(y, m, Number(day)));
+    const iso = date.toISOString().slice(0, 10);
+    if (date.getUTCMonth() === m && iso >= todayIso) return iso;
+  }
+  return null;
+}
+
+/** The next time the month has that day in it. */
+function nextNth(nth: number, todayIso: string): string | null {
+  if (nth < 1 || nth > 31) return null;
+  let iso = todayIso;
+  while (Number(iso.slice(8)) !== nth) iso = addDaysIso(iso, 1);
+  return iso;
+}
+
+/** Each way of saying a day, surest first. A short name like "sat" or "sun" counts only where a day would go. */
+const DAY_SAID: readonly [RegExp, (m: RegExpExecArray, todayIso: string) => string | null][] = [
+  [new RegExp(`${LEAD}(?:the\\s+)?${NTH}\\s+(?:of\\s+)?${MONTH}(?:\\s+(\\d{4}))?\\b`, 'i'), (m, today) => dayInMonth(m[1], m[2], m[3], today)],
+  [new RegExp(`${LEAD}${MONTH}\\s+${NTH}(?:,?\\s+(\\d{4}))?${AT_END}`, 'i'), (m, today) => dayInMonth(m[2], m[1], m[3], today)],
+  [/\bin\s+(\d{1,2})\s+(day|week)s?\b/i, (m, today) => addDaysIso(today, Number(m[1]) * (m[2].toLowerCase() === 'week' ? 7 : 1))],
+  [new RegExp(`${LEAD}(${DAY_WORDS})\\b(?:\\s+(?:morning|afternoon|evening|night)${AT_END})?`, 'i'), (m, today) => resolveRelativeDate(m[1], today)],
+  [new RegExp(`\\b(?:due(?:\\s+on)?|on|by|for)\\s+(${SHORT_DAYS})\\b`, 'i'), (m, today) => resolveRelativeDate(m[1], today)],
+  [new RegExp(`\\b(${SHORT_DAYS})\\b${AT_END}`, 'i'), (m, today) => resolveRelativeDate(m[1], today)],
+  // "Pay rent on the 1st", "dentist on 4/1", "dentist 04/01/2027". Day first, as in the UK.
+  [new RegExp(`\\b(?:due(?:\\s+on)?|on|by|for)\\s+the\\s+(\\d{1,2})(?:st|nd|rd|th)\\b${AT_END}`, 'i'), (m, today) => nextNth(Number(m[1]), today)],
+  [/\b(?:(?:due(?:\s+on)?|on|by|for)\s+)?(\d{1,2})\/(\d{1,2})\/((?:20)?\d{2})\b/i, (m, today) => dayInMonth(m[1], m[2], m[3].length === 2 ? `20${m[3]}` : m[3], today)],
+  [new RegExp(`\\b(?:due(?:\\s+on)?|on|by|for)\\s+(\\d{1,2})/(\\d{1,2})${AT_END}`, 'i'), (m, today) => dayInMonth(m[1], m[2], undefined, today)],
+];
+
 function extractDueDateToken(text: string, todayIso: string): { dueDate?: string; stripped: string } {
-  const re =
-    /\b(?:(?:due(?:\s+on)?|on|by|for)\s+)?(today|tonight|tomorrow|\d{4}-\d{2}-\d{2}|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thurs|fri|sat|sun))\b/i;
-  const m = re.exec(text);
-  if (!m) return { stripped: text };
-  const resolved = resolveRelativeDate(m[1], todayIso);
-  if (!resolved) return { stripped: text };
-  return {
-    dueDate: resolved,
-    stripped: text.replace(m[0], '').replace(/\s+/g, ' ').trim(),
-  };
+  for (const [said, dayOf] of DAY_SAID) {
+    const m = said.exec(text);
+    const dueDate = m && dayOf(m, todayIso);
+    if (dueDate) return { dueDate, stripped: text.replace(m[0], '').replace(/\s+/g, ' ').trim() };
+  }
+  return { stripped: text };
+}
+
+/** The day `words` open with: "friday" and "the 2nd of jan", but not "see mum on friday". */
+function dayFirst(start: string, todayIso: string): string | undefined {
+  const words = start.replace(/^the\s+(?=\d)/i, 'on the ');
+  for (const [said, dayOf] of DAY_SAID) {
+    const m = said.exec(words);
+    const day = m?.index === 0 && dayOf(m, todayIso);
+    if (day) return day;
+  }
+  return undefined;
+}
+
+/** The day said in `words`, where a weekday counts from today: "from wednesday" said on a Wednesday is today. */
+function dayNear(words: string, todayIso: string, way: 1 | -1): string | undefined {
+  const m = new RegExp(`\\b(today|tonight|yesterday|tomorrow|\\d{4}-\\d{2}-\\d{2}|${DAY})\\b`, 'i').exec(words);
+  if (!m) return undefined;
+  const weekday = weekdayIn(m[1]);
+  if (weekday < 0 || /^to/i.test(m[1])) return resolveRelativeDate(m[1], todayIso) ?? undefined;
+  return addDaysIso(todayIso, way * ((way * (weekday - dayOfWeekFromIso(todayIso)) + 7) % 7));
+}
+
+/** The day in `words` that has already come, for something they did: "yesterday", "on monday", "on 21 december". */
+function dayGone(words: string, todayIso: string): string | undefined {
+  const near = new RegExp(`\\b(?:yesterday|today)\\b|\\b(?:on|last)\\s+(?:${DAY}|\\d{4}-\\d{2}-\\d{2})\\b|\\b${DAY}(?:\\s+(?:morning|afternoon|evening|night))?[.!\\s]*$`, 'i').exec(words);
+  if (near) return dayNear(near[0], todayIso, -1);
+  const year = Number(todayIso.slice(0, 4));
+  for (const [said, dayOf] of DAY_SAID.slice(0, 2)) {
+    const m = said.exec(words);
+    // The same day this year, or last year when that is still to come.
+    for (const y of m ? [year, year - 1] : []) {
+      const day = dayOf(m!, `${y}-01-01`);
+      if (day && day.startsWith(`${y}`) && day <= todayIso) return day;
+    }
+  }
+  return undefined;
+}
+
+/** What they said around the Quest's own name, so "friday shop" and "sun cream order" say nothing about a day. */
+function withoutName(words: string, quest: Quest): string {
+  const name = quest.title.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const whole = words.replace(new RegExp(`\\b${name.join('[^\\p{L}\\p{N}]+')}\\b`, 'iu'), ' ');
+  if (whole !== words) return whole;
+  return name.filter((w) => new RegExp(`^${DAY}$`, 'i').test(w)).reduce((left, w) => left.replace(new RegExp(`\\b${w}\\b`, 'i'), ' '), words);
+}
+
+/** What they ask for, without the reason they give: "missed gym, had to work today" is "missed gym". */
+const withoutReason = (said: string) => said.replace(/,\s*(?=(?:at\s+|half\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]m\b|[.!]*$))/gi, ' ').split(/[,;]|\.\s|\b(?:because|cos|cause|coz|since|as i|so i|but|need to|needed to|had to|have to|got to)\b/i)[0].trim();
+
+/** "Friday to sunday", "fri and sat": days one Quest lasts, so they stay in its name and it is due on the first. */
+const SEVERAL_DAYS = new RegExp(`\\b(${DAY})(?:(?:\\s*(?:-|–|to)\\s*|${BETWEEN})${DAY})+\\b`, 'i');
+
+const NEW_DAYS = new RegExp(`^(?:change|switch|move|set|make)\\b.*\\bto\\s+(?:every\\s+)?(?:${DAY}|${DAY_NAME}s)(?:${BETWEEN}(?:${DAY}|${DAY_NAME}s))+[.!\\s]*$`, 'i');
+
+/** "27 dec to 3 jan", "5-7 jan": the same, with dates. */
+const TWO_DATES = new RegExp(`\\b${NTH}(?:\\s+(?:of\\s+)?${MONTH})?\\s*(?:-|–|to|until|till)\\s*${NTH}\\s+(?:of\\s+)?${MONTH}\\b`, 'i');
+
+/** "Remind me in 20 mins to check the oven", as the day and time that will be. */
+function fromNow(clause: string, now: Date): string {
+  if (!/^remind me\b/i.test(clause)) return clause;
+  const said = /\s*\bin\s+(half\s+an|an?|one|\d{1,3})\s+(hour|hr|min(?:ute)?)s?\b/i.exec(clause);
+  if (!said) return clause;
+  const count = /^half/i.test(said[1]) ? 0.5 : Number(said[1]) || 1;
+  const at = new Date(now.getTime() + count * (/^h/i.test(said[2]) ? 60 : 1) * 60_000);
+  const two = (n: number) => String(n).padStart(2, '0');
+  // Straight after "remind me", where a day is when to remind them, whatever other day they mention.
+  return clause.replace(said[0], '').replace(/^remind me\b/i, `remind me on ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} at ${two(at.getHours())}:${two(at.getMinutes())}`);
+}
+
+/** "Remind me tomorrow to book a table for friday": the day after "remind me" is the day to be reminded. */
+function readRemind(clause: string, todayIso: string): ReturnType<typeof parseQuestFields> | Cannot | null {
+  const m = /^remind me (.+?) to (.+)$/i.exec(clause);
+  if (!m || !WHEN.test(m[1])) return null;
+  const when = parseQuestFields(m[1], todayIso);
+  // "At 9" could be morning or evening, so ask rather than lose it.
+  if (!when.dueTime && ODD_TIME.test(m[1])) return WHAT_TIME;
+  if (!when.dueDate && !when.recurrence) return { ...parseQuestFields(m[2], todayIso), ...(when.dueTime ? { dueTime: when.dueTime } : {}) };
+  const timed = !when.dueTime && /\bat\s+\d/i.test(m[2]) ? extractTimeToken(m[2]) : { stripped: m[2] };
+  return { ...when, title: titleCaseFirst(timed.stripped), ...(timed.dueTime ? { dueTime: timed.dueTime } : {}) };
 }
 
 function parseQuestFields(
   rawText: string,
   todayIso: string,
+  /** Only the day and time: notes and "p1" stay in the words. */
+  onlyWhen = false,
 ): {
   title: string;
   priority?: 1 | 2 | 3 | 4;
@@ -461,15 +725,32 @@ function parseQuestFields(
   nextDue?: string;
   notes?: string;
 } {
-  const noteStep = extractNoteToken(rawText);
-  const priStep = extractPriorityToken(noteStep.stripped);
+  const noteStep: ReturnType<typeof extractNoteToken> = onlyWhen ? { stripped: rawText } : extractNoteToken(rawText);
+  const parts = plainParts(noteStep.stripped);
+  const timed = parts === null ? noteStep.stripped : plainTimes(parts);
+  const priStep: ReturnType<typeof extractPriorityToken> = onlyWhen ? { stripped: timed } : extractPriorityToken(timed);
+  // "Every night until friday": with no way to hold it all, every word stays and none of it becomes a day or time.
+  if (parts === null) return { title: titleCaseFirst(priStep.stripped), ...(priStep.priority ? { priority: priStep.priority } : {}), ...(noteStep.notes ? { notes: noteStep.notes } : {}) };
   const recStep = extractRecurrenceToken(priStep.stripped, todayIso);
   const timeStep = extractTimeToken(recStep.stripped);
-  const dateStep = extractDueDateToken(timeStep.stripped, todayIso);
+  const several = recStep.recurrence ? null : SEVERAL_DAYS.exec(timeStep.stripped);
+  const dates = recStep.recurrence ? null : TWO_DATES.exec(timeStep.stripped);
+  const dateStep = several ? { dueDate: resolveRelativeDate(WEEK[weekdayIn(several[1])], todayIso) ?? undefined, stripped: timeStep.stripped } : dates ? { dueDate: dayInMonth(dates[1], dates[2] ?? dates[4], undefined, todayIso) ?? undefined, stripped: timeStep.stripped } : extractDueDateToken(timeStep.stripped, todayIso);
+  // "Until friday", "not sunday", "starting 5 jan": the day belongs to those words, so they stay in its name together.
+  const bound = /\b(until|till?|except|not|from|starting|beginning)(?:\s+on)?$/i.exec(dateStep.stripped)?.[1].toLowerCase();
+  if (bound) {
+    dateStep.stripped = timeStep.stripped;
+    const starts = /^(?:from|starting|beginning)$/.test(bound);
+    if (/^(?:except|not)$/.test(bound) || (recStep.recurrence && !starts)) dateStep.dueDate = undefined;
+    if (recStep.recurrence && starts && dateStep.dueDate) dateStep.dueDate = nextOccurrence(recStep.recurrence, dateStep.dueDate) ?? dateStep.dueDate;
+  }
+  // "Before friday" is not "on friday", so those words stay in its name.
+  if (/\bbefore$/i.test(dateStep.stripped)) dateStep.stripped = timeStep.stripped;
   const title = titleCaseFirst(
     dateStep.stripped
       .replace(/^["']|["']$/g, '')
-      .replace(/\s+(?:at|on|due|by)$/i, '')
+      .replace(/\s+(?=[,.!])/g, '')
+      .replace(/\s+(?:at|on|due|by)$|[,.]+$/gi, '')
       .trim(),
   );
   return {
@@ -482,6 +763,19 @@ function parseQuestFields(
       : {}),
     ...(noteStep.notes ? { notes: noteStep.notes } : {}),
   };
+}
+
+export type QuestSaidFields = Pick<ReturnType<typeof parseQuestFields>, 'title' | 'dueTime' | 'dueDate' | 'recurrence' | 'nextDue'>;
+
+const CLOCK = '(?:\\d{1,2}(?::\\d{2})?\\s*[ap]m|\\d{1,2}:\\d{2}|noon|midnight)\\b';
+/** "9am to 5pm", "after 9pm", "8am and 8pm": more than one time, or one that is not when to do it. */
+const NOT_ONE_TIME = new RegExp(`(?:\\b(?:and|or|after|before|until|till?|to|from|between|past)\\s+|[-–&]\\s*)${CLOCK}|\\b${CLOCK}\\s*(?:and|or|&)\\s+(?:at|in)\\b|\\b(?:twice|(?:two|three|four|[2-9])\\s+times)\\s+(?:a|every|each|per)\\s+day\\b`, 'i');
+
+/** What typed words say about when, for a form where they only named a Quest. Null when they say nothing about it, or more than one Quest can hold. */
+export function readQuestSaid(text: string, todayIso: string): QuestSaidFields | null {
+  const { title, dueTime, dueDate, recurrence, nextDue } = parseQuestFields(text.trim(), todayIso, true);
+  if (NOT_ONE_TIME.test(text) || new RegExp(`\\b${CLOCK}`, 'i').test(title)) return null;
+  return title && (dueTime || dueDate || recurrence) ? { title, dueTime, dueDate, recurrence, nextDue } : null;
 }
 
 const MEASURE_ALIASES: Record<string, MeasureId> = {
@@ -518,11 +812,41 @@ export function parseNewEnemyLine(clause: string): SheetOperation | null {
   return core ? newEnemyOperation({ creatureKey: core.creatureKey, name: core.name }) : newEnemyOperation({ name: titleCaseFirst(raw) });
 }
 
+/** "Did the laundry", "I've done the laundry", "laundry done". Not "didn't", "nearly done", "get it done" or a question. */
+function saysDone(clause: string): boolean {
+  if (/\?\s*$|^(?:did|have) (?:i|you|we)\b|^(?:has|is|was)\b/i.test(clause)) return false;
+  if (/\b(?:not|never|none|no(?! (?:problem|worries|longer)\b|,)|wish|wished|if only|(?:did|do|does|have|has|had|is|was|could|ca|wo)n['’]?t|nearly|almost|half|gets?|getting|hop(?:e|es|ed|ing)|done with|need|want|must|should|will|be|until|once|when|if|before)\b/i.test(clause)) return false;
+  return /^(?:(?:i|we|i['’]?ve|we['’]?ve|have|just|finally|already)\s+)*(?:done|did|finished|completed?)\b/i.test(clause) || /\b(?:done|finished|completed)(?:\s+(?:today|yesterday|on\s+\w+day))?[.!\s]*$/i.test(clause);
+}
+
+/** A plain request that is left alone, and why. */
+interface Cannot {
+  cannot: string;
+}
+const WHAT_TIME: Cannot = { cannot: 'I’m not sure what time you mean, so I haven’t changed anything. Try “3pm” or “15:00”.' };
+/** Words about a time that are still there once a readable one has been taken out. */
+const ODD_TIME = /\bat\s+\d|\bhalf\b|\bquarter\b|o['’]?clock\b|\b\d{1,2}[.:]\d{2}\b/i;
+
+/** "Did the gym, laundry and bins": every one of them, but only when each is a Quest's whole name. */
+function severalDone(clause: string, quests: readonly Quest[]): Quest[] | null {
+  const names = clause
+    .replace(/^(?:(?:i|we|i['’]?ve|we['’]?ve|have|just|finally|already)\s+)*(?:done|did|finished|completed?)\b/i, '')
+    .replace(/(?:\s+(?:are|both|all))*(?:\s+(?:done|finished|completed))?(?:\s+(?:today|yesterday|on\s+\w+))?[.!\s]*$/i, '')
+    .split(/\s*(?:,|&|\band\b)\s*/i)
+    .map((name) => normalizePhrase(name.replace(/^\s*(?:the|my)\s+/i, '')))
+    .filter(Boolean);
+  const found = names.map((name) => quests.find((q) => normalizePhrase(q.title) === name && !finishedOnce(q)));
+  return names.length > 1 && found.every((q) => q) ? [...new Set(found as Quest[])] : null;
+}
+
 export class LocalDeterministicTriageAdapter implements AIAdapter {
   readonly id = 'local-deterministic';
   readonly label = 'Local Smart Triage';
 
-  constructor(private readonly getTodayIso: () => string = () => new Date().toISOString().slice(0, 10)) {}
+  constructor(
+    private readonly getTodayIso: () => string = () => localDay(new Date()),
+    private readonly now: () => Date = () => new Date(),
+  ) {}
 
   async proposeSheetOperations(
     input: string,
@@ -541,21 +865,25 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
   }
 
   private propose(input: string, sheet: SheetV2, withRoster: boolean): AIProposal {
-    if (soundsAtRisk(input)) return { summary: 'Kept as you wrote it.', operations: [], reply: AT_RISK_REPLY };
+    const urgent = helpFirst(input);
+    if (urgent) return { summary: 'Kept as you wrote it.', operations: [], reply: urgent };
     const todayIso = this.getTodayIso();
     const clauses = input
       .split(/\n+|;\s*/)
-      .map((c) => c.trim())
+      .map((c) => fromNow(c.trim(), this.now()))
       .filter(Boolean);
 
     const operations: SheetOperation[] = [];
     const summaries: string[] = [];
+    const cannot: string[] = [];
 
     for (const clause of clauses) {
-      const op = (withRoster ? parseNewEnemyLine(clause) : null) ?? this.parseClause(clause, sheet, todayIso);
-      if (op) {
-        operations.push(op);
-        summaries.push(describeSheetOperation(op, sheet));
+      const read = (withRoster ? parseNewEnemyLine(clause) : null) ?? this.parseClause(clause, sheet, todayIso);
+      if (read && 'cannot' in read) cannot.push(read.cannot);
+      else if (read) {
+        const steps = keepPrivate([read].flat(), sheet);
+        operations.push(...steps);
+        summaries.push(...steps.map((step) => describeSheetOperation(step, sheet, todayIso)));
       }
     }
 
@@ -563,8 +891,9 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
       return {
         summary: 'No automatic sheet diff matched; kept in Inbox for review.',
         operations: [],
+        ...(cannot.length && !soundsHeavy(input) ? { cannot: cannot.join(' ') } : {}),
         reply:
-`I’ve no AI, so I only understand sheet updates, like "add quest fix roof tomorrow at 09:00", "delete quest fix roof", "did laundry", "hit temptation -25" or "rest 80, mindset 75". ${REAL_PEOPLE}`,
+soundsHeavy(input) ? REAL_PEOPLE : cannot.length ? cannot.join(' ') : 'I’ve no AI, so I only understand sheet updates, like "add quest fix roof tomorrow at 09:00", "did laundry" or "rest 80, mindset 75".',
       };
     }
 
@@ -572,6 +901,7 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
     return {
       summary: joined,
       operations,
+      ...(cannot.length && !soundsHeavy(input) ? { cannot: cannot.join(' ') } : {}),
       reply: `Prepared ${operations.length} update${operations.length > 1 ? 's' : ''}: ${joined}.`,
     };
   }
@@ -580,7 +910,7 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
     clause: string,
     sheet: SheetV2,
     todayIso: string,
-  ): SheetOperation | null {
+  ): SheetOperation | SheetOperation[] | Cannot | null {
     // 1. Main quest updates
     const mqNextMatch = /^(?:set|update|change)?\s*main\s+quest\s+next\s+step(?:\s+to|\s*[:=-])\s*(.+)$/i.exec(clause);
     if (mqNextMatch) {
@@ -615,12 +945,15 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
       /^(?:(?:add|new|create|make)\s+(?:(p[1-4])\s+)?(?:(main|side|regular)\s+)?(?:quest|task|todo)|(?:remind\s+me\s+to|todo:|task:))[:\s-]+(.+)$/i.exec(
         clause,
       );
-    if (addMatch) {
-      const leadingPri = addMatch[1] ? (Number(addMatch[1][1]) as 1 | 2 | 3 | 4) : undefined;
-      const kind = (addMatch[2]?.toLowerCase() as QuestKind | undefined) ?? 'side';
-      const parsed = parseQuestFields(addMatch[3], todayIso);
+    const remind = readRemind(clause, todayIso);
+    if (remind && 'cannot' in remind) return remind;
+    if (addMatch || remind) {
+      const leadingPri = addMatch?.[1] ? (Number(addMatch[1][1]) as 1 | 2 | 3 | 4) : undefined;
+      const kind = (addMatch?.[2]?.toLowerCase() as QuestKind | undefined) ?? 'side';
+      const parsed = remind ?? parseQuestFields(addMatch![3], todayIso);
       if (!parsed.title) return null;
-      const priority = parsed.priority ?? leadingPri;
+      // CS-172: with no day given it goes under Now, or it would show nowhere.
+      const priority = parsed.priority ?? leadingPri ?? (kind === 'side' && !parsed.dueDate && !parsed.recurrence ? 1 : undefined);
       const quest: NewQuestInput = {
         kind,
         title: parsed.title,
@@ -647,7 +980,7 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
       const quest = findMatchingQuest(renameMatch[1], sheet.quests);
       const nextTitle = renameMatch[2].trim().replace(/^["']|["']$/g, '');
       if (quest && nextTitle) {
-        return { type: 'updateQuest', questId: quest.id, patch: { title: nextTitle } };
+        return { type: 'updateQuest', questId: quest.id, patch: { title: titleCaseFirst(nextTitle) } };
       }
     }
 
@@ -681,59 +1014,89 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
     }
 
     // 6. Skip or Shift quest occurrence
-    const shiftOrSkip =
-      /\b(?:missed|move|moved|shift|reschedule|skip|skipped|push)\b/i.test(clause);
-    if (shiftOrSkip) {
-      const quest = findMatchingQuest(clause, sheet.quests);
+    const asked = withoutReason(clause);
+    const noted = !!extractNoteToken(clause).notes;
+    // "Change gym to tue, thu" gives it new days. It moves nothing.
+    const newDays = NEW_DAYS.test(clause) && questDueField(findMatchingQuest(clause, sheet.quests) ?? ({ kind: 'side' } as Quest)) !== 'dueDate';
+    const isMove = /\b(?:move|moved|shift|reschedule|postpone|delay|put off|push|put .+ back)\b/i.test(asked) || (/^(?:change|switch)\b/i.test(asked) && !extractRecurrenceToken(asked, todayIso).recurrence);
+    const isSkip = /\bskip(?:ped|ping)?\b/i.test(asked);
+    const isMissed = /\bmissed\b/i.test(asked);
+    if (!noted && !newDays && (isMove || isSkip || isMissed)) {
+      // "Move gym to friday and run to saturday": two moves, so both are offered or neither is.
+      const each = isMove ? clause.split(/\s*,\s*(?:and\s+)?|\s+and\s+/i) : [];
+      const more = each.slice(1).filter((part) => [...part.matchAll(/\bto\s+/gi)].some((m) => dayFirst(part.slice(m.index + m[0].length), todayIso)));
+      if (more.length && [...each[0].matchAll(/\bto\s+/gi)].some((m) => dayFirst(each[0].slice(m.index + m[0].length), todayIso))) {
+        const all = [each[0], ...more.map((part) => `move ${part}`)].map((part) => this.parseClause(part, sheet, todayIso));
+        const not = all.find((op): op is Cannot => !!op && 'cannot' in op);
+        return not ?? (all.every((op) => op) ? all.flatMap((op) => (op && !('cannot' in op) ? op : [])) : null);
+      }
+
+      const quest = findMatchingQuest(asked, sheet.quests) ?? findMatchingQuest(clause, sheet.quests);
       if (quest) {
-        const isSkip =
-          /\bskip(?:ped)?\b/i.test(clause) &&
-          !/\b(?:to|going)\s+(?!skip\b)/i.test(clause);
-
-        const dateTokenRe =
-          /\b(today|tonight|yesterday|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{4}-\d{2}-\d{2})\b/i;
-        const fromMatch = dateTokenRe.exec(clause);
-        const fromDateIso =
-          (fromMatch && resolveRelativeDate(fromMatch[1], todayIso)) || todayIso;
-
-        if (isSkip) {
-          return {
-            type: 'shiftQuestOccurrence',
-            questId: quest.id,
-            fromDateIso,
-            toDateIso: 'skip',
-          };
+        const oneOff = questDueField(quest) === 'dueDate';
+        const isOn = quest.nextDue ?? quest.dueDate ?? openDates(quest, todayIso, 14)[0] ?? todayIso;
+        /** Moved from the day it is on now, unless they name another. Nothing when it is not on that day. */
+        const from = (words: string): string | undefined => {
+          const named = oneOff ? undefined : dayNear(words, todayIso, 1) ?? extractDueDateToken(words, todayIso).dueDate;
+          // A habit with no days set can be done, or skipped, on any.
+          return !named || questDueField(quest) === 'none' || openDates(quest, todayIso, 366).includes(named) ? (named ?? isOn) : undefined;
+        };
+        const words = withoutName(isMove ? asked : clause, quest);
+        // "Change dentist from thursday 11am to friday 3pm": the time that counts is the one after the last "to".
+        const lastTo = Math.max(0, ...[...words.matchAll(/\bto\s/gi)].map((m) => m.index));
+        const { dueTime, stripped: end } = extractTimeToken(words.slice(lastTo));
+        const untimed = `${lastTo ? `${extractTimeToken(words.slice(0, lastTo)).stripped} ` : ''}${end}`;
+        /** Whether that weekday is one of its usual days. */
+        const on = (day: string): boolean => {
+          const weekday = dayOfWeekFromIso(day);
+          return quest.recurrence ? openDates({ ...quest, dateOverrides: undefined }, todayIso, 366).some((d) => dayOfWeekFromIso(d) === weekday) : !!quest.daysOfWeek?.includes(weekday);
+        };
+        const justOne = (day: string): Cannot => {
+          const name = `${WEEK[dayOfWeekFromIso(day)]}`;
+          const Day = titleCaseFirst(name);
+          return { cannot: `${quest.title} is already on ${Day}s, so I can’t change the time for just one. You can move the day, or change the time for every ${Day}.` };
+        };
+        const later = /\b(?:push|put|postpone|delay)\b.*?\b(?:back|by)\s+(?:by\s+)?(an?|one|two|\d{1,2})\s+(day|week)s?\b/i.exec(untimed);
+        if (later) {
+          const days = (/^two$/i.test(later[1]) ? 2 : Number(later[1]) || 1) * (/^w/i.test(later[2]) ? 7 : 1);
+          return { type: 'shiftQuestOccurrence', questId: quest.id, fromDateIso: isOn, toDateIso: addDaysIso(isOn < todayIso ? todayIso : isOn, days) };
         }
-
-        const targetMatch =
-          /\b(?:going|to|moved\s+to|instead\s+on)\s+(today|tonight|tomorrow|skip|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{4}-\d{2}-\d{2})\b/i.exec(
-            clause,
-          );
-        const rawTarget = targetMatch?.[1];
-        const toDateIso =
-          rawTarget === 'skip'
-            ? 'skip'
-            : rawTarget
-              ? resolveRelativeDate(rawTarget, todayIso)
-              : null;
-
-        if (toDateIso) {
-          return {
-            type: 'shiftQuestOccurrence',
-            questId: quest.id,
-            fromDateIso,
-            toDateIso,
-          };
+        // "Move the talk to mum to friday": the last "to" with a day right after it is where it goes. A reason never is.
+        const goes = [...untimed.matchAll(isMove ? /\b(?:going|to|for|until|instead\s+on)\s+/gi : /\b(?:going|instead\s+on)\s+/gi)].reverse();
+        for (const { index, 0: lead } of goes) {
+          const toDateIso = dayFirst(untimed.slice(index + lead.length).split(',')[0], todayIso);
+          if (!toDateIso) continue;
+          const fromDateIso = from(untimed.slice(0, index));
+          if (!fromDateIso) {
+            const named = dayNear(untimed.slice(0, index), todayIso, 1) ?? extractDueDateToken(untimed.slice(0, index), todayIso).dueDate;
+            return named ? { cannot: `${quest.title} isn’t on ${dayName(named)}, so I haven’t moved it.` } : null;
+          }
+          if (!dueTime && ODD_TIME.test(untimed.slice(index))) return WHAT_TIME;
+          const shift: SheetOperation = { type: 'shiftQuestOccurrence', questId: quest.id, fromDateIso, toDateIso };
+          const weekday = dayOfWeekFromIso(toDateIso);
+          if (!dueTime || dueTime === dueTimeForDate(quest, toDateIso)) return shift;
+          if (oneOff) return { type: 'updateQuest', questId: quest.id, patch: { dueDate: toDateIso, dueTime } };
+          // A time for one day of a repeat can only be kept on a weekday that is not its own. Otherwise it would change them all.
+          return on(toDateIso) ? justOne(toDateIso) : [shift, { type: 'updateQuest', questId: quest.id, patch: { dueTimeByWeekday: { ...quest.dueTimeByWeekday, [weekday]: dueTime } } }];
         }
-
-        if (/\bmissed\b/i.test(clause)) {
-          return { type: 'setQuestOutcome', questId: quest.id, outcome: 'missed', dateIso: fromDateIso };
+        if (isMove && dueTime && /\bto\s*$/i.test(untimed) && !oneOff) {
+          const named = dayNear(untimed, todayIso, 1);
+          if (named) return on(named) ? justOne(named) : { cannot: `${quest.title} isn’t on ${dayName(named)}, so I haven’t changed it.` };
+        }
+        if (isMove && dueTime && /\bto\s*$/i.test(untimed)) return { type: 'updateQuest', questId: quest.id, patch: { dueTime } };
+        if (isSkip || /\bto\s+skip\b/i.test(asked)) {
+          // A one-off has no next time, so there is nothing to skip to.
+          const fromDateIso = from(withoutName(asked, quest));
+          return oneOff || !fromDateIso ? null : { type: 'shiftQuestOccurrence', questId: quest.id, fromDateIso, toDateIso: 'skip' };
+        }
+        if (isMissed) {
+          return { type: 'setQuestOutcome', questId: quest.id, outcome: 'missed', dateIso: dayGone(withoutName(asked.split(/\bto\b/i)[0], quest), todayIso) ?? todayIso };
         }
       }
     }
 
     // 7. Edit quest attributes or skill motto
-    if (/^(?:edit|update|change|set|make)\b/i.test(clause)) {
+    if (newDays || /^(?:edit|update|change|set|make)\b/i.test(clause)) {
       const mottoMatch = /\bmotto\s*[:=-]\s*(.+)$/i.exec(clause);
       if (mottoMatch) {
         const skill = findMatchingSkill(clause.slice(0, mottoMatch.index), sheet.skills) ?? findMatchingSkill(clause, sheet.skills);
@@ -743,11 +1106,15 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
       }
       const quest = findMatchingQuest(clause, sheet.quests);
       if (quest) {
-        const parsed = parseQuestFields(clause, todayIso);
+        const repeats = questDueField(quest) !== 'dueDate';
+        // For something that repeats, "to tue thu" is its new days, and one new date is a move, not a due date.
+        // Their note is kept in their own words.
+        const { notes, stripped } = extractNoteToken(clause);
+        const parsed = { ...parseQuestFields(repeats ? stripped.replace(SEVERAL_DAYS, 'every $&').replace(/\bevery every\b/i, 'every') : stripped, todayIso), notes };
         const patch: Partial<Omit<Quest, 'id'>> = {};
         if (parsed.priority) patch.priority = parsed.priority;
         if (parsed.dueTime) patch.dueTime = parsed.dueTime;
-        if (parsed.dueDate) patch.dueDate = parsed.dueDate;
+        if (parsed.dueDate && !repeats) patch.dueDate = parsed.dueDate;
         if (parsed.recurrence) {
           patch.recurrence = parsed.recurrence;
           patch.nextDue = parsed.nextDue;
@@ -761,15 +1128,23 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
 
     // 8. Complete / Uncomplete quest
     if (/^(?:uncheck|reopen|undo)\b/i.test(clause) || /\bnot\s+done\b/i.test(clause)) {
-      const quest = findMatchingQuest(clause, sheet.quests);
-      if (quest) {
+      const quest = findMatchingQuest(clause, sheet.quests, true);
+      if (quest?.completedDates.includes(todayIso)) {
         return { type: 'setQuestDone', questId: quest.id, done: false, dateIso: todayIso };
       }
     }
-    if (/^(?:done|did|finished|completed|complete)\b/i.test(clause)) {
+    if (saysDone(clause)) {
+      const many = severalDone(clause, sheet.quests);
+      if (many) {
+        const dateIso = dayGone(many.reduce(withoutName, clause), todayIso) ?? todayIso;
+        return many.filter((q) => !q.completedDates.includes(dateIso)).map((q) => ({ type: 'setQuestDone', questId: q.id, done: true, dateIso }));
+      }
       const quest = findMatchingQuest(clause, sheet.quests);
       if (quest) {
-        return { type: 'toggleQuestDone', questId: quest.id, dateIso: todayIso };
+        const dateIso = dayGone(withoutName(clause, quest), todayIso) ?? todayIso;
+        if (quest.completedDates.includes(dateIso) || finishedOnce(quest)) return null;
+        // Never a toggle: said twice, or ticked before they tap this, it stays done.
+        return { type: 'setQuestDone', questId: quest.id, done: true, dateIso };
       }
     }
 
@@ -826,15 +1201,19 @@ export class LocalDeterministicTriageAdapter implements AIAdapter {
     const noteInCheckin = extractNoteToken(clause);
     const patch: Partial<Record<MeasureId, number>> = {};
     for (const [alias, measureId] of Object.entries(MEASURE_ALIASES)) {
-      const re = new RegExp(`\\b${alias}\\s*(?:is|at|[:=])?\\s*(\\d{1,3})(?:\\s*%|\\s*/\\s*100)?\\b`, 'i');
+      const re = new RegExp(`\\b${alias}\\s*(?:is|at|[:=])?\\s*(\\d{1,3}(?:\\.\\d+)?)(?:\\s*%|\\s*(?:/|out of)\\s*(\\d{1,3}))?(?!\\w|\\s*/\\s*\\d)`, 'i');
       const m = re.exec(noteInCheckin.stripped);
       if (m) {
-        patch[measureId] = Math.max(0, Math.min(100, Number(m[1])));
+        // "3/10" is 30 out of 100. "30/7" is no score.
+        const [score, outOf] = [Number(m[1]), Number(m[2] ?? 100)];
+        if (m[2] && score > outOf || !outOf) continue;
+        patch[measureId] = Math.max(0, Math.min(100, Math.round((score / outOf) * 100)));
       }
     }
     if (Object.keys(patch).length > 0) {
       return {
         type: 'checkIn',
+        only: true,
         patch,
         ...(noteInCheckin.notes ? { note: noteInCheckin.notes } : {}),
         dateIso: todayIso,
@@ -898,7 +1277,7 @@ function toProposal(raw: unknown): AIProposal {
   return {
     summary: parsed.summary ?? 'Proposed updates',
     operations: modelOperations(parsed.operations),
-    reply: parsed.reply ?? 'Prepared sheet updates.',
+    reply: honestReply(parsed.operations, parsed.reply ?? 'Prepared sheet updates.'),
   };
 }
 
@@ -995,7 +1374,7 @@ export class LocalAgentBridgeAdapter implements AIAdapter {
     return {
       summary: parsed.summary ?? 'Local agent proposal',
       operations: modelOperations(parsed.operations),
-      reply: parsed.reply ?? 'Done.',
+      reply: honestReply(parsed.operations, parsed.reply ?? 'Done.'),
     };
   }
 }

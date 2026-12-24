@@ -1,3 +1,4 @@
+import { textSize } from '../textSize';
 import { useEffect, useMemo, useState } from 'react';
 import {
   LocalDevWordCountAdapter,
@@ -66,7 +67,6 @@ export function StatsStrip({ onOpenDomain }: StatsStripProps = {}) {
     for (const r of sheet.checkInHistory) {
       byDate.set(r.date, r.measures);
     }
-    byDate.set(todayIso, sheet.checkIn);
 
     return [...byDate.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -77,7 +77,7 @@ export function StatsStrip({ onOpenDomain }: StatsStripProps = {}) {
         gameplay: avgMeasures(m, GAMEPLAY_IDS),
         vitals: avgMeasures(m, VITALS_IDS),
       }));
-  }, [sheet.checkInHistory, sheet.checkIn, todayIso]);
+  }, [sheet.checkInHistory]);
 
   const xpBars = useMemo(() => {
     const days: { date: string; label: string; xp: number }[] = [];
@@ -141,14 +141,14 @@ export function StatsStrip({ onOpenDomain }: StatsStripProps = {}) {
             <span className="cs-heading-count">↗</span>
           </button>
         </Tooltip>
-        <span className="cs-muted" style={{ fontSize: '0.78rem', textTransform: 'none', letterSpacing: 0 }}>
+        <span className="cs-muted" style={{ fontSize: textSize('0.78rem'), textTransform: 'none', letterSpacing: 0 }}>
           Last 7 days
         </span>
       </h2>
 
       <div className="cs-stats-grid cs-stats-grid-3">
         <div className="cs-chart-box">
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.25rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: textSize('0.78rem'), marginBottom: '0.25rem' }}>
             <span>Gameplay vs Vitals</span>
             <span>
               <span style={{ color: '#d4a948' }}>● Play</span>{' '}
@@ -196,7 +196,7 @@ export function StatsStrip({ onOpenDomain }: StatsStripProps = {}) {
         </div>
 
         <div className="cs-chart-box">
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.25rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: textSize('0.78rem'), marginBottom: '0.25rem' }}>
             <span>XP Earned / Day</span>
             <span style={{ color: '#b684ff' }}>
               7d: {xpBars.reduce((acc, d) => acc + d.xp, 0)} XP
@@ -244,9 +244,9 @@ export function StatsStrip({ onOpenDomain }: StatsStripProps = {}) {
         </div>
 
         <div className="cs-chart-box">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', marginBottom: '0.25rem', gap: '0.25rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: textSize('0.78rem'), marginBottom: '0.25rem', gap: '0.25rem', flexWrap: 'wrap' }}>
             <span>Words Written</span>
-            <span style={{ color: '#d4a948', fontSize: '0.74rem' }}>
+            <span style={{ color: '#d4a948', fontSize: textSize('0.74rem') }}>
               7d: {totalWords7d.toLocaleString()}w
             </span>
           </div>
@@ -312,7 +312,7 @@ export function StatsStrip({ onOpenDomain }: StatsStripProps = {}) {
             })}
           </svg>
 
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.7rem', color: 'var(--cs-ink-muted)', marginTop: '0.15rem' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', fontSize: textSize('0.7rem'), color: 'var(--cs-ink-muted)', marginTop: '0.15rem' }}>
             {HARNESS_META.filter((h) => h.id === 'journal' || wordDays.some((d) => (d.byHarness[h.id] ?? 0) > 0)).map((h) => (
               <span key={h.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.22rem' }}>
                 <span style={{ width: 7, height: 7, borderRadius: '50%', background: h.color, display: 'inline-block' }} />

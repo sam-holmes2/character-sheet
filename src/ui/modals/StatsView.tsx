@@ -1,3 +1,5 @@
+import { dayOf } from '../../domain/localDay';
+import { textSize } from '../textSize';
 import { useCatalogueView } from '../../state/useCatalogueView';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -37,6 +39,7 @@ import {
   ROLE_ART,
   WEEKDAY_SHORT,
   rankToRoman,
+  skillLabel,
 } from '../format';
 
 type StatsSubView = 'time' | 'habits' | 'progress' | 'training' | 'usage' | 'patterns' | 'balance';
@@ -133,7 +136,6 @@ export function StatsView() {
     for (const r of sheet.checkInHistory) {
       byDate.set(r.date.slice(0, 10), r.measures);
     }
-    byDate.set(todayIso, sheet.checkIn);
 
     return [...byDate.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -143,7 +145,7 @@ export function StatsView() {
         gameplay: avgMeasures(measures, GAMEPLAY_IDS),
         vitals: avgMeasures(measures, VITALS_IDS),
       }));
-  }, [needsReadings, sheet.checkInHistory, sheet.checkIn, todayIso]);
+  }, [needsReadings, sheet.checkInHistory]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
@@ -286,20 +288,20 @@ function StatsProgressTab({
           return (
             <div key={k.label} className="cs-chart-box">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.35rem' }}>
-                <strong style={{ fontSize: '0.84rem', color: 'var(--cs-brass)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                <strong style={{ fontSize: textSize('0.84rem'), color: 'var(--cs-brass)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                   {k.label}
                 </strong>
-                <span className="cs-muted" style={{ fontSize: '0.72rem' }}>
+                <span className="cs-muted" style={{ fontSize: textSize('0.72rem') }}>
                   {k.cur.n}d
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '0.86rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: textSize('0.86rem') }}>
                 <span style={{ color: '#d4a948' }}>
                   Play: <strong>{k.cur.gameplay !== null ? Math.round(k.cur.gameplay) : '—'}</strong>
                 </span>
                 <span
                   style={{
-                    fontSize: '0.76rem',
+                    fontSize: textSize('0.76rem'),
                     color:
                       gpDelta.dir === 'up'
                         ? '#7ee39f'
@@ -311,13 +313,13 @@ function StatsProgressTab({
                   {gpDelta.text}
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '0.86rem', marginTop: '0.18rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: textSize('0.86rem'), marginTop: '0.18rem' }}>
                 <span style={{ color: '#7cb6d9' }}>
                   Vitals: <strong>{k.cur.vitals !== null ? Math.round(k.cur.vitals) : '—'}</strong>
                 </span>
                 <span
                   style={{
-                    fontSize: '0.76rem',
+                    fontSize: textSize('0.76rem'),
                     color:
                       vtDelta.dir === 'up'
                         ? '#7ee39f'
@@ -349,7 +351,7 @@ function StatsProgressTab({
             ))}
           </div>
 
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: textSize('0.8rem') }}>
             <span className="cs-muted">Measure overlay:</span>
             <select
               className="cs-select"
@@ -432,7 +434,7 @@ function StatsProgressTab({
           })}
         </svg>
 
-        <div style={{ display: 'flex', gap: '0.9rem', flexWrap: 'wrap', fontSize: '0.78rem', marginTop: '0.35rem' }}>
+        <div style={{ display: 'flex', gap: '0.9rem', flexWrap: 'wrap', fontSize: textSize('0.78rem'), marginTop: '0.35rem' }}>
           <span style={{ color: '#d4a948' }}>● Gameplay avg</span>
           <span style={{ color: '#7cb6d9' }}>● Vitals avg</span>
           {overlayMeta && (
@@ -456,7 +458,7 @@ function StatsUsageTab() {
     if (windowMode === '30d') return 30;
     let earliestIso = '';
     const consider = (raw: string) => {
-      const iso = raw.slice(0, 10);
+      const iso = dayOf(raw);
       if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && (!earliestIso || iso < earliestIso)) {
         earliestIso = iso;
       }
@@ -527,7 +529,7 @@ function StatsUsageTab() {
 
   const checkInDaysCount = useMemo(() => {
     const dates = new Set(sheet.checkInHistory.map((r) => r.date.slice(0, 10)));
-    if (sheet.lastCheckInAt) dates.add(sheet.lastCheckInAt.slice(0, 10));
+    if (sheet.lastCheckInAt) dates.add(dayOf(sheet.lastCheckInAt));
     return dates.size;
   }, [sheet.checkInHistory, sheet.lastCheckInAt]);
 
@@ -581,7 +583,7 @@ function StatsUsageTab() {
               </button>
             ))}
           </div>
-          <span style={{ color: 'var(--cs-quest-gold)', fontWeight: 700, fontSize: '0.88rem' }}>
+          <span style={{ color: 'var(--cs-quest-gold)', fontWeight: 700, fontSize: textSize('0.88rem') }}>
             Total: {totalWords.toLocaleString()} words ({wordDays.length}d)
           </span>
         </div>
@@ -651,7 +653,7 @@ function StatsUsageTab() {
         <div className="cs-stats-kpi-grid" style={{ marginTop: '0.65rem' }}>
           {HARNESS_META.filter((h) => h.id === 'journal' || harnessTotals[h.id] > 0).map((h) => (
             <div key={h.id} className="cs-chart-box" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.84rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: textSize('0.84rem') }}>
                 <span style={{ width: 9, height: 9, borderRadius: '50%', background: h.color, display: 'inline-block' }} />
                 {h.label}
               </span>
@@ -662,7 +664,7 @@ function StatsUsageTab() {
       </div>
 
       <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
-        <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.88rem', color: 'var(--cs-brass)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+        <h3 style={{ margin: '0 0 0.5rem', fontSize: textSize('0.88rem'), color: 'var(--cs-brass)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
           Totals
         </h3>
         <table className="cs-corr-table">
@@ -827,10 +829,10 @@ function StatsPatternsTab({ readings }: { readings: readonly DailyCheckInPoint[]
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
       <div className="cs-story-revisit">
-        <strong style={{ color: 'var(--cs-quest-gold)', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+        <strong style={{ color: 'var(--cs-quest-gold)', fontSize: textSize('0.82rem'), textTransform: 'uppercase', letterSpacing: '0.06em' }}>
           Pattern Summary
         </strong>
-        <p style={{ margin: '0.28rem 0 0', fontSize: '0.94rem', color: 'var(--cs-ink)' }}>
+        <p style={{ margin: '0.28rem 0 0', fontSize: textSize('0.94rem'), color: 'var(--cs-ink)' }}>
           {weekdayStats.bestDay
             ? `Highest check-in average lands on ${weekdayStats.bestDay.label} (${weekdayStats.bestDay.combined?.toFixed(1)})`
             : 'Record more daily check-ins to reveal weekday patterns'}
@@ -845,7 +847,7 @@ function StatsPatternsTab({ readings }: { readings: readonly DailyCheckInPoint[]
 
       <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
-          <h3 style={{ margin: 0, fontSize: '0.88rem', color: 'var(--cs-brass)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          <h3 style={{ margin: 0, fontSize: textSize('0.88rem'), color: 'var(--cs-brass)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             Day-of-Week Averages
           </h3>
           <span className="cs-chip">
@@ -900,10 +902,10 @@ function StatsPatternsTab({ readings }: { readings: readonly DailyCheckInPoint[]
       ).map((block) => (
         <div key={block.title} className="cs-chart-box" style={{ padding: '0.75rem 0.9rem', overflowX: 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.45rem' }}>
-            <h3 style={{ margin: 0, fontSize: '0.86rem', color: 'var(--cs-brass)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <h3 style={{ margin: 0, fontSize: textSize('0.86rem'), color: 'var(--cs-brass)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               {block.title}
             </h3>
-            <span className="cs-muted" style={{ fontSize: '0.74rem' }}>
+            <span className="cs-muted" style={{ fontSize: textSize('0.74rem') }}>
               {block.subtitle}
             </span>
           </div>
@@ -1041,7 +1043,7 @@ function StatsBalanceTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
       <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
-        <h3 style={{ margin: '0 0 0.55rem', fontSize: '0.88rem', color: '#c99dff', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+        <h3 style={{ margin: '0 0 0.55rem', fontSize: textSize('0.88rem'), color: '#c99dff', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
           Skill Role Distribution ({sheet.skills.length} skills)
         </h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
@@ -1056,7 +1058,7 @@ function StatsBalanceTab() {
                   />
                   <span>{r.role}</span>
                 </span>
-                <span className="cs-muted" style={{ fontSize: '0.8rem' }}>
+                <span className="cs-muted" style={{ fontSize: textSize('0.8rem') }}>
                   {r.members.length} ({r.pct}%) · Avg mastery {r.avgMastery}%
                 </span>
               </div>
@@ -1072,7 +1074,7 @@ function StatsBalanceTab() {
                     const belt = getBeltProgress(s.mastery).belt;
                     return (
                       <span key={s.id} className="cs-chip">
-                        {s.className} ({belt.roman} · {s.mastery}%)
+                        {skillLabel(s)} ({belt.roman} · {s.mastery}%)
                       </span>
                     );
                   })}
@@ -1085,7 +1087,7 @@ function StatsBalanceTab() {
 
       <div className="cs-stats-grid">
         <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
-          <h3 style={{ margin: '0 0 0.55rem', fontSize: '0.88rem', color: '#c99dff', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          <h3 style={{ margin: '0 0 0.55rem', fontSize: textSize('0.88rem'), color: '#c99dff', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             Skills by Belt Rank (I–V)
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
@@ -1095,9 +1097,9 @@ function StatsBalanceTab() {
                 <div key={b.tier.rank} className="cs-balance-row">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.45rem' }}>
                     <span style={{ fontWeight: 700, color: 'var(--cs-ink)' }}>
-                      {b.tier.roman} · {b.tier.label} <span className="cs-muted" style={{ fontWeight: 400, fontSize: '0.76rem' }}>({range})</span>
+                      {b.tier.roman} · {b.tier.label} <span className="cs-muted" style={{ fontWeight: 400, fontSize: textSize('0.76rem') }}>({range})</span>
                     </span>
-                    <span className="cs-muted" style={{ fontSize: '0.78rem' }}>
+                    <span className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
                       {b.members.length} {b.members.length === 1 ? 'class' : 'classes'}
                       {b.members.length > 0 ? ` · Avg imp ${b.avgImportance}%` : ''}
                     </span>
@@ -1109,8 +1111,8 @@ function StatsBalanceTab() {
                     />
                   </div>
                   {b.members.length > 0 && (
-                    <div className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                      {b.members.map((s) => `${s.className} (${s.mastery}%)`).join(', ')}
+                    <div className="cs-muted" style={{ fontSize: textSize('0.76rem') }}>
+                      {b.members.map((s) => `${skillLabel(s)} (${s.mastery}%)`).join(', ')}
                     </div>
                   )}
                 </div>
@@ -1120,7 +1122,7 @@ function StatsBalanceTab() {
         </div>
 
         <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
-          <h3 style={{ margin: '0 0 0.55rem', fontSize: '0.88rem', color: '#c99dff', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          <h3 style={{ margin: '0 0 0.55rem', fontSize: textSize('0.88rem'), color: '#c99dff', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             Skills by Importance (1–5)
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
@@ -1128,9 +1130,9 @@ function StatsBalanceTab() {
               <div key={imp.tier.tier} className="cs-balance-row">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.45rem' }}>
                   <span style={{ fontWeight: 700, color: 'var(--cs-ink)' }}>
-                    {imp.tier.tier} · {imp.tier.label} <span className="cs-muted" style={{ fontWeight: 400, fontSize: '0.76rem' }}>({imp.tier.min}–{imp.tier.max}%)</span>
+                    {imp.tier.tier} · {imp.tier.label} <span className="cs-muted" style={{ fontWeight: 400, fontSize: textSize('0.76rem') }}>({imp.tier.min}–{imp.tier.max}%)</span>
                   </span>
-                  <span className="cs-muted" style={{ fontSize: '0.78rem' }}>
+                  <span className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
                     {imp.members.length} {imp.members.length === 1 ? 'class' : 'classes'}
                     {imp.members.length > 0 ? ` · Avg mastery ${imp.avgMastery}%` : ''}
                   </span>
@@ -1142,8 +1144,8 @@ function StatsBalanceTab() {
                   />
                 </div>
                 {imp.members.length > 0 && (
-                  <div className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                    {imp.members.map((s) => `${s.className} (${s.importance}%)`).join(', ')}
+                  <div className="cs-muted" style={{ fontSize: textSize('0.76rem') }}>
+                    {imp.members.map((s) => `${skillLabel(s)} (${s.importance}%)`).join(', ')}
                   </div>
                 )}
               </div>
@@ -1154,7 +1156,7 @@ function StatsBalanceTab() {
 
       <div className="cs-stats-grid">
         <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
-          <h3 style={{ margin: '0 0 0.55rem', fontSize: '0.88rem', color: '#e86b54', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          <h3 style={{ margin: '0 0 0.55rem', fontSize: textSize('0.88rem'), color: '#e86b54', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             Enemies by Element ({sheet.enemies.length})
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
@@ -1169,7 +1171,7 @@ function StatsBalanceTab() {
                     />
                     <span style={{ color: ELEMENT_COLORS[el.element] }}>{el.element}</span>
                   </span>
-                  <span className="cs-muted" style={{ fontSize: '0.78rem' }}>
+                  <span className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
                     {el.members.length} ({el.pct}%) · Avg {el.avgHp} HP
                   </span>
                 </div>
@@ -1180,7 +1182,7 @@ function StatsBalanceTab() {
                   />
                 </div>
                 {el.members.length > 0 && (
-                  <div className="cs-muted" style={{ fontSize: '0.76rem' }}>
+                  <div className="cs-muted" style={{ fontSize: textSize('0.76rem') }}>
                     {el.members.map((e) => e.name).join(', ')}
                   </div>
                 )}
@@ -1190,7 +1192,7 @@ function StatsBalanceTab() {
         </div>
 
         <div className="cs-chart-box" style={{ padding: '0.75rem 0.9rem' }}>
-          <h3 style={{ margin: '0 0 0.55rem', fontSize: '0.88rem', color: '#e86b54', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          <h3 style={{ margin: '0 0 0.55rem', fontSize: textSize('0.88rem'), color: '#e86b54', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             Threat by Rank (I–V)
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
@@ -1200,7 +1202,7 @@ function StatsBalanceTab() {
                   <span style={{ fontWeight: 700, color: 'var(--cs-ink)' }}>
                     Rank {rankToRoman(rk.rank)}
                   </span>
-                  <span className="cs-muted" style={{ fontSize: '0.78rem' }}>
+                  <span className="cs-muted" style={{ fontSize: textSize('0.78rem') }}>
                     {rk.members.length} {rk.members.length === 1 ? 'enemy' : 'enemies'}
                     {rk.members.length > 0 ? ` · Avg ${rk.avgHp} HP` : ''}
                   </span>
@@ -1212,8 +1214,8 @@ function StatsBalanceTab() {
                   />
                 </div>
                 {rk.members.length > 0 && (
-                  <div className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                    {rk.members.map((e) => `${e.name} (${e.hp}%)`).join(', ')}
+                  <div className="cs-muted" style={{ fontSize: textSize('0.76rem') }}>
+                    {rk.members.map((e) => `${e.name} (${e.hp} HP)`).join(', ')}
                   </div>
                 )}
               </div>

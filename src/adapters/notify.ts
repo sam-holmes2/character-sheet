@@ -1,7 +1,9 @@
+import { localDay } from '../domain/localDay';
 import { toPushSchedule } from '../domain/egress';
-import { normalizeNativeNotifyPrefs, type NativeNotifyPrefs } from '../domain/notificationPlan';
-import { remindsFor } from '../domain/questSchedule';
+import { normalizeNativeNotifyPrefs, REMINDER_DAYS, type NativeNotifyPrefs } from '../domain/notificationPlan';
+import { dueTimeForDate, openDates, remindsFor } from '../domain/questSchedule';
 import type { Quest, SheetV2 } from '../domain/types';
+import { OPEN_WORKOUT_EVENT } from '../domain/workout';
 import { isNativeApp } from '../platform';
 import { reconcileNativeNotifications } from './nativeNotify';
 import { withPrefs, type Outreach } from '../domain/outreach';
@@ -19,6 +21,18 @@ export function openCheckInTab(): void {
 export function takeCheckInRequest(): boolean {
   const wanted = checkInWanted;
   checkInWanted = false;
+  return wanted;
+}
+
+/** The same for the workouts, whose screen arrives with the phone's. */
+let workoutWanted = false;
+export function openWorkoutList(): void {
+  workoutWanted = true;
+  window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT));
+}
+export function takeWorkoutRequest(): boolean {
+  const wanted = workoutWanted;
+  workoutWanted = false;
   return wanted;
 }
 
@@ -140,13 +154,16 @@ export function cancelQuestReminder(questId: string): void {
   }
 }
 
-export function scheduleQuestReminder(quest: Quest, now: Date = new Date()): boolean {
+/** `hiding` is asked when the reminder shows: whether sensitive things are hidden just then. */
+export function scheduleQuestReminder(quest: Quest, hiding: () => boolean, now: Date = new Date()): boolean {
   cancelQuestReminder(quest.id);
-  if (!remindsFor(quest) || !quest.dueTime || typeof window === 'undefined') {
+  const todayIso = localDay(now);
+  // Only on a day it is on, and not once it is done. The phone's own reminders follow the same days.
+  if (!remindsFor(quest) || typeof window === 'undefined' || !openDates(quest, todayIso, REMINDER_DAYS).includes(todayIso)) {
     return false;
   }
 
-  const match = /^(\d{2}):(\d{2})$/.exec(quest.dueTime);
+  const match = /^(\d{2}):(\d{2})$/.exec(dueTimeForDate(quest, todayIso) ?? '');
   if (!match) return false;
 
   const target = new Date(now);
@@ -156,9 +173,10 @@ export function scheduleQuestReminder(quest: Quest, now: Date = new Date()): boo
 
   const timer = setTimeout(() => {
     activeTimers.delete(quest.id);
+    const hide = quest.sensitive && hiding();
     void showReminderNotification(
-      quest.title,
-      quest.nextStep || 'Quest reminder from Character Sheet',
+      hide ? 'Quest reminder' : quest.title,
+      hide ? 'Open Character Sheet to see which one.' : quest.nextStep || 'Quest reminder from Character Sheet',
       `cs-quest-${quest.id}`,
     );
   }, delayMs);
@@ -167,14 +185,14 @@ export function scheduleQuestReminder(quest: Quest, now: Date = new Date()): boo
   return true;
 }
 
-export function syncAllQuestReminders(quests: readonly Quest[], now: Date = new Date()): number {
+export function syncAllQuestReminders(quests: readonly Quest[], hiding: () => boolean, now: Date = new Date()): number {
   let scheduled = 0;
   const activeIds = new Set(quests.map((q) => q.id));
   for (const existingId of activeTimers.keys()) {
     if (!activeIds.has(existingId)) cancelQuestReminder(existingId);
   }
   for (const quest of quests) {
-    if (scheduleQuestReminder(quest, now)) scheduled += 1;
+    if (scheduleQuestReminder(quest, hiding, now)) scheduled += 1;
   }
   return scheduled;
 }
@@ -191,6 +209,8 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+const RELAY_PATIENCE_MS = 20_000;
+
 export async function subscribeWebPush(
   vapidPublicKey: string,
   relayUrl: string,
@@ -206,17 +226,37 @@ export async function subscribeWebPush(
   if (!vapidPublicKey.trim() || !relayUrl.trim()) {
     return { ok: false, message: 'Fill in both boxes first: the public key and the relay address.' };
   }
+  try {
+    return await withinTime(subscribeAndSend(vapidPublicKey.trim(), relayUrl.trim(), quests));
+  } catch (err) {
+    if ((err as Error).name === 'TimeoutError') return { ok: false, message: 'That is taking too long, so I stopped waiting. Try again.' };
+    if (err instanceof TypeError) return { ok: false, message: 'I could not reach your relay. Check your connection and its address, then try again.' };
+    if ((err as Error).name === 'AbortError') return { ok: false, message: 'I could not reach your browser’s reminder service. Check your connection, then try again.' };
+    return { ok: false, message: 'This browser would not turn reminders on. Check the public key, then try again.' };
+  }
+}
+
+/** The browser's own steps have no time limit and can wait forever, so the whole job gets one. */
+function withinTime<T>(job: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new DOMException('Too slow', 'TimeoutError')), RELAY_PATIENCE_MS);
+    job.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+async function subscribeAndSend(vapidPublicKey: string, relayUrl: string, quests: readonly Quest[]): Promise<{ ok: boolean; message: string }> {
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.subscribe({
     userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(vapidPublicKey.trim()),
+    applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
   });
 
   const schedules = quests
     .filter((q) => remindsFor(q) && q.dueTime)
     .map(toPushSchedule);
 
-  const res = await fetch(relayUrl.trim(), {
+  const res = await fetch(relayUrl, {
+    signal: AbortSignal.timeout(RELAY_PATIENCE_MS),
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ subscription: sub.toJSON(), schedules }),

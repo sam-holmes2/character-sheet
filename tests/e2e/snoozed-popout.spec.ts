@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
+import { asOwnSheet } from './ownSheet';
 
 /** CS-236: snoozed questions open one at a time over the fictional Steve sheet. Compass is dev only. */
 let server: ViteDevServer | undefined;
@@ -10,6 +11,8 @@ let cacheDir: string;
 let origin: string;
 
 test.use({ serviceWorkers: 'block', launchOptions: { executablePath: process.env.CS_CHROMIUM } });
+// This file starts its own development server, whose first pages are slow on a busy computer.
+test.describe.configure({ timeout: 90_000 });
 
 test.beforeAll(async () => {
   if (process.env.CS_TEST_DAILY === '1') {
@@ -45,6 +48,7 @@ async function serve(page: Page, context: BrowserContext, open: Card[], snoozed:
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await context.routeWebSocket('**/*', () => {});
+  await asOwnSheet(page);
   await context.route('**/*', route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -85,6 +89,7 @@ for (const width of [390, 1440]) {
     await page.keyboard.press('Enter');
     await expect(reader.locator('.cs-card-slot-title')).toHaveText('River');
     await expect(reader.getByRole('button', { name: '1 snoozed', exact: true })).toHaveCount(0);
+    await reader.getByRole('button', { name: /^Filter/ }).click();
     await reader.getByRole('button', { name: /^All/ }).click();
     const count = reader.getByRole('button', { name: '1 snoozed', exact: true });
     await count.focus();
@@ -102,6 +107,7 @@ for (const width of [390, 1440]) {
     await expect(launcher).toBeFocused();
     expect(posts).toEqual([]);
     await launcher.click();
+    await reader.getByRole('button', { name: /^Filter/ }).click();
     await reader.getByRole('button', { name: '1 snoozed', exact: true }).click();
     await item.getByRole('button', { name: 'Bring back' }).click();
     await expect(reader.getByRole('button', { name: /snoozed/ })).toHaveCount(0);

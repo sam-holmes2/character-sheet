@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { collectUnapplied, type PendingOp, type ReplayBatch } from '../domain/pendingOps';
+import { isExampleSheet } from '../domain/exampleSheet';
 import { useSheetStore } from '../state/useSheetStore';
 import { useCapabilities } from './capabilities';
 
@@ -17,7 +18,7 @@ function appliedIds(key = APPLIED_KEY): Set<string> {
 
 /** Applies chat backfills queued by the local plugin exactly once, as one Undo step. */
 export function usePendingOps() {
-  const { applyOperations, loading } = useSheetStore();
+  const { applyOperations, getLatestSheet, loading } = useSheetStore();
   const caps = useCapabilities();
   const apply = useRef(applyOperations);
   apply.current = applyOperations;
@@ -26,11 +27,11 @@ export function usePendingOps() {
     let cancelled = false;
     const poll = async () => {
       try {
-        const { ops = [], replays = [] } = (await (await fetch('/__pending-ops', { cache: 'no-store' })).json()) as {
+        const { ops = [], replays = [] } = (await (await fetch('/__pending-ops', { cache: 'no-store', signal: AbortSignal.timeout(20_000) })).json()) as {
           ops?: PendingOp[];
           replays?: ReplayBatch[];
         };
-        if (cancelled) return;
+        if (cancelled || isExampleSheet(getLatestSheet())) return; // the queue is the owner's, never Steve's
         const doneReplays = appliedIds(REPLAYS_KEY);
         const seen = appliedIds();
         const next = collectUnapplied(replays, ops, doneReplays, seen);
@@ -52,5 +53,5 @@ export function usePendingOps() {
       cancelled = true;
       clearInterval(id);
     };
-  }, [caps.pendingOps, loading]);
+  }, [caps.pendingOps, getLatestSheet, loading]);
 }

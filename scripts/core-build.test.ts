@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync, rmSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { checkInputs, pruneUnreferencedStock, screenInputs, verifyAndroid } from './core-build';
+import { cardTitles, checkInputs, pruneUnreferencedStock, screenInputs, verifyAndroid } from './core-build';
 
 let root: string;
 function write(name: string, text: string) {
@@ -68,4 +68,29 @@ it('the phone build drops only stock pictures no built file names', () => {
   expect([left(`${used}.webp`), left(`${viaJson}.webp`), left(`${unused}.webp`)]).toEqual([true, true, false]);
   expect(left('allies/named-by-hand.webp') && left('dog-pale-golden.webp')).toBe(true);
   rmSync(out, { recursive: true, force: true });
+});
+
+const empty = { version: 2, name: 'Steve', inbox: [], rawLog: [], calendarEvents: [] };
+it.each([
+  ['a filled Inbox', { ...empty, inbox: [{ text: 'made-up note' }] }, /empty inbox/],
+  ['a missing raw log', { ...empty, rawLog: undefined }, /empty rawLog/],
+  ['a part nobody approved', { ...empty, liveContext: {} }, /liveContext/],
+  ["somebody else's sheet", { ...empty, name: 'Robin' }, /must be Steve/],
+])('refuses to build the example with %s, without printing it', (_, sheet, reason) => {
+  write('src/domain/demo/steve.json', JSON.stringify({ anchor: '2026-01-02', sheet }));
+  expect(() => checkInputs(root)).toThrow(reason);
+  try { checkInputs(root); } catch (error) { expect(String(error)).not.toContain('made-up note'); }
+});
+
+it('builds the example when only approved parts are filled', () => {
+  write('src/domain/demo/steve.json', JSON.stringify({ anchor: '2026-01-02', sheet: empty }));
+  expect(checkInputs(root)).toContain('src/domain/demo/steve.json');
+});
+
+it('screens private card titles and leaves public ones alone', () => {
+  write('cards.json', JSON.stringify({ cards: [
+    { audience: 'personal', title: 'A made-up private question' }, { title: 'An unlabelled made-up question' },
+    { audience: 'public', title: 'A made-up public question' }, { audience: 'personal', title: 'Short' },
+  ] }));
+  expect(cardTitles(join(root, 'cards.json'))).toEqual(['A made-up private question', 'An unlabelled made-up question']);
 });

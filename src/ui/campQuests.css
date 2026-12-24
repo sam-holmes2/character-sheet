@@ -40,17 +40,8 @@
 .cs-app .cs-quest-col-head::after { background:linear-gradient(90deg,#c29560bb,#76533444) }
 .cs-app .cs-quest-list .cs-quest-row,.cs-app .cs-later-list .cs-later-item { border-bottom-color:#af89585c }
 .cs-app :is(.cs-quest-countdown,.csm-due).is-urgent { background:#573411; border:1px solid #eaa747; color:#ffdc8b; animation:none }
-.cs-app :is(.cs-quest-countdown,.csm-due).is-overdue {
-  display:inline-block; padding:3px 7px; background:linear-gradient(#a83724,#712115); border:1px solid #ff9678;
-  color:#fff2e4; font-size:.84rem; font-weight:700; text-shadow:0 1px 2px #360700; border-radius:4px;
-}
-.cs-app :is(.cs-quest-list .cs-quest-row,.csm-quest):has(.is-overdue) {
-  background:linear-gradient(90deg,#842e2066,transparent 85%); border-left:4px solid #ff7050; animation:none;
-}
-.cs-app .cs-quest-row:has(.is-overdue) .cs-quest-actions { opacity:1 }
 @media(max-width:600px) {
  .cs-app .cs-quest-ribbon { font-size:.68rem; padding:3px 9px }
- .cs-app .csm-due.is-overdue { font-size:.76rem; padding:3px 4px }
 }
 .cs-app .cs-quest-row.is-urgent { animation:none }
 .cs-app .cs-main-quest-full .cs-gold-track { border-radius:8px; overflow:hidden }
@@ -71,5 +62,4 @@
 }
 .cs-app .cs-quest-group .cs-quest-meta { font-size:1rem; gap:6px; align-items:center }
 .cs-app .cs-quest-group .cs-quest-row :is(.cs-xp-pill,.cs-chip,.cs-quest-countdown,.cs-due-text) { font-size:1rem; line-height:1.3 }
-.cs-app .cs-quest-group .cs-quest-meta .cs-quest-countdown.is-overdue { font-size:1rem; padding:3px 8px }
 .cs-app .cs-quest-group .cs-quest-meta .cs-due-input { min-height:44px }

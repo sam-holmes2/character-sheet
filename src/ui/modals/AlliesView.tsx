@@ -1,8 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { textSize } from '../textSize';
 import { ALLY_ART, ALLY_PICKER_KEYS, displayedAllyKey, getAllyArt } from '../../assets/allyArt';
+import { SHARED_EXAMPLES } from '../../domain/sharedExamples';
+import { dateLabel } from '../../domain/lifeTimeline';
+import { ExamplePicks } from '../components/ExamplePicks';
 import type { AllyEntry } from '../../domain/types';
 import { useSheetStore } from '../../state/useSheetStore';
+import { ItemHead, ItemWords } from '../components/ItemPage';
 import { EditorPopout } from '../components/EditorPopout';
+import { useCloseSaveUndo } from './useCloseSaveUndo';
+import { dropDraft, keepDraft, readDraft } from '../useKeptDraft';
+
+/** A picture that makes no guess about who the person is; changed with Edit. */
+const PICTURE_FOR: Partial<Record<string, string>> = { 'A pet': 'DogGolden', 'A favourite place': 'WarmMug', 'A keepsake': 'legacy-book-grounded-v5', 'A family member': 'SharedMeal' };
 
 function formatArtLabel(key: string): string {
   const label = ALLY_ART[key]?.label;
@@ -13,6 +23,14 @@ function formatArtLabel(key: string): string {
     .replace(/\b(Corrected|Square)\b/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const NEW_ALLY = 'ally:new';
+interface NewAlly {
+  artKey: string;
+  name: string;
+  description: string;
+  meaningfulDate: string;
 }
 
 export function AlliesView() {
@@ -33,6 +51,11 @@ export function AlliesView() {
   const [description, setDescription] = useState('');
   const [meaningfulDate, setMeaningfulDate] = useState('');
   const [artOpen, setArtOpen] = useState(false);
+  // CS-386: the fields as an existing Ally opened, so an unchanged close saves nothing.
+  const opened = useRef<string | null>(null);
+  const [closeError, setCloseError] = useState('');
+  const { announce, node: undoNotice } = useCloseSaveUndo();
+  const draftKey = () => JSON.stringify([artKey, name.trim(), description.trim(), meaningfulDate.trim()]);
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -42,7 +65,7 @@ export function AlliesView() {
         e.stopPropagation();
         e.stopImmediatePropagation();
         if (artOpen) setArtOpen(false);
-        else setModalOpen(false);
+        else dismissRef.current();
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -50,12 +73,16 @@ export function AlliesView() {
   }, [modalOpen, artOpen]);
 
   const openAddModal = () => {
+    opened.current = null;
+    setCloseError('');
     setArtOpen(false);
     setEditingAlly(null);
-    setArtKey('DogGolden');
-    setName('');
-    setDescription('');
-    setMeaningfulDate('');
+    // What was typed before this closed by accident is still here.
+    const was = readDraft<NewAlly>(NEW_ALLY);
+    setArtKey(was?.artKey ?? 'DogGolden');
+    setName(was?.name ?? '');
+    setDescription(was?.description ?? '');
+    setMeaningfulDate(was?.meaningfulDate ?? '');
     setModalOpen(true);
   };
 
@@ -66,11 +93,24 @@ export function AlliesView() {
     setName(ally.name);
     setDescription(ally.description);
     setMeaningfulDate(ally.meaningfulDate ?? '');
+    opened.current = JSON.stringify([ally.artKey, ally.name.trim(), ally.description.trim(), (ally.meaningfulDate ?? '').trim()]);
+    setCloseError('');
     setModalOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (!modalOpen || editingAlly) return;
+    if (name.trim() || description.trim() || meaningfulDate.trim()) keepDraft(NEW_ALLY, { artKey, name, description, meaningfulDate } satisfies NewAlly);
+    else dropDraft(NEW_ALLY);
+  }, [modalOpen, editingAlly, artKey, name, description, meaningfulDate]);
+
+  /** Explicit Cancel: discard the draft. */
+  const cancel = () => {
+    if (!editingAlly) dropDraft(NEW_ALLY);
+    setModalOpen(false);
+  };
+
+  const save = () => {
     const cleanName = name.trim();
     if (!cleanName) return;
 
@@ -87,8 +127,33 @@ export function AlliesView() {
       equippedScene: resolvedKind === 'scene' ? editingAlly?.equippedScene : false,
       claimedAt: editingAlly?.claimedAt ?? todayIso,
     });
+    if (!editingAlly) dropDraft(NEW_ALLY);
     setModalOpen(false);
   };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    save();
+  };
+
+  /**
+   * CS-386: Escape or an outside click. A changed, valid existing Ally saves once with one Undo;
+   * an unchanged one just closes, and so does a new one, which is still there next time; an invalid change stays open so nothing is lost.
+   */
+  const dismiss = () => {
+    if (!editingAlly || opened.current === null || draftKey() === opened.current) {
+      setModalOpen(false);
+      return;
+    }
+    if (!name.trim()) {
+      setCloseError('Add a name to save these changes, or Cancel to discard them.');
+      return;
+    }
+    announce(`Saved ${name.trim()}`);
+    save();
+  };
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
@@ -166,7 +231,7 @@ export function AlliesView() {
                       flexWrap: 'wrap',
                     }}
                   >
-                    <strong style={{ color: 'var(--cs-ink)', fontSize: '0.98rem' }}>
+                    <strong style={{ color: 'var(--cs-ink)', fontSize: textSize('0.98rem') }}>
                       {ally.name}
                     </strong>
                   </div>
@@ -174,15 +239,15 @@ export function AlliesView() {
                   {ally.description && (
                     <p
                       className="cs-muted"
-                      style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.35 }}
+                      style={{ margin: 0, fontSize: textSize('0.84rem'), lineHeight: 1.35 }}
                     >
                       {ally.description}
                     </p>
                   )}
 
                   {ally.meaningfulDate && (
-                    <div className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                      {new Date(`${ally.meaningfulDate}T12:00`).toLocaleDateString([], { dateStyle: 'medium' })}
+                    <div className="cs-muted" style={{ fontSize: textSize('0.76rem') }}>
+                      {dateLabel(ally.meaningfulDate)}
                     </div>
                   )}
                 </div>
@@ -199,8 +264,8 @@ export function AlliesView() {
                   {isScene ? (
                     <button
                       type="button"
-                      className={`cs-btn ${ally.equippedScene ? 'cs-btn-gold cs-btn-active' : ''}`}
-                      style={{ fontSize: '0.76rem', padding: '0.18rem 0.48rem' }}
+                      className={`cs-btn ${ally.equippedScene ? 'cs-btn-active' : ''}`}
+                      style={{ fontSize: textSize('0.76rem'), padding: '0.18rem 0.48rem' }}
                       onClick={() =>
                         equipHeaderScene(ally.equippedScene ? null : ally.id)
                       }
@@ -210,8 +275,8 @@ export function AlliesView() {
                   ) : (
                     <button
                       type="button"
-                      className={`cs-btn ${ally.pinnedToHeader ? 'cs-btn-gold cs-btn-active' : ''}`}
-                      style={{ fontSize: '0.76rem', padding: '0.18rem 0.48rem' }}
+                      className={`cs-btn ${ally.pinnedToHeader ? 'cs-btn-active' : ''}`}
+                      style={{ fontSize: textSize('0.76rem'), padding: '0.18rem 0.48rem' }}
                       title="Pin to header"
                       onClick={() => togglePinAlly(ally.id)}
                     >
@@ -222,7 +287,7 @@ export function AlliesView() {
                   <button
                     type="button"
                     className="cs-btn"
-                    style={{ fontSize: '0.76rem', padding: '0.18rem 0.48rem' }}
+                    style={{ fontSize: textSize('0.76rem'), padding: '0.18rem 0.48rem' }}
                     onClick={() => openEditModal(ally)}
                   >
                     Edit
@@ -241,148 +306,98 @@ export function AlliesView() {
           role="dialog"
           aria-modal="true"
           aria-label={editingAlly ? 'Edit Ally' : 'Add Ally'}
-          onClick={() => setModalOpen(false)}
+          onClick={dismiss}
         >
           <form
             className="cs-modal cs-modal-wide cs-object-editor"
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleSubmit}
           >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '0.5rem',
-              }}
-            >
-              <strong
-                style={{
-                  fontFamily: 'var(--cs-font-display)',
-                  fontSize: '1.05rem',
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                  color: 'var(--cs-quest-gold)',
-                }}
-              >
-                {editingAlly ? 'Edit Ally' : 'Add Ally'}
-              </strong>
-              <button
-                type="button"
-                className="cs-btn"
-                onClick={() => setModalOpen(false)}
-              >
-                Cancel
-              </button>
-            </div>
-
-            {previewArt && <img src={previewArt} alt={formatArtLabel(displayedAllyKey(artKey))} className="cs-portrait-frame"
-              style={{ width: '100%', height: 'min(30dvh, 240px)', objectFit: 'contain', flex: 'none' }} />}
-            <EditorPopout label="Change picture" title="Artwork"
-              open={artOpen} onOpenChange={setArtOpen}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))',
-                  gap: '0.35rem',
-                  maxHeight: '190px',
-                  overflowY: 'auto',
-                  padding: '0.35rem',
-                  background: 'var(--cs-bg-deep)',
-                  border: '1px solid var(--cs-border)',
-                  borderRadius: '2px',
-                }}
-              >
-                {ALLY_PICKER_KEYS.map((key) => {
-                  const thumb = getAllyArt(key);
-                  const selected = displayedAllyKey(artKey) === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      title={formatArtLabel(key)}
-                      aria-pressed={selected}
-                      onClick={() => setArtKey(key)}
-                      style={{
-                        padding: 2,
-                        border: selected
-                          ? '2px solid var(--cs-quest-gold)'
-                          : '1px solid var(--cs-border)',
-                        background: selected
-                          ? 'rgba(240, 200, 64, 0.18)'
-                          : 'rgba(19, 13, 9, 0.8)',
-                        borderRadius: '2px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                      }}
-                    >
-                      {thumb && (
-                        <img
-                          src={thumb}
-                          alt={formatArtLabel(key)}
-                          style={{
-                            width: '100%',
-                            height: 52,
-                            objectFit: 'contain',
-                            display: 'block',
-                          }}
-                        />
-                      )}
-                    </button>
-                  );
-                })}
+            <ItemHead onClose={cancel} closeLabel="Cancel">{editingAlly ? 'Edit Ally' : 'Add Ally'}</ItemHead>
+            {!editingAlly && (
+              <ExamplePicks names={SHARED_EXAMPLES.allies} taken={sheet.allies.map((a) => a.name)} onPick={(example) => {
+                upsertAlly({ name: example, kind: 'ally', artKey: PICTURE_FOR[example] ?? 'legacy-lantern', description: '', claimedAt: todayIso });
+                setModalOpen(false);
+              }} />
+            )}
+            <div className="cs-item-columns">
+              <div className="cs-item-who">
+                <ItemWords name={name} onName={(text) => { setName(text); setCloseError(''); }}
+                  description={description} onDescription={setDescription} placeholder="What they mean to you" />
+                {previewArt && <img src={previewArt} alt={formatArtLabel(displayedAllyKey(artKey))} className="cs-portrait-frame cs-item-picture" />}
               </div>
-            </EditorPopout>
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
-                gap: '0.45rem',
-              }}
-            >
-              <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
-                <span className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                  Name
-                </span>
-                <input
-                  className="cs-input"
-                  type="text"
-                  required
-                  placeholder="Ember Fox"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-
-              <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
-                <span className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                  Special date
-                </span>
-                <input
-                  className="cs-input"
-                  type="date"
-                  value={meaningfulDate}
-                  onChange={(e) => setMeaningfulDate(e.target.value)}
-                />
-              </label>
+              <div className="cs-item-rest">
+                <div className="cs-item-fields">
+                  <label>
+                    Special date
+                    <input className="cs-input" type="date" value={meaningfulDate} onChange={(e) => setMeaningfulDate(e.target.value)} />
+                  </label>
+                </div>
+                <EditorPopout label="Change picture" title="Artwork"
+                  open={artOpen} onOpenChange={setArtOpen}>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))',
+                      gap: '0.35rem',
+                      maxHeight: '190px',
+                      overflowY: 'auto',
+                      padding: '0.35rem',
+                      background: 'var(--cs-bg-deep)',
+                      border: '1px solid var(--cs-border)',
+                      borderRadius: '2px',
+                    }}
+                  >
+                    {ALLY_PICKER_KEYS.map((key) => {
+                      const thumb = getAllyArt(key);
+                      const selected = displayedAllyKey(artKey) === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          title={formatArtLabel(key)}
+                          aria-pressed={selected}
+                          onClick={() => setArtKey(key)}
+                          style={{
+                            padding: 2,
+                            border: selected
+                              ? '2px solid var(--cs-quest-gold)'
+                              : '1px solid var(--cs-border)',
+                            background: selected
+                              ? 'rgba(240, 200, 64, 0.18)'
+                              : 'rgba(19, 13, 9, 0.8)',
+                            borderRadius: '2px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                          }}
+                        >
+                          {thumb && (
+                            <img
+                              src={thumb}
+                              alt={formatArtLabel(key)}
+                              style={{
+                                width: '100%',
+                                height: 52,
+                                objectFit: 'contain',
+                                display: 'block',
+                              }}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </EditorPopout>
+              </div>
             </div>
 
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
-              <span className="cs-muted" style={{ fontSize: '0.76rem' }}>
-                Description
-              </span>
-              <textarea
-                className="cs-textarea"
-                rows={3}
-                placeholder="What they mean to you"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem' }}>
+            {closeError && (
+              <p role="alert" style={{ margin: 0, color: 'var(--cs-quest-gold)' }}>
+                {closeError}
+              </p>
+            )}
+            <div className="cs-item-foot">
               {editingAlly ? (
                 <button
                   type="button"
@@ -403,6 +418,7 @@ export function AlliesView() {
           </form>
         </div>
       )}
+      {undoNotice}
     </div>
   );
 }

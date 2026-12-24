@@ -5,7 +5,7 @@ import { targetKey } from './sportSettings.ts';
  * acknowledges them so they apply once. Only day-level logging ops and allowlisted
  * quest imports (Todoist migration, removable by batch) are accepted.
  */
-import { ROUTINE_IDS, type RoutineExercise, type WorkoutEntry, type WorkoutPlan, type WorkoutRoutines, type WorkoutSession } from './workout.ts';
+import { ROUTINE_IDS, STORED_SECTIONS, type RoutineExercise, type WorkoutEntry, type WorkoutPlan, type WorkoutRoutines, type WorkoutSession } from './workout.ts';
 import { parseHHMM } from './activityMenu.ts';
 import { LEGACY_REST_KINDS, REST_KINDS, type RestKind } from './restTimers.ts';
 import type { Recurrence } from './recurrence';
@@ -126,7 +126,7 @@ function sanitizeRoutineList(v: unknown): RoutineExercise[] {
     const name = str(e.name, 120);
     if (!key || !name || seen.has(key)) continue;
     seen.add(key);
-    out.push({ key, name, ...(str(e.weight, 40) ? { weight: str(e.weight, 40) } : {}), ...(str(e.cue, 160) ? { cue: str(e.cue, 160) } : {}) });
+    out.push({ key, name, ...(str(e.weight, 40) ? { weight: str(e.weight, 40) } : {}), ...(str(e.cue, 160) ? { cue: str(e.cue, 160) } : {}), ...(str(e.dose, 80) ? { dose: str(e.dose, 80) } : {}) });
   }
   return out;
 }
@@ -152,6 +152,7 @@ export function sanitizeWorkoutPlanPatch(raw: unknown): Partial<WorkoutPlan> | n
   }
   const patch: Partial<WorkoutPlan> = {
     ...(routines ? { routines } : {}),
+    ...(Array.isArray(p.finishers) ? { finishers: sanitizeRoutineList(p.finishers) } : {}),
     ...(strMap(p.targets) ? { targets: strMap(p.targets) } : {}),
     ...(strMap(p.cues) ? { cues: strMap(p.cues) } : {}),
     ...(str(p.reviewNote, 600) ? { reviewNote: str(p.reviewNote, 600) } : {}),
@@ -188,19 +189,24 @@ export function sanitizeWorkoutSession(raw: unknown): WorkoutSession | null {
   if (!id || (x.day !== 'pull' && x.day !== 'push') || !isDay(x.date) || typeof x.startedAt !== 'string') return null;
   const entries = (Array.isArray(x.entries) ? x.entries : []).slice(0, 80).flatMap((raw2): WorkoutEntry[] => {
     const e = (raw2 ?? {}) as Record<string, unknown>;
-    const section = e.section === 'warmup' || e.section === 'main' || e.section === 'cooldown' ? e.section : undefined;
+    const section = STORED_SECTIONS.find((s) => s === e.section);
     if (typeof e.key !== 'string' || !EX_KEY.test(e.key) || !str(e.name, 120) || !section) return [];
     return [{
-      key: e.key, name: str(e.name, 120)!, section, done: e.done === true,
+      key: e.key, name: str(e.name, 120)!, section, ...(e.finisher === true ? { finisher: true } : {}), done: e.done === true,
       ...(str(e.weight, 40) ? { weight: str(e.weight, 40) } : {}),
       ...(str(e.reps, 60) ? { reps: str(e.reps, 60) } : {}),
       ...(str(e.note, 1000) ? { note: str(e.note, 1000) } : {}),
     }];
   });
   return {
-    id, day: x.day, date: x.date, startedAt: x.startedAt.slice(0, 40), entries,
+    id, day: x.day,
+    ...(typeof x.workoutId === 'string' && /^saved-[a-z0-9-]{1,60}$/.test(x.workoutId) ? { workoutId: x.workoutId } : {}),
+    ...(str(x.workoutName, 120) ? { workoutName: str(x.workoutName, 120) } : {}),
+    date: x.date, startedAt: x.startedAt.slice(0, 40), entries,
     ...(typeof x.finishedAt === 'string' ? { finishedAt: x.finishedAt.slice(0, 40) } : {}),
     ...(str(x.note, 2000) ? { note: str(x.note, 2000) } : {}),
+    ...(x.keptApart === true ? { keptApart: true } : {}),
+    ...(Array.isArray(x.parts) ? { parts: x.parts.slice(0, 8).flatMap((p) => sanitizeWorkoutSession({ ...(p as object), parts: undefined }) ?? []) } : {}),
   };
 }
 
@@ -298,6 +304,7 @@ export interface ReplayBatch {
     | { type: 'removeJournalEntry' }
     | { type: 'updateSkillInfo' }
     | { type: 'updateEnemyInfo' }
+    | { type: 'editRosterText' }
     | { type: 'setScores' }
     | { type: 'updateQuest' }
     | { type: 'setWorkoutPlan' }
@@ -317,6 +324,7 @@ export interface ReplayBatch {
     | { type: 'upsertAchievement' }
     | { type: 'addSkill' }
     | { type: 'addEnemy' }
+    | { type: 'upsertMinion' }
   >[];
 }
 
@@ -465,6 +473,14 @@ export function sanitizeReplays(raw: unknown): ReplayBatch[] {
         ops.push({ type: 'wearTitle', titleId: o.titleId as string | null });
       } else if (o?.type === 'upsertTimelineEvent' && s(p.id, 80) && s(p.title, 200) && isDay(p.date)) {
         ops.push(o as ReplayBatch['ops'][number]);
+      } else if (o?.type === 'editRosterText' && (o.targetKind === 'skill' || o.targetKind === 'enemy') && line(o.id, 80)) {
+        // The player's own words for a row, approved on a card: name and description only, never scores.
+        const text = (o.text ?? {}) as Record<string, unknown>;
+        const own = {
+          ...(line(text.name, 120) ? { name: text.name.trim() } : {}),
+          ...(line(text.description, 2000) ? { description: text.description.trim() } : {}),
+        };
+        if (Object.keys(own).length) ops.push({ type: 'editRosterText', targetKind: o.targetKind, id: o.id, text: own });
       } else if (o?.type === 'updateSkillInfo' && line(o.skillId, 80)) {
         const patch = sanitizeSkillInfo(p);
         if (patch) ops.push({ type: 'updateSkillInfo', skillId: o.skillId, patch });
@@ -521,6 +537,12 @@ export function sanitizeReplays(raw: unknown): ReplayBatch[] {
       } else if (o?.type === 'addSkill' || o?.type === 'addEnemy') {
         const add = sanitizeUnscoredAdd(o);
         if (add) ops.push(add);
+      } else if (o?.type === 'upsertMinion') {
+        // CS-564: a minion under an existing enemy, words only. Replays by id, so it lands once.
+        const m = (o.minion ?? {}) as Record<string, unknown>;
+        if (line(o.enemyId, 80) && s(m.id, 80) && /^minion-[a-z0-9-]+$/.test(m.id as string) && line(m.name, 120)) {
+          ops.push({ type: 'upsertMinion', enemyId: o.enemyId, minion: { id: m.id as string, name: (m.name as string).trim(), ...(m.sensitive === true ? { sensitive: true } : {}) } });
+        }
       } else if (o?.type === 'upsertAchievement') {
         const achievement = sanitizeReplayAchievement(o.achievement);
         if (achievement) ops.push({ type: 'upsertAchievement', achievement });

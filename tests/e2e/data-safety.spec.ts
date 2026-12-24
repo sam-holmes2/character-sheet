@@ -143,3 +143,14 @@ test('a build 13 device opens in this build with its sheet and AI key intact', a
   await page.locator('.cs-modal').getByRole('button', { name: 'Advanced' }).click();
   await expect(page.locator('.cs-modal input[type="password"]').first()).toHaveValue('fictional-key-1');
 });
+
+test('a file that is not a sheet is refused, and the sheet stays', async ({ page }) => {
+  await page.goto('/');
+  await openSettings(page);
+  const before = (await get(page, 'sheet')).name;
+  page.on('dialog', (d) => d.accept());
+  await page.locator('.cs-modal').getByRole('button', { name: 'Restore' }).click();
+  await page.locator('.cs-modal input[type="file"]').setInputFiles({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from('{"hello":"there"}') });
+  await expect(page.getByText('That file is not a character sheet or a backup. Your sheet has not changed.')).toBeVisible();
+  expect((await get(page, 'sheet')).name).toBe(before);
+});

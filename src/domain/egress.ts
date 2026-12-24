@@ -91,6 +91,17 @@ export function isLoopbackUrl(url: string): boolean {
   }
 }
 
+/** Every row marked sensitive, or part of one that is: a Quest's steps and an Enemy's minions go with it. */
+export function sensitiveRows(sheet: Pick<SheetV2, 'quests' | 'skills' | 'enemies'>) {
+  const marked = new Set(sheet.quests.filter((q) => q.sensitive).map((q) => q.id));
+  return {
+    skills: sheet.skills.filter((s) => s.sensitive),
+    quests: sheet.quests.filter((q) => q.sensitive || (q.parentId && marked.has(q.parentId))),
+    enemies: sheet.enemies.filter((e) => e.sensitive),
+    minions: sheet.enemies.flatMap((e) => (e.minions ?? []).filter((m) => e.sensitive || m.sensitive)),
+  };
+}
+
 /**
  * The only sheet an AI outside this device may be told about: no local-only fields, and nothing marked sensitive.
  * Every prompt sent to one is built from this (egress.test.ts lists the routes).
@@ -98,17 +109,21 @@ export function isLoopbackUrl(url: string): boolean {
 export function sheetForAI(sheet: SheetV2): SheetV2 {
   const safe = toSyncPayload(sheet) as SheetV2;
   const shown = <T extends { sensitive?: boolean }>(rows: readonly T[]) => rows.filter((r) => !r.sensitive);
+  const { quests } = sensitiveRows(safe);
+  // The Main Quest has a row of its own among the Quests, and that row holds the mark.
+  const mainHidden = quests.some((q) => q.id === 'main-quest' || (q.kind === 'main' && q.title === safe.mainQuest.title));
   return {
     ...safe,
     skills: shown(safe.skills),
-    quests: shown(safe.quests),
+    quests: safe.quests.filter((q) => !quests.includes(q)),
+    ...(mainHidden ? { mainQuest: { title: '', progress: 0, xpReward: 0 } } : {}),
     enemies: shown(safe.enemies).map((e) => (e.minions ? { ...e, minions: shown(e.minions) } : e)),
   };
 }
 
 /** Ids of everything marked sensitive, for text that is not built from the sheet itself. */
 export function sensitiveIds(sheet: SheetV2): string[] {
-  return [...sheet.skills, ...sheet.quests, ...sheet.enemies, ...sheet.enemies.flatMap((e) => e.minions ?? [])].filter((r) => r.sensitive).map((r) => r.id);
+  return Object.values(sensitiveRows(sheet)).flat().map((r) => r.id);
 }
 
 /** Full sheet only to a loopback agent on this Mac; any other host gets what an AI may see. */

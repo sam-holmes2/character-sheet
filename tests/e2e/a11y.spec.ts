@@ -58,16 +58,31 @@ test.describe('Accessibility and deep modes', () => {
     await expect(launcher).toBeFocused();
   });
 
-  test('offline reload works after service worker activation (--full)', async ({ page, context }, testInfo) => {
-    test.skip(process.env.VERIFY_FULL !== '1' || testInfo.project.name !== 'desktop-chromium', 'full mode desktop only');
+  // On a slow start the page has finished loading before any picture is drawn, and none were kept for offline.
+  for (const start of ['quick', 'slow']) {
+    test(`offline reload works after a ${start} first visit`, async ({ page, context }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop-chromium', 'desktop only');
 
-    await page.goto('/', { waitUntil: 'load' });
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
+      if (start === 'slow') {
+        await page.addInitScript(() => {
+          const get = IDBObjectStore.prototype.get;
+          IDBObjectStore.prototype.get = function (key) {
+            const req = get.call(this, key);
+            if (key !== 'sheet') return req;
+            return Object.defineProperty(req, 'onsuccess', { set: (done: () => void) => req.addEventListener('success', () => setTimeout(done, 1500)) });
+          };
+        });
+      }
+      await page.goto('/', { waitUntil: 'load' });
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+      });
+      await context.setOffline(true);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page).toHaveTitle(/^Character Sheet/);
+      await expect(page.locator('.cs-hud-header')).toBeVisible();
+      // Pictures that cannot load fail the check for console errors, so give them time to ask.
+      await page.waitForLoadState('load');
     });
-    await context.setOffline(true);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveTitle(/^Character Sheet/);
-    await expect(page.locator('.cs-hud-header')).toBeVisible();
-  });
+  }
 });

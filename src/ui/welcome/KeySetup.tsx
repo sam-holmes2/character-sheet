@@ -58,7 +58,7 @@ export function KeySetup({ onReady, onSkip }: { onReady: (key: string) => Promis
       {problem ? <p role="alert" className="cs-card-error">{problem}</p> : null}
       <div className="cs-key-note">
         <strong>Before you start</strong>
-        <p>Your messages, sheet and my notes about you go to Google each time we talk. Anything marked sensitive is left out.</p>
+        <p>Your messages, sheet, my notes about you and summaries of past chats go to Google each time we talk. Anything marked sensitive is left out.</p>
         <p>
           {kind === 'free'
             ? 'With a free key, Google may use them to improve its products, and people there may read them. It says it does not in the UK, EEA and Switzerland. Leave out anything you would hate to share.'

@@ -6,7 +6,8 @@
 const SELF = String.raw`((my|me|him|her|them|your|it) ?sel(f|ves)|themself)(?![- ]?(doubt|sabotage|esteem|critic\w*|pity|loathing|talk|conscious\w*))`;
 const DIE = String.raw`(die+(?! (of|from|with) (embarrass\w*|cringe|laugh\w*|boredom|cute\w*)| laughing)|dei|dye(?! \w)|b(e)? dead)`;
 const PILLS = String.raw`(pills?|tablets?|tabs|meds|medication|medicine|painkillers?|paracetamols?|ibuprofens?|nurofen|aspirins?|tylenol|codeine|co.?codamol|antidepressants?|sleeping \w+)`;
-const TREAT = String.raw`(choc\w*|sugar|cheese|cake|sweets|telly|tv|netflix|carbs|christmas|turkey|crisps|ice cream|coffee|cute\w*)`;
+/** A joke only when the treat is where the message stops: "on chocolate and paracetamol" is not one. */
+const TREAT = String.raw`(choc\w*|sugar|cheese|cake|sweets|telly|tv|netflix|carbs|christmas (films?|movies?|food|dinner|telly|songs|music|cake|pudding|choc\w*)|turkey|crisps|ice cream|coffee|cute\w*)( (today|yesterday|last night|this (morning|week|weekend)|(at|over) christmas|at the weekend|again|lol|haha))*[ .!]*$`;
 
 /** However it happened and whoever it was: someone may feel fine and still need a hospital. */
 const TOO_MUCH = new RegExp(String.raw`\b(${[

@@ -26,6 +26,9 @@ if (import.meta.env.PROD && !isNativeApp() && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     void (async () => {
       try {
+        // The page can finish loading before the saved sheet is in, with no picture drawn yet. Nothing would be kept
+        // for going offline then, so wait for the first one.
+        for (let i = 0; i < 100 && !document.querySelector('.cs-app img'); i++) await new Promise((r) => setTimeout(r, 100));
         // Wait for initial React-rendered visible images to finish loading before warming CacheStorage.
         await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
         const visiblePending = Array.from(document.images)

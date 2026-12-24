@@ -75,7 +75,7 @@ export function AboutUs({ companion, onChange }: { companion: Companion; onChang
         </EditorPopout>
       ) : null}
       <h3>What I know about you</h3>
-      {companion.facts.length === 0 ? <p>Nothing yet.</p> : <p>What fits the chat is sent to Google with each message.</p>}
+      {companion.facts.length === 0 ? <p>Nothing yet.</p> : <p>When we chat using your Gemini key, what fits the chat goes to Google.</p>}
       {companion.facts.map((f) => (
         <div key={f.id} className="cs-sheet-chat-fact">
           <GrowingTextarea value={f.text} aria-label="Something I know" onChange={(e) => onChange({ ...companion, facts: companion.facts.map((x) => (x.id === f.id ? { ...x, text: e.target.value } : x)) })} />

@@ -5,7 +5,7 @@ import { importV1ToV2 } from '../domain/importV1';
 import steve from '../domain/demo/steve.json';
 
 // The Steve sheet file is byte-identical to v2.0.2's, so this is the sheet a phone on v2.0.2 holds.
-const v202 = (): unknown => importV1ToV2(structuredClone(steve));
+const v202 = (): unknown => importV1ToV2(structuredClone(steve.sheet));
 
 describe('sheets and backups across versions', () => {
   it('a v2.0.2 sheet opens unchanged', () => {

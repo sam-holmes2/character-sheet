@@ -4404,3 +4404,21 @@ html { scroll-padding-bottom: 110px; }
 /* CS-172: scrolling the quest add box into view stops above the notice rail and Undo. */
 .cs-quest-add-form { scroll-margin-bottom: 8rem; }
 @media (max-width: 1040px) { .cs-quest-add-form { scroll-margin-bottom: 11rem; } }
+
+/* Only a slow start is worth words, so they wait half a second. */
+.cs-opening {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.9rem;
+  min-height: 100vh;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+  text-align: center;
+  animation: cs-opening 0.2s 0.5s both;
+}
+
+@keyframes cs-opening {
+  from { opacity: 0; }
+}

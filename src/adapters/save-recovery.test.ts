@@ -99,6 +99,7 @@ describe('CS-194 no false saved confirmation', () => {
   it('reports memory-only when this browser has no storage, and keeps edits exportable', async () => {
     install(undefined);
     const adapter = new IndexedDbStorageAdapter();
+    await adapter.loadSheet();
     expect(await adapter.saveSheet(edited('Wren'))).toBe('memory-only');
     expect(adapter.durability).toBe('memory-only');
     const kept = await adapter.loadSheet();
@@ -116,6 +117,7 @@ describe('CS-194 no false saved confirmation', () => {
     });
     try {
       const adapter = new IndexedDbStorageAdapter();
+      await adapter.loadSheet();
       expect(await adapter.saveSheet(edited('Robin'))).toBe('memory-only');
       expect((await adapter.loadSheet())?.name).toBe('Robin');
     } finally {
@@ -124,17 +126,55 @@ describe('CS-194 no false saved confirmation', () => {
     }
   });
 
+  it('never saves over a stored sheet it has not read yet, however slow the read is', async () => {
+    const fake = new FakeIndexedDb();
+    install(fake);
+    fake.data.set('sheet', edited('Months of work'));
+    const adapter = new IndexedDbStorageAdapter();
+    const before = adapter.saveSheet(edited('Empty, tapped too early'));
+    const load = adapter.loadSheet();
+    const during = adapter.saveSheet(edited('Empty, tapped too early'));
+    expect(await Promise.all([before, during])).toEqual(['memory-only', 'memory-only']);
+    expect((await load)?.name).toBe('Months of work');
+    expect((await adapter.loadSheet())?.name).toBe('Months of work');
+    expect((await new IndexedDbStorageAdapter().loadSheet())?.name).toBe('Months of work');
+    expect(await adapter.saveSheet(edited('More work'))).toBe('device');
+  });
+
+  it('keeps a copy of a fuller sheet before a much emptier one replaces it, whatever the reason', async () => {
+    const fake = new FakeIndexedDb();
+    install(fake);
+    const quests = Array.from({ length: 6 }, (_, i) => ({ id: `q${i}`, title: `Quest ${i}` })) as unknown as SheetV2['quests'];
+    const full = { ...edited('Months of work'), quests };
+    fake.data.set('sheet', full);
+    const adapter = new IndexedDbStorageAdapter();
+    await adapter.loadSheet();
+    // Tidying up a little is ordinary, and keeps no extra copy.
+    const tidied = { ...full, quests: quests.slice(2) };
+    expect(await adapter.saveSheet(tidied)).toBe('device');
+    const settled = () => new Promise((ok) => setTimeout(ok, 5));
+    await settled();
+    expect(await adapter.loadSafetyCopies()).toEqual([]);
+    expect(await adapter.saveSheet(edited('Adventurer'))).toBe('device');
+    await settled();
+    expect((await adapter.loadSafetyCopies()).map((c) => c.sheet)).toEqual([tidied]);
+    expect((await adapter.loadSheet())?.name).toBe('Adventurer');
+  });
+
   it('reports memory-only when opening storage throws or errors', async () => {
     for (const mode of ['throw', 'error'] as const) {
       const fake = new FakeIndexedDb();
+      fake.data.set('sheet', edited('Months of work'));
       fake.failOpen = mode;
       install(fake);
       const adapter = new IndexedDbStorageAdapter();
+      await adapter.loadSheet();
       expect(await adapter.saveSheet(edited(`Open ${mode}`))).toBe('memory-only');
       expect((await adapter.loadSheet())?.name).toBe(`Open ${mode}`);
-      // A failed open is not remembered: the next save tries the device again.
+      // Storage that comes back mid-visit may hold a sheet nobody has read, so it is left alone until the next start.
       fake.failOpen = null;
-      expect(await adapter.saveSheet(edited(`Reopened ${mode}`))).toBe('device');
+      expect(await adapter.saveSheet(edited(`Reopened ${mode}`))).toBe('memory-only');
+      expect((await new IndexedDbStorageAdapter().loadSheet())?.name).toBe('Months of work');
     }
   });
 
@@ -142,6 +182,7 @@ describe('CS-194 no false saved confirmation', () => {
     const fake = new FakeIndexedDb();
     install(fake);
     const adapter = new IndexedDbStorageAdapter();
+    await adapter.loadSheet();
     expect(await adapter.saveSheet(edited('First'))).toBe('device');
     expect(adapter.durability).toBe('device');
 
@@ -164,6 +205,7 @@ describe('CS-194 no false saved confirmation', () => {
     fake.failWriteNumber = 2;
     install(fake);
     const adapter = new IndexedDbStorageAdapter();
+    await adapter.loadSheet();
     const first = adapter.saveSheet(edited('Older'));
     const second = adapter.saveSheet(edited('Newer'));
     expect(await Promise.all([first, second])).toEqual(['device', 'memory-only']);
@@ -179,6 +221,7 @@ describe('CS-194 no false saved confirmation', () => {
     fake.failWriteNumber = 1;
     install(fake);
     const adapter = new IndexedDbStorageAdapter();
+    await adapter.loadSheet();
     const first = adapter.saveSheet(edited('Older'));
     const second = adapter.saveSheet(edited('Newer'));
     expect(await Promise.all([first, second])).toEqual(['memory-only', 'device']);

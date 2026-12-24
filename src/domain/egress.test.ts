@@ -4,7 +4,7 @@ import { ByoClaudeAdapter, ByoGeminiAdapter } from '../adapters/ai';
 import { askGemini } from '../adapters/gemini';
 import { buildTurn, NEW_COMPANION } from './companion';
 import { buildOutreachPrompt, NEW_OUTREACH } from './outreach';
-import { LOCAL_ONLY_KEYS, SYNC_KEYS, mergePulledSheet, sheetForEndpoint, toSyncPayload } from './egress';
+import { LOCAL_ONLY_KEYS, SYNC_KEYS, mergePulledSheet, sensitiveIds, sheetForAI, sheetForEndpoint, toSyncPayload } from './egress';
 import { createStarterSheet } from './seedSheet';
 import type { SheetV2 } from './types';
 
@@ -126,5 +126,32 @@ describe('what an AI is sent', () => {
     const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f));
     const asks = files.filter((f) => /\baskGemini\(|api\.anthropic\.com|generativelanguage\.googleapis|api\.openai\.com/.test(readFileSync(`src/${f}`, 'utf8'))).sort();
     expect(asks, 'A new way of sending to an AI? Build its prompt from sheetForAI(sheet), test it above, then list it here.').toEqual(['adapters/ai.ts', 'adapters/answerChat.ts', 'adapters/gemini.ts', 'adapters/outreach.ts']);
+  });
+});
+
+describe('what belongs to something marked sensitive', () => {
+  const withSteps = () => {
+    const s = createStarterSheet('2026-12-23');
+    const quest = { kind: 'side', nextStep: '', completedDates: [], priority: 3 };
+    return {
+      ...s,
+      quests: [{ ...quest, id: 'q-plain', title: 'Plain quest' }, { ...quest, id: 'q-secret', title: 'Moonlit errand', sensitive: true }, { ...quest, id: 'q-step', title: 'Buy a lantern', parentId: 'q-secret' }],
+      enemies: [{ ...s.enemies[0], sensitive: true, minions: [{ id: 'm-inside', name: 'One more stall' }] }],
+    } as unknown as SheetV2;
+  };
+
+  it('keeps the steps of a sensitive Quest from an AI', () => {
+    const s = withSteps();
+    expect(sheetForAI(s).quests.map((q) => q.id)).toEqual(['q-plain']);
+    expect(sensitiveIds(s)).toEqual(expect.arrayContaining(['q-step', 'm-inside']));
+    const sent = buildTurn(s, NEW_COMPANION, '2026-12-23', [{ from: 'me', text: 'hi', at: '2026-12-23T08:00:00.000Z' }], '09:00');
+    expect(JSON.stringify(sent)).toContain('Plain quest');
+    expect(JSON.stringify(sent)).not.toContain('Buy a lantern');
+  });
+
+  it('keeps a Main Quest from an AI once its row is marked', () => {
+    const s = withSteps();
+    const marked = { ...s, mainQuest: { ...s.mainQuest, title: 'Hidden aim' }, quests: [{ ...s.quests[0], id: 'main-quest', kind: 'main', title: 'Hidden aim', sensitive: true }] } as SheetV2;
+    expect(JSON.stringify(sheetForAI(marked))).not.toContain('Hidden aim');
   });
 });

@@ -21,6 +21,7 @@ import {
 } from '../adapters/storage';
 import { buildBackup, parseBackup, readPrefs, sheetProblem, type SafetyCopy } from '../adapters/deviceBackup';
 import { saveJsonFile } from '../adapters/saveFile';
+import { OpeningSheet } from '../ui/OpeningSheet';
 import { SheetRecovery } from '../ui/SheetRecovery';
 import { applySheetOperations, type ActionResult } from '../domain/actions';
 import { LOCAL_ONLY_KEYS } from '../domain/egress';
@@ -36,6 +37,7 @@ import { modeSegments, modeXpEarned } from '../domain/modeInference';
 import { importV1ToV2, normalizeV2 } from '../domain/importV1';
 import { createBlankSheet, isUntouchedBlankSheet } from '../domain/blankSheet';
 import { createDemoSheet, refreshSteveExample } from '../domain/demoSheet';
+import { isSteve } from '../domain/exampleSheet';
 import { getCapabilities } from '../ui/capabilities';
 import type {
   ActivityMenuWindow,
@@ -69,7 +71,7 @@ export class NoSharedSheetError extends PlainError {
   }
 }
 
-const isDemoSheet = (s: Pick<SheetV2, 'name'>): boolean => s.name === 'Steve' || s.name === 'Adventurer';
+const isDemoSheet = (s: SheetV2): boolean => isSteve(s) || s.name === 'Adventurer';
 
 /** Set once a visitor chooses "Start my own sheet", so a demo build stops booting Steve. */
 export const OWN_SHEET_KEY = 'cs-own-sheet';
@@ -241,6 +243,8 @@ export function SheetProvider({
   const [undoableChanges, setUndoableChanges] = useState(0);
   const [storageDurability, setStorageDurability] = useState<StorageDurability>('device');
   const saveRevision = useRef(0);
+  /** The day whose missed quests have been rolled forward. */
+  const rolledDay = useRef<string | null>(null);
   const durabilityRef = useRef<StorageDurability>('device');
 
   /** Every sheet save goes through here so the UI never shows a save that did not land. */
@@ -269,6 +273,18 @@ export function SheetProvider({
     [],
   );
 
+  /** CS-28: missed recurring quests log Didn't do and roll forward. */
+  const rollForward = useCallback(async (day: string) => {
+    rolledDay.current = day;
+    const rolled = runOps(sheetRef.current, [{ type: 'rollForwardQuests', todayIso: day }], day).sheet;
+    if (rolled === sheetRef.current) return;
+    sheetRef.current = rolled;
+    setSheet(rolled);
+    await saveSheet(rolled);
+  }, [runOps, saveSheet]);
+
+  // Read once. Reading again at midnight could put back a sheet from before the latest change.
+  const firstDay = useRef(todayIso).current;
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -288,12 +304,11 @@ export function SheetProvider({
         if (!active) return;
         // A visitor who chose their own sheet never gets Steve back, even if the blank sheet's save
         // had not finished before they reloaded.
-        const saved = stored && ownSheetChosen() && stored.name === 'Steve' ? null : stored;
+        const saved = stored && ownSheetChosen() && isSteve(stored) ? null : stored;
         const steveBoot = isSteveDemoBoot();
         const canOverrideWithLocalDev = import.meta.env.DEV && (!saved || isDemoSheet(saved));
         const shouldLoadSteve = steveBoot && (!saved || isUntouchedBlankSheet(saved));
         if (saved && !canOverrideWithLocalDev && !shouldLoadSteve) {
-          // CS-28: missed recurring quests log Didn't do and roll forward.
           const loaded = normalizeV2(saved as unknown as Record<string, unknown>);
           const example = steveBoot && !ownSheetChosen();
           const cleaned = example ? cleanSteveRoster(loaded) : loaded;
@@ -305,10 +320,10 @@ export function SheetProvider({
           const localDev = canOverrideWithLocalDev ? await fetchLocalDevSheet() : null;
           if (!active) return;
           const fallback = shouldLoadSteve
-            ? createDemoSheet(todayIso)
+            ? createDemoSheet(firstDay)
             : saved
               ? normalizeV2(saved as unknown as Record<string, unknown>)
-              : createBlankSheet(todayIso);
+              : createBlankSheet(firstDay);
           const initial = localDev ?? fallback;
           sheetRef.current = initial;
           setSheet(initial);
@@ -328,13 +343,7 @@ export function SheetProvider({
           // no IndexedDB: changes still apply, they just are not logged for sync
         }
         if (!active) return;
-        // CS-28: missed recurring quests log Didn't do and roll forward.
-        const rolled = runOps(sheetRef.current, [{ type: 'rollForwardQuests', todayIso }], todayIso).sheet;
-        if (rolled !== sheetRef.current) {
-          sheetRef.current = rolled;
-          setSheet(rolled);
-          await saveSheet(rolled);
-        }
+        await rollForward(firstDay);
       } finally {
         if (active) setLoading(false);
       }
@@ -342,7 +351,14 @@ export function SheetProvider({
     return () => {
       active = false;
     };
-  }, [todayIso, runOps, saveSheet]);
+  }, [firstDay, rollForward, saveSheet]);
+
+  // The app was left open into a new day.
+  useEffect(() => {
+    if (loading || recovery || rolledDay.current === todayIso) return;
+    void storageRef.current.keepSafetyCopy?.(sheetRef.current);
+    void rollForward(todayIso);
+  }, [loading, recovery, todayIso, rollForward]);
 
   const persistNext = useCallback((nextSheet: SheetV2) => {
     void saveSheet(nextSheet);
@@ -873,6 +889,9 @@ export function SheetProvider({
       },
     });
   }
+
+  // Until the saved sheet is in, there is only an empty one, and a change to that would be lost or replace it.
+  if (loading) return createElement(OpeningSheet);
 
   return createElement(SheetStoreContext.Provider, { value }, children);
 }

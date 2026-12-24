@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isSteve } from '../../domain/exampleSheet';
 import { isSteveDemoBoot, useSheetStore } from '../../state/useSheetStore';
 import './welcomeTour.css';
 
@@ -98,7 +99,7 @@ type Phase = { kind: 'closed' } | { kind: 'welcome' } | { kind: 'tour'; step: nu
 
 export function WelcomeTour({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { loading, sheet, startOwnSheet, resetToStarter } = useSheetStore();
-  const isDemo = sheet.name === 'Steve';
+  const isDemo = isSteve(sheet);
   const [phase, setPhase] = useState<Phase>({ kind: 'closed' });
   const [rect, setRect] = useState<DOMRect | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);

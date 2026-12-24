@@ -314,6 +314,7 @@ test.describe('own Gemini key', () => {
     await start.getByRole('button', { name: 'Start blank' }).click();
     await page.getByRole('button', { name: /^(Open )?Chat$/ }).first().click();
     const chat = page.getByRole('dialog', { name: 'Chat' });
+    await page.waitForLoadState('networkidle');
     await context.setOffline(true);
     const help = chat.getByRole('note', { name: 'Help right now' });
     const say = async (text: string) => {

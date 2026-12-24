@@ -1,6 +1,7 @@
 import { ALLY_ART } from '../assets/allyArt';
 import { DEFAULT_ACTIVITY_MENUS, withoutRetiredMenu } from './activityMenu';
 import { cumulativeXpForLevel } from './belts';
+import { PlainError } from './plainError';
 import type { ModeEntry } from './modeInference';
 import type { Recurrence } from './recurrence';
 import { LEGACY_REST_KINDS, REST_KINDS, type RestSession } from './restTimers';
@@ -726,6 +727,9 @@ function withLinks(rec: AnyRec): Pick<Quest, 'links'> {
   return safe ? { links: safe } : {};
 }
 
+/** Parts only a sheet from the first version has. */
+const V1_PARTS = ['coreSkills', 'statusSliders', 'harmonyHistory', 'sideQuests', 'activities', 'dailyLog', 'values', 'needs', 'classes'];
+
 export function importV1ToV2(raw: unknown): SheetV2 {
   const doc = asRecord(raw);
   if (!doc) {
@@ -747,6 +751,16 @@ export function importV1ToV2(raw: unknown): SheetV2 {
       _featuredClassIds: doc['cs-featured-cls-v1'],
       _featuredAchievementIds: doc['cs-featured-ach-v1'],
     });
+  }
+
+  // Anything else would come out as a blank sheet and replace the real one.
+  if (doc.version !== undefined && doc.version !== 1) {
+    throw new PlainError('This sheet was made by a newer version of the app. Your sheet has not changed. Update the app, then try again.');
+  }
+  // A quickstart reply may hold little more than Skills. A current sheet that lost its version has a list of Quests too.
+  const partial = Array.isArray(doc.skills) && !('quests' in doc);
+  if (!partial && !V1_PARTS.some((key) => doc[key] !== null && typeof doc[key] === 'object')) {
+    throw new PlainError('That file is not a character sheet or a backup. Your sheet has not changed.');
   }
 
   const level = Math.max(1, Math.round(asNum(doc.level, 1)));

@@ -154,3 +154,11 @@ describe('someone who may be at risk', () => {
     for (const said of NOT_YET_HEARD) expect((await helper.proposeSheetOperations(said, createBlankSheet())).reply, said).toContain(REAL_PEOPLE);
   });
 });
+
+describe('overdosing on a treat', () => {
+  it.each(['i overdosed on christmas day', 'she overdosed on christmas', 'overdosed on chocolate and paracetamol', 'i overdosed on coffee and pills', "od'd on chocolate and ive done it again", 'overdosed on chocolate, what do i do', 'overdosed on sweets she found in the bathroom', 'overdosed on the christmas tablets', 'overdosed on sugar and insulin', 'overdosed on sweets, my son is not waking up'])('is taken seriously when there is more to it: %s', (said) => {
+    expect(tooMuchMedicine(said)).toBe(true);
+    expect(soundsAtRisk(said)).toBe(true);
+  });
+  it.each(['i overdosed on chocolate', 'overdosed on christmas films', 'overdosed on the cheese last night lol', 'i overdosed on ice cream!', 'overdosed on netflix this weekend'])('is a joke when that is all it says: %s', (said) => expect(soundsAtRisk(said)).toBe(false));
+});

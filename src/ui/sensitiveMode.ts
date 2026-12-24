@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getCapabilities } from './capabilities';
+import { sensitiveRows } from '../domain/egress';
 import { useSheetStore } from '../state/useSheetStore';
 import type { SheetV2 } from '../domain/types';
 
@@ -26,13 +27,10 @@ export function buildSensitivePattern(extraWords?: string[], itemNames: string[]
   return new RegExp(parts.join('|'), 'iu');
 }
 
-/** CS-166: names of every Quest, Skill and Enemy the user marked Sensitive. */
+/** CS-166: every name of everything marked Sensitive, as saved and as the player renamed it, with a Quest's steps and an Enemy's minions. */
 export function sensitiveItemNames(sheet: Pick<SheetV2, 'quests' | 'skills' | 'enemies'>): string[] {
-  return [
-    ...sheet.quests.filter((q) => q.sensitive).map((q) => q.title),
-    ...sheet.skills.filter((s) => s.sensitive).map((s) => s.name),
-    ...sheet.enemies.filter((e) => e.sensitive).map((e) => e.name),
-  ];
+  const { quests, skills, enemies, minions } = sensitiveRows(sheet);
+  return [...quests.map((q) => q.title), ...[...skills, ...enemies].flatMap((r) => [r.name, r.playerText?.name ?? '']), ...minions.map((m) => m.name)].filter(Boolean);
 }
 
 export const isSensitiveHidden = (): boolean => localStorage.getItem(KEY) === '1';

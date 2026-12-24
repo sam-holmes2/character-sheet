@@ -32,6 +32,14 @@ export function withSafetyCopy(
   return all.filter((copy, i) => i < RECENT_COPIES || updates.includes(copy));
 }
 
+/** Whether a save drops most of what someone has made, which tidying up one thing at a time never does. */
+export function muchEmptier(before: SheetV2, after: SheetV2): boolean {
+  const made = (s: SheetV2) =>
+    [s.quests, s.skills, s.enemies, s.allies, s.inventory, s.achievements, s.checkInHistory].reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+  const [had, has] = [made(before), made(after)];
+  return had - has >= 3 && has < had / 2;
+}
+
 /** Why a stored sheet cannot be opened without losing part of it, or null when it is fine. */
 export function sheetProblem(stored: unknown): string | null {
   if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return 'not a sheet';

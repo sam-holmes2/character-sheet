@@ -374,7 +374,7 @@ export function DataModal({
         {page === 'key' ? (
           hasKey ? (
             <>
-              <p>Your Gemini key is on this device. Your messages, sheet and my notes about you go to Google when we chat.</p>
+              <p>Your Gemini key is on this device. Your messages, sheet, my notes about you and summaries of past chats go to Google when we chat.</p>
               <button type="button" className="cs-btn" onClick={removeKey}>Remove or change my key</button>
             </>
           ) : <KeySetup onReady={addKey} onSkip={() => setPage('main')} />
@@ -570,7 +570,7 @@ export function DataModal({
                     onChange={(e) => updateAiSettings({ geminiKey: e.target.value })}
                   />
                   <div className="cs-muted" style={{ fontSize: '0.78rem' }}>
-                    {caps.journalChat ? 'For sheet commands only here. ' : ''}Your messages and sheet go to Google. On a free key they may be used to improve its products and read by people.
+                    {caps.journalChat ? 'For sheet commands only here. ' : ''}Your messages, sheet, my notes about you and summaries of past chats go to Google. On a free key they may be used to improve its products and read by people.
                   </div>
                 </>
               )}

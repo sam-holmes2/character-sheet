@@ -1,5 +1,5 @@
 import type { SheetV2 } from '../domain/types';
-import { KEY_SAFETY, restoreRecord, withSafetyCopy, type SafetyCopy } from './deviceBackup';
+import { KEY_SAFETY, muchEmptier, restoreRecord, withSafetyCopy, type SafetyCopy } from './deviceBackup';
 
 /** CS-194: `device` survives closing the app; `memory-only` is lost when this tab closes. */
 export type StorageDurability = 'device' | 'memory-only';
@@ -87,6 +87,10 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
   sheetUnreadable = false;
   /** Set when the stored sheet could not be read, so nothing this launch may write over it. */
   private sheetUnknown = false;
+  /** Until the stored sheet has been read, a save could only replace it with something that never saw it. */
+  private sheetRead = false;
+  /** The sheet as this visit last read or saved it. */
+  private lastSheet: SheetV2 | null = null;
   private openError = false;
 
   /**
@@ -183,7 +187,9 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
     // on screen, but still must not write if storage comes back later in this visit.
     this.sheetUnknown = !read;
     this.sheetUnreadable = !read && (Boolean(db) || this.openError);
-    return (read && read.sheet) ?? this.fallback.loadSheet();
+    this.sheetRead = true;
+    this.lastSheet = (read && read.sheet) ?? (await this.fallback.loadSheet());
+    return this.lastSheet;
   }
 
   private readSheet(db: IDBDatabase): Promise<{ sheet: SheetV2 | null } | null> {
@@ -204,6 +210,10 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
   private lastSave: Promise<StorageDurability> = Promise.resolve('device');
 
   saveSheet(sheet: SheetV2): Promise<StorageDurability> {
+    if (!this.sheetRead) return Promise.resolve('memory-only');
+    // Queued ahead of the save, so whatever empties a sheet (a sync, a reset, a fault) can be undone from Earlier copies.
+    if (!this.sheetUnknown && this.lastSheet && muchEmptier(this.lastSheet, sheet)) void this.keepSafetyCopy(this.lastSheet, true);
+    this.lastSheet = sheet;
     // CS-314: start the write now; IndexedDB applies readwrite transactions in creation order.
     const written = this.sheetUnknown ? Promise.resolve(false) : this.putKey(KEY_SHEET, sheet);
     const settle = () => written.then((ok) => this.settleSheet(sheet, ok));

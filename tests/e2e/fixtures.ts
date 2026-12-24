@@ -128,10 +128,12 @@ export async function savedSheetJson(page: import('@playwright/test').Page): Pro
     () =>
       new Promise<string>((resolve) => {
         const open = indexedDB.open('character_sheet_v2');
+        // Looked before the app had made it: creating it here would leave the app an empty one it cannot open.
+        open.onupgradeneeded = () => open.transaction!.abort();
         open.onerror = () => resolve('');
         open.onsuccess = () => {
           const db = open.result;
-          if (!db.objectStoreNames.contains('kv')) return resolve('');
+          if (!db.objectStoreNames.contains('kv')) { db.close(); return resolve(''); }
           const get = db.transaction('kv', 'readonly').objectStore('kv').get('sheet');
           get.onsuccess = () => resolve(JSON.stringify(get.result ?? null));
           get.onerror = () => resolve('');

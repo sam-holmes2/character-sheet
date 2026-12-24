@@ -208,9 +208,11 @@ test.describe('Achievement control reading (CS-452)', () => {
       await expect(picker).toHaveValue('Monk');
 
       // Earned title worn by touch or click, then taken off from the keyboard.
-      const steady = modal.getByRole('button', { name: /Steady Hand/ });
+      const steady = modal.getByRole('button', { name: /^Steady Hand/ });
       await press(steady, phone);
       await expect(steady).toHaveAttribute('aria-pressed', 'true');
+      // The phone's Undo message sits over the bottom of the screen for a few seconds, then must go by itself.
+      await expect(page.locator('.csm-toast')).toHaveCount(0, { timeout: 15_000 });
       checkReading(await measure(modal), `${where} worn`);
       await steady.focus();
       await page.keyboard.press('Enter');

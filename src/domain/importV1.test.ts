@@ -1,3 +1,4 @@
+import { PlainError } from './plainError';
 import { describe, expect, it } from 'vitest';
 import { applySheetOperations } from './actions';
 import { createDemoSheet } from './demoSheet';
@@ -95,6 +96,18 @@ describe('imported sheets are parsed at the boundary', () => {
   it('keeps fields it does not know, so a newer export survives a round trip', () => {
     const sheet = importV1ToV2(file({ futureField: { a: 1 }, quests: [quest({ futureQuestField: 'kept' })] }));
     expect(sheet).toMatchObject({ futureField: { a: 1 }, quests: [{ futureQuestField: 'kept' }] });
+  });
+
+  it('takes a quickstart reply that holds only some of the sheet', () => {
+    expect(importV1ToV2({ name: 'Bramble', level: 1, skills: [], enemies: { bosses: [] }, allies: [] }).name).toBe('Bramble');
+  });
+
+  it('refuses a file that is not a sheet, so it can never replace one with a blank', () => {
+    const { version: _version, ...noVersion } = file({ quests: [quest()] });
+    for (const raw of [{}, { hello: 'there' }, { name: 'Mira', level: 3 }, { sheet: file({}) }, noVersion]) {
+      expect(() => importV1ToV2(raw)).toThrow(PlainError);
+    }
+    expect(() => importV1ToV2({ ...file({}), version: 3 })).toThrow(/newer version of the app/);
   });
 
   it('refuses a file that would replace the sheet with an empty or broken one', () => {
